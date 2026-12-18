@@ -1040,10 +1040,11 @@ def _case_row(case: CaseResult, compared: CaseComparison | None, with_baseline: 
             cells.append(f'<td class="num"></td><td>{_status(*_VERDICT["new"])}</td>')
         else:
             change = compared.change * 100
+            basis = _p(compared.adjusted_p) if compared.tested else "too few attempts to test"
             cells.append(
                 f'<td class="num">{compared.baseline_passes} of {compared.baseline_runs}</td>'
                 f"<td>{_status(*_VERDICT[compared.verdict])}"
-                f'<div class="desc">{change:+.0f} points, {_p(compared.adjusted_p)}</div></td>'
+                f'<div class="desc">{change:+.0f} points, {basis}</div></td>'
             )
     cells.append(f"<td>{_esc(failed)}{''.join(f'<div>{note}</div>' for note in notes)}</td>")
     cells.append(f'<td class="num">{_esc(_usd(case.mean_cost_usd))}</td>')

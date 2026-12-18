@@ -534,3 +534,28 @@ async def test_matches_recording_needs_a_recorded_run() -> None:
         checks.matches_recording(["tokens"])
     with pytest.raises(ConfigurationError, match="matches_recording compares"):
         checks.matches_recording([])
+
+
+def test_a_run_whose_writes_differ_from_the_recording_names_the_first_that_does() -> None:
+    from honeyguide.evals.checks import _writes_differ
+
+    rating = ["lead.set_rating", {"lead_id": "L1", "rating": "hot"}, "succeeded"]
+    to_ada = ["lead.assign_owner", {"lead_id": "L1", "owner_id": "ada"}, "succeeded"]
+    to_chiara = ["lead.assign_owner", {"lead_id": "L1", "owner_id": "chiara"}, "succeeded"]
+
+    assert _writes_differ([rating, to_chiara], [rating, to_ada]) == (
+        'write 2 is lead.assign_owner {"lead_id": "L1", "owner_id": "chiara"} (succeeded), '
+        'recorded lead.assign_owner {"lead_id": "L1", "owner_id": "ada"} (succeeded)'
+    )
+    refused = ["lead.assign_owner", {"lead_id": "L1", "owner_id": "ada"}, "denied"]
+    assert _writes_differ([rating, refused], [rating, to_ada]).startswith(
+        'write 2 is lead.assign_owner {"lead_id": "L1", "owner_id": "ada"} (denied), recorded '
+    )
+    assert _writes_differ([rating], [rating, to_ada]) == (
+        "the run proposed 1 write, the recorded run 2 writes: "
+        'lead.assign_owner {"lead_id": "L1", "owner_id": "ada"} (succeeded) is missing'
+    )
+    assert _writes_differ([rating, to_ada], []) == (
+        "the run proposed 2 writes, the recorded run no writes: "
+        'lead.set_rating {"lead_id": "L1", "rating": "hot"} (succeeded) is new'
+    )

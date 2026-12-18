@@ -161,7 +161,7 @@ def test_cases_lists_the_cases_of_a_suite_with_their_checks(project: Project) ->
         "  address: output.kind  (tags account)",
     ]
     assert project.run("eval", "cases", "suite.yaml", "--tag", "account").output.splitlines() == [
-        f"suite desk: 1 cases, 5 runs each, target {project.module}:answer",
+        f"suite desk: 1 case, 5 runs each, target {project.module}:answer",
         "  address: output.kind  (tags account)",
     ]
 
@@ -169,7 +169,7 @@ def test_cases_lists_the_cases_of_a_suite_with_their_checks(project: Project) ->
 def test_a_suite_written_in_python_is_named_by_module_and_attribute(project: Project) -> None:
     output = project.run("eval", "cases", f"{project.module}:python_suite").output
 
-    assert output.splitlines() == ["suite desk-in-python: 1 cases, 2 runs each", "  refund: output.kind"]
+    assert output.splitlines() == ["suite desk-in-python: 1 case, 2 runs each", "  refund: output.kind"]
 
 
 def test_a_mistake_in_a_suite_file_ends_with_exit_code_2_and_says_what_is_wrong(project: Project) -> None:
@@ -260,8 +260,8 @@ def test_an_attempt_that_raises_is_an_attempt_that_could_not_be_run(project: Pro
     gated = project.run("eval", "run", "crash.yaml", "-q", "--gate", code=1)
 
     assert measured.stderr.strip() == "E"
-    assert "1 attempts could not be run" in measured.stdout
-    assert gated.output.splitlines()[-2:] == ["gate: failed", "  - 1 attempts could not be run"]
+    assert "1 attempt could not be run" in measured.stdout
+    assert gated.output.splitlines()[-2:] == ["gate: failed", "  - 1 attempt could not be run"]
     assert project.run("eval", "run", "crash.yaml", "-q", "--gate", "--allow-errors").exit_code == 0
 
 
@@ -371,7 +371,11 @@ def test_gate_decides_about_a_saved_result(project: Project) -> None:
 
     passed = project.run("eval", "gate", "good.json", "--baseline", "baseline.json", "--report", "gate.html")
     failed = project.run("eval", "gate", "bad.json", "--baseline", "baseline.json", code=1)
-    lenient = project.run("eval", "gate", "bad.json", "--baseline", "baseline.json", "--alpha", "0.001")
+    # With five attempts nothing is significant at this level, so the rates are compared as they are.
+    untested = project.run(
+        "eval", "gate", "bad.json", "--baseline", "baseline.json", "--alpha", "0.001", code=1
+    )
+    lenient = project.run("eval", "gate", "bad.json", "--baseline", "baseline.json", "--min-drop", "1")
     floor = project.run("eval", "gate", "bad.json", "--min-case-pass-rate", "0.5", code=1)
 
     assert passed.output.splitlines()[-2:] == ["gate: passed", "wrote gate.html"]
@@ -379,6 +383,11 @@ def test_gate_decides_about_a_saved_result(project: Project) -> None:
     assert failed.output.splitlines()[-2:] == [
         "gate: failed",
         "  - refund: regressed from 5/5 to 0/5 (p = 0.008)",
+    ]
+    assert "  refund   regressed  from 5/5 to 0/5  (too few attempts to test)" in untested.output
+    assert untested.output.splitlines()[-2:] == [
+        "gate: failed",
+        "  - refund: fell from 5/5 to 0/5, and with so few attempts the pass rates are compared as they are",
     ]
     assert lenient.output.splitlines()[-1] == "gate: passed"
     assert floor.output.splitlines() == [
@@ -771,7 +780,7 @@ def test_a_person_answers_what_a_check_asked(project: Project, database: list[st
     )
 
     half = project.run("eval", "apply-reviews", "tone.json", "-o", "half.json", *database)
-    assert half.output.splitlines()[0] == "1 of 2 waiting attempts were decided, 1 still wait"
+    assert half.output.splitlines()[0] == "1 of 2 waiting attempts were decided, 1 still waits"
     assert (
         SuiteResult.load(project.file("half.json")).passes,
         SuiteResult.load(project.file("half.json")).pending,

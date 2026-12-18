@@ -34,6 +34,11 @@ __all__ = ["AttemptResult", "CaseResult", "SuiteResult", "run_suite"]
 _MAX_OUTPUT_CHARS = 20_000
 
 
+def count_attempts(count: int) -> str:
+    """``1 attempt`` and ``3 attempts``, for sentences about a result."""
+    return "1 attempt" if count == 1 else f"{count} attempts"
+
+
 class AttemptResult(BaseModel):
     """One attempt at one case."""
 
@@ -294,11 +299,13 @@ class SuiteResult(BaseModel):
         )
         notes = []
         if self.hard_failures:
-            notes.append(f"{self.hard_failures} attempts failed a hard check")
+            notes.append(f"{count_attempts(self.hard_failures)} failed a hard check")
         if self.errors:
-            notes.append(f"{self.errors} attempts could not be run")
+            notes.append(f"{count_attempts(self.errors)} could not be run")
         if self.pending:
-            notes.append(f"{self.pending} attempts wait for a review")
+            notes.append(
+                f"{count_attempts(self.pending)} {'waits' if self.pending == 1 else 'wait'} for a review"
+            )
         if notes:
             lines.append("; ".join(notes))
         return "\n".join(lines)

@@ -17,7 +17,7 @@ from honeyguide.core.clock import SystemClock
 from honeyguide.core.errors import ConfigurationError
 from honeyguide.core.stats import fisher_exact_less
 
-from .runner import SuiteResult
+from .runner import SuiteResult, count_attempts
 
 __all__ = [
     "Baseline",
@@ -108,7 +108,8 @@ def promote(result: SuiteResult, *, created_at: float | None = None) -> Baseline
     """
     if result.errors:
         raise ConfigurationError(
-            f"{result.errors} attempts could not be run: a result with errors cannot become the baseline"
+            f"{count_attempts(result.errors)} could not be run: "
+            "a result with errors cannot become the baseline"
         )
     return Baseline(
         suite=result.suite,
@@ -149,6 +150,9 @@ class CaseComparison(BaseModel):
     changed (one-sided Fisher exact test), before the correction for several cases."""
     adjusted_p: float = 1.0
     """The same after the correction for the number of cases, which is what counts."""
+    tested: bool = True
+    """``False`` when the case has too few attempts for the test to call it regressed
+    even if it passed none of them. Its pass rates were then compared as they are."""
 
     @property
     def pass_rate(self) -> float:
@@ -237,6 +241,13 @@ def compare(
     with ten attempts on each side, 10 of 10 against 5 of 10 is significant and 10 of 10
     against 7 of 10 is not. Run more attempts to see smaller changes, or set
     ``alpha=1.0`` to compare the pass rates as they are.
+
+    With very few attempts the test cannot find anything: a case that passed 3 of 3 and
+    now passes 0 of 3 is within what chance explains. A comparison that can never object
+    is no comparison, so such a case is not tested. Its pass rates are compared as they
+    are, and any fall of more than ``min_drop`` counts as a regression. ``tested`` says
+    which of the two happened. A case is tested when passing none of its attempts would
+    be significant, after the correction for the number of cases.
     """
     if not 0 < alpha <= 1:
         raise ConfigurationError("alpha must be above 0 and at most 1")
@@ -266,6 +277,7 @@ def compare(
 
     compared: list[CaseComparison] = []
     position = 0
+    family = len(shared) if correction == "holm" else 1
     for case in result.cases:
         before = baseline.cases.get(case.case_id)
         if before is None:
@@ -276,8 +288,14 @@ def compare(
         change = case.pass_rate - before.pass_rate
         verdict: Literal["regressed", "improved", "unchanged"] = "unchanged"
         p_value, adjusted = worse[position], worse_adjusted[position]
+        tested = True
         if case.runs and before.runs:
-            if change < 0 and -change > min_drop and worse_adjusted[position] < alpha:
+            # The smallest p-value this case could reach is the one of passing no attempt.
+            # When even that would not count, the test can never object.
+            floor = fisher_exact_less(before.passes, before.runs, 0, case.runs)
+            tested = min(1.0, floor * family) < alpha
+            dropped = change < 0 and -change > min_drop
+            if dropped and (worse_adjusted[position] < alpha or not tested):
                 verdict = "regressed"
             elif change > 0 and better_adjusted[position] < alpha:
                 verdict = "improved"
@@ -293,6 +311,7 @@ def compare(
                 baseline_runs=before.runs,
                 p_value=p_value,
                 adjusted_p=adjusted,
+                tested=tested,
             )
         )
     present = {case.case_id for case in result.cases}
@@ -379,7 +398,7 @@ def gate(
     policy = policy or GatePolicy()
     reasons: list[str] = []
     if policy.fail_on_error and result.errors:
-        reasons.append(f"{result.errors} attempts could not be run")
+        reasons.append(f"{count_attempts(result.errors)} could not be run")
     if policy.fail_on_hard:
         for case in result.cases:
             if case.hard_failures:
@@ -427,11 +446,15 @@ def gate(
         comparison = compare(
             result, baseline, alpha=policy.alpha, min_drop=policy.min_drop, correction=policy.correction
         )
-        reasons.extend(
-            f"{case.case_id}: regressed from {case.baseline_passes}/{case.baseline_runs} to "
-            f"{case.passes}/{case.runs} (p = {case.adjusted_p:.3f})"
-            for case in comparison.regressed
-        )
+        for fallen in comparison.regressed:
+            counts = f"from {fallen.baseline_passes}/{fallen.baseline_runs} to {fallen.passes}/{fallen.runs}"
+            if fallen.tested:
+                reasons.append(f"{fallen.case_id}: regressed {counts} (p = {fallen.adjusted_p:.3f})")
+            else:
+                reasons.append(
+                    f"{fallen.case_id}: fell {counts}, and with so few attempts the pass rates "
+                    "are compared as they are"
+                )
         if comparison.suite_regressed and not comparison.regressed:
             reasons.append(
                 f"the suite as a whole regressed from {baseline.pass_rate:.0%} to {result.pass_rate:.0%} "

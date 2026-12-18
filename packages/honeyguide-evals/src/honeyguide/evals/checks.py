@@ -862,7 +862,7 @@ class _MatchesRecording(Scorer):
             now = _writes(outcome)
             before = _writes(recorded)
             if now != before:
-                return self.result(False, f"the writes are {_short(now)}, recorded {_short(before)}")
+                return self.result(False, _writes_differ(now, before))
         if "path" in self._what and _nodes(outcome) != _nodes(recorded):
             return self.result(
                 False, f"the path was {' > '.join(_nodes(outcome))}, recorded {' > '.join(_nodes(recorded))}"
@@ -872,6 +872,27 @@ class _MatchesRecording(Scorer):
 
 def _writes(outcome: Outcome) -> list[Any]:
     return [[step.name, to_jsonable(_params(step)), _action_status(step)] for step in outcome.actions()]
+
+
+def _write_text(write: Sequence[Any]) -> str:
+    name, params, ended = write
+    return f"{name} {_short(params)} ({ended})"
+
+
+def _write_count(count: int) -> str:
+    return "no writes" if count == 0 else "1 write" if count == 1 else f"{count} writes"
+
+
+def _writes_differ(now: Sequence[Any], before: Sequence[Any]) -> str:
+    """Name the first proposed write that is not as recorded. A list of all of them is too
+    long to show where they differ."""
+    for position, (ours, theirs) in enumerate(zip(now, before, strict=False), start=1):
+        if ours != theirs:
+            return f"write {position} is {_write_text(ours)}, recorded {_write_text(theirs)}"
+    counts = f"the run proposed {_write_count(len(now))}, the recorded run {_write_count(len(before))}"
+    if len(now) > len(before):
+        return f"{counts}: {_write_text(now[len(before)])} is new"
+    return f"{counts}: {_write_text(before[len(now)])} is missing"
 
 
 @register("matches_recording")

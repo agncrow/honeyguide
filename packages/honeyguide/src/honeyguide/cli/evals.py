@@ -145,6 +145,8 @@ def _say_comparison(comparison: Comparison, source: Path) -> None:
             )
         else:
             p_value = "p < 0.001" if case.adjusted_p < 0.001 else f"p = {case.adjusted_p:.3f}"
+            if not case.tested:
+                p_value = "too few attempts to test"
             say(
                 f"  {case.case_id:<{width}}  {case.verdict:<9}  from {case.baseline_passes}/{case.baseline_runs} "
                 f"to {case.passes}/{case.runs}  ({p_value})"
@@ -478,7 +480,9 @@ def cases_command(suite: str, tags: tuple[str, ...]) -> None:
     loaded = load_suite(suite)
     chosen = loaded.select(tags=list(tags)) if tags else loaded
     target = f", target {loaded.target}" if loaded.target else ""
-    say(f"suite {loaded.name}: {len(chosen.cases)} cases, {loaded.runs} runs each{target}")
+    cases = "1 case" if len(chosen.cases) == 1 else f"{len(chosen.cases)} cases"
+    runs = "1 run" if loaded.runs == 1 else f"{loaded.runs} runs"
+    say(f"suite {loaded.name}: {cases}, {runs} each{target}")
     for case in chosen.cases:
         checks = ", ".join(scorer.name for scorer in loaded.checks_for(case)) or "completes"
         notes = []
@@ -676,6 +680,7 @@ def apply_reviews_command(
     decided = result.pending - updated.pending
     target = out or result_file
     write_file(target, updated.to_json() + "\n")
-    say(f"{decided} of {result.pending} waiting attempts were decided, {updated.pending} still wait")
+    still = "1 still waits" if updated.pending == 1 else f"{updated.pending} still wait"
+    say(f"{decided} of {result.pending} waiting attempts were decided, {still}")
     say(updated.summary())
     say(f"wrote {target}")

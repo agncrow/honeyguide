@@ -202,6 +202,43 @@ def test_alpha_one_compares_the_rates_as_they_are() -> None:
     assert comparison.cases[0].verdict == "regressed"
 
 
+def test_a_case_with_too_few_attempts_to_test_is_compared_as_it_is() -> None:
+    # 3 of 3 against 0 of 3 is within what chance explains: p = 0.05 for one case, and more
+    # with six. A test that can never object would let every regression through.
+    before = baseline(**dict.fromkeys("abcdef", (3, 3)))
+    now = result(case("a", 0, 3), case("b", 2, 3), *(case(name, 3, 3) for name in "cdef"))
+
+    compared = {entry.case_id: entry for entry in compare(now, before).cases}
+
+    assert [entry.tested for entry in compared.values()] == [False] * 6
+    assert compared["a"].verdict == "regressed"
+    assert compared["b"].verdict == "regressed"  # one failed attempt of three counts too
+    assert [compared[name].verdict for name in "cdef"] == ["unchanged"] * 4
+    assert gate(now, before).reasons == [
+        "a: fell from 3/3 to 0/3, and with so few attempts the pass rates are compared as they are",
+        "b: fell from 3/3 to 2/3, and with so few attempts the pass rates are compared as they are",
+    ]
+    assert gate(result(*(case(name, 3, 3) for name in "abcdef")), before).passed
+
+    # min_drop says how large a fall has to be, here as everywhere.
+    tolerant = {entry.case_id: entry.verdict for entry in compare(now, before, min_drop=0.5).cases}
+    assert (tolerant["a"], tolerant["b"]) == ("regressed", "unchanged")
+
+
+def test_a_case_with_enough_attempts_is_tested() -> None:
+    # Ten attempts on each side can show a regression, so chance is given its due.
+    before = baseline(a=(10, 10), b=(10, 10))
+    compared = {
+        entry.case_id: entry for entry in compare(result(case("a", 8, 10), case("b", 3, 10)), before).cases
+    }
+
+    assert (compared["a"].tested, compared["a"].verdict) == (True, "unchanged")
+    assert (compared["b"].tested, compared["b"].verdict) == (True, "regressed")
+    # One case alone needs fewer attempts than one of many: four are enough, two are not.
+    assert compare(result(case("a", 0, 4)), baseline(a=(4, 4))).cases[0].tested
+    assert not compare(result(case("a", 0, 2)), baseline(a=(2, 2))).cases[0].tested
+
+
 def test_a_case_without_attempts_is_not_judged() -> None:
     comparison = compare(result(case("a", 0, 0)), baseline(a=(10, 10)))
 
@@ -388,7 +425,7 @@ def test_all_reasons_are_listed() -> None:
     decision = gate(now, baseline(a=(10, 10), b=(10, 10), c=(1, 1)), GatePolicy(min_pass_rate=0.9))
 
     assert decision.reasons == [
-        "1 attempts could not be run",
+        "1 attempt could not be run",
         "a: hard check no_leak failed in 1 of 10 attempts",
         "the suite passes 60% of its attempts, below the minimum of 90%",
         "a: regressed from 10/10 to 2/10 (p = 0.001)",
