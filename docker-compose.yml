@@ -1,0 +1,42 @@
+# Local development environment: Postgres 16 with pgvector.
+#
+#   docker compose up -d postgres
+#   export HONEYGUIDE_DATABASE_URL=postgresql://honeyguide:honeyguide@localhost:5432/honeyguide
+#   export HONEYGUIDE_TEST_PG_DSN=$HONEYGUIDE_DATABASE_URL
+#
+# The `worker` profile also runs a Honeyguide worker for the reference application:
+#
+#   docker compose --profile worker up --build
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: honeyguide
+      POSTGRES_PASSWORD: honeyguide
+      POSTGRES_DB: honeyguide
+    ports:
+      - "5432:5432"
+    volumes:
+      - honeyguide-pg:/var/lib/postgresql/data
+      - ./scripts/postgres-init.sql:/docker-entrypoint-initdb.d/10-honeyguide.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U honeyguide -d honeyguide"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  worker:
+    profiles: ["worker"]
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      HONEYGUIDE_DATABASE_URL: postgresql://honeyguide:honeyguide@postgres:5432/honeyguide
+    command: ["honeyguide", "worker", "--app", "lead_assignment.app:build_app", "--migrate"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  honeyguide-pg:

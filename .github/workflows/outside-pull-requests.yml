@@ -1,0 +1,29 @@
+# Outside pull requests are not accepted at this time (see CONTRIBUTING.md).
+# This workflow closes pull requests from people who are not collaborators, with a
+# pointer to how to ask for access. It never checks out or runs pull request code.
+name: Outside pull requests
+
+on:
+  pull_request_target:
+    types: [opened, reopened]
+
+permissions:
+  pull-requests: write
+  issues: write
+
+jobs:
+  close:
+    if: >-
+      github.event.pull_request.author_association != 'OWNER' &&
+      github.event.pull_request.author_association != 'MEMBER' &&
+      github.event.pull_request.author_association != 'COLLABORATOR'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Explain the policy and close
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh pr comment "$PR_NUMBER" --repo "$REPO" --body "Thank you for the interest in Honeyguide. Outside pull requests are not accepted at this time, so this one is being closed automatically. If you would like to contribute, please open an issue titled \"Request for pull request access\" describing what you want to work on, or contact the maintainer through https://github.com/vsriram. See CONTRIBUTING.md for details."
+          gh pr close "$PR_NUMBER" --repo "$REPO"

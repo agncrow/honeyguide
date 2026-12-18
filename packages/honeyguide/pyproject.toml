@@ -1,0 +1,56 @@
+[project]
+name = "honeyguide"
+version = "0.1.0"
+description = "Honeyguide: an open-source framework for reliable AI agents. Durable orchestration, governed write-back, evals, memory and model routing on one journal."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+authors = [{ name = "Vijay Sriram" }]
+keywords = ["agents", "llm", "durable-execution", "workflow", "ai"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Framework :: AsyncIO",
+    "Framework :: Pydantic :: 2",
+    "Typing :: Typed",
+]
+dependencies = [
+    "honeyguide-core==0.1.0",
+    "honeyguide-runtime==0.1.0",
+    "honeyguide-actions==0.1.0",
+    "honeyguide-context==0.1.0",
+    "honeyguide-routing==0.1.0",
+    "honeyguide-evals==0.1.0",
+    "click>=8.1",
+]
+
+[project.optional-dependencies]
+postgres = ["honeyguide-core[postgres]==0.1.0"]
+crypto = ["honeyguide-core[crypto]==0.1.0"]
+otel = ["honeyguide-core[otel]==0.1.0"]
+http = ["honeyguide-runtime[http]==0.1.0"]
+cedar = ["honeyguide-actions[cedar]==0.1.0"]
+all = ["honeyguide[postgres,crypto,otel,http,cedar]"]
+
+[project.scripts]
+honeyguide = "honeyguide.cli.main:main"
+
+[project.urls]
+Homepage = "https://github.com/vsriram/honeyguide"
+Documentation = "https://vsriram.github.io/honeyguide/"
+Repository = "https://github.com/vsriram/honeyguide"
+Issues = "https://github.com/vsriram/honeyguide/issues"
+
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/honeyguide"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "README.md"]

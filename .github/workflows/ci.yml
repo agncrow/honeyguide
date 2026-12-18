@@ -1,0 +1,87 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  UV_FROZEN: "1"
+
+jobs:
+  lint:
+    name: Lint and type check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.13"
+          enable-cache: true
+      - run: uv sync --all-groups
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run mypy
+
+  test:
+    name: Tests (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.13"]
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: honeyguide
+          POSTGRES_PASSWORD: honeyguide
+          POSTGRES_DB: honeyguide
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U honeyguide -d honeyguide"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      HONEYGUIDE_TEST_PG_DSN: postgresql://honeyguide:honeyguide@localhost:5432/honeyguide
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: ${{ matrix.python }}
+          enable-cache: true
+      - run: uv sync --all-groups
+      - name: Enable pgvector
+        run: |
+          PGPASSWORD=honeyguide psql -h localhost -U honeyguide -d honeyguide \
+            -c "CREATE EXTENSION IF NOT EXISTS vector"
+      - name: Run the test suite on SQLite and Postgres
+        run: uv run pytest --cov --cov-report=term --cov-report=xml
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.python == '3.13'
+        with:
+          name: coverage
+          path: coverage.xml
+          if-no-files-found: ignore
+
+  docs:
+    name: Build documentation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.13"
+          enable-cache: true
+      - run: uv sync --all-groups
+      - run: uv run mkdocs build --strict

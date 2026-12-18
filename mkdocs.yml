@@ -1,0 +1,82 @@
+site_name: Honeyguide
+site_description: An open-source framework for reliable AI agents. Durable orchestration, governed write-back, evals, memory and model routing on one journal.
+site_url: https://vsriram.github.io/honeyguide/
+repo_url: https://github.com/vsriram/honeyguide
+repo_name: vsriram/honeyguide
+edit_uri: ""
+copyright: Copyright &copy; 2026 Vijay Sriram. MIT licensed.
+
+theme:
+  name: material
+  features:
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - content.code.copy
+    - search.highlight
+    - toc.follow
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: amber
+      accent: deep orange
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: amber
+      accent: deep orange
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+  icon:
+    repo: fontawesome/brands/github
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - def_list
+  - footnotes
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.tabbed:
+      alternate_style: true
+
+plugins:
+  - search
+  - mkdocstrings:
+      handlers:
+        python:
+          paths:
+            - packages/honeyguide-core/src
+            - packages/honeyguide-runtime/src
+            - packages/honeyguide-actions/src
+            - packages/honeyguide-context/src
+            - packages/honeyguide-routing/src
+            - packages/honeyguide-evals/src
+            - packages/honeyguide/src
+          options:
+            show_source: false
+            show_root_heading: true
+            show_root_full_path: false
+            heading_level: 2
+            members_order: source
+            docstring_style: sphinx
+            merge_init_into_class: true
+            show_signature_annotations: true
+            separate_signature: true
+            filters: ["!^_"]
+
+nav:
+  - Home: index.md

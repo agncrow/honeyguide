@@ -1,0 +1,155 @@
+[project]
+name = "honeyguide-workspace"
+version = "0.1.0"
+description = "Workspace root for the Honeyguide monorepo. Not published."
+requires-python = ">=3.11"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["packages/*", "examples/lead-assignment"]
+
+[tool.uv.sources]
+honeyguide = { workspace = true }
+honeyguide-core = { workspace = true }
+honeyguide-runtime = { workspace = true }
+honeyguide-actions = { workspace = true }
+honeyguide-context = { workspace = true }
+honeyguide-routing = { workspace = true }
+honeyguide-evals = { workspace = true }
+honeyguide-example-lead-assignment = { workspace = true }
+
+[dependency-groups]
+dev = [
+    "honeyguide[postgres,crypto,otel]",
+    "honeyguide-example-lead-assignment",
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "pytest-timeout>=2.3",
+    "pytest-cov>=5.0",
+    "hypothesis>=6.112",
+    "ruff>=0.8",
+    "mypy>=1.13",
+    "types-PyYAML>=6.0",
+    "asyncpg-stubs>=0.30",
+]
+docs = [
+    "mkdocs>=1.6",
+    "mkdocs-material>=9.5",
+    "mkdocstrings[python]>=0.27",
+]
+
+# ---------------------------------------------------------------------------
+# Ruff
+# ---------------------------------------------------------------------------
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+extend-exclude = ["docs/_build", "site"]
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle
+    "W",
+    "F",   # pyflakes
+    "I",   # isort
+    "B",   # bugbear
+    "UP",  # pyupgrade
+    "C4",  # comprehensions
+    "SIM", # simplify
+    "RUF",
+    "ASYNC",
+    "S",   # bandit
+    "PT",  # pytest style
+]
+ignore = [
+    "E501",   # line length is handled by the formatter
+    "S101",   # assert is fine (tests, invariants)
+    "S311",   # random is used for jitter and seeded simulation, never for secrets
+    "B008",   # function calls in defaults (pydantic Field)
+    "SIM108", # ternaries are not always clearer
+    "RUF012", # pydantic handles mutable class defaults
+    "UP046",  # keep Generic[...] syntax for 3.11 support
+    "UP047",
+    "ASYNC109", # durable timeouts are parameters by design
+]
+
+[tool.ruff.lint.per-file-ignores]
+"**/tests/**" = ["S", "B011", "PT011", "PT012", "RUF029"]
+"tests/**" = ["S", "B011", "PT011", "PT012", "RUF029"]
+"examples/**" = ["S105", "S106"]
+"scripts/**" = ["S", "T201"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["honeyguide", "lead_assignment"]
+
+[tool.ruff.format]
+docstring-code-format = true
+
+# ---------------------------------------------------------------------------
+# Mypy
+# ---------------------------------------------------------------------------
+[tool.mypy]
+python_version = "3.11"
+strict = true
+warn_unreachable = true
+namespace_packages = true
+explicit_package_bases = true
+mypy_path = [
+    "packages/honeyguide-core/src",
+    "packages/honeyguide-runtime/src",
+    "packages/honeyguide-actions/src",
+    "packages/honeyguide-context/src",
+    "packages/honeyguide-routing/src",
+    "packages/honeyguide-evals/src",
+    "packages/honeyguide/src",
+    "examples/lead-assignment/src",
+]
+plugins = ["pydantic.mypy"]
+files = [
+    "packages/honeyguide-core/src",
+    "packages/honeyguide-runtime/src",
+    "packages/honeyguide-actions/src",
+    "packages/honeyguide-context/src",
+    "packages/honeyguide-routing/src",
+    "packages/honeyguide-evals/src",
+    "packages/honeyguide/src",
+    "examples/lead-assignment/src",
+]
+
+[[tool.mypy.overrides]]
+module = ["cedarpy.*", "opentelemetry.*", "cryptography.*"]
+ignore_missing_imports = true
+
+# ---------------------------------------------------------------------------
+# Pytest
+# ---------------------------------------------------------------------------
+[tool.pytest.ini_options]
+minversion = "8.0"
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["packages", "tests", "examples"]
+addopts = "--import-mode=importlib -ra --strict-markers --strict-config"
+timeout = 180
+markers = [
+    "postgres: needs a Postgres database (set HONEYGUIDE_TEST_PG_DSN)",
+    "crash: kills worker processes to test crash recovery",
+    "adversarial: adversarial suites (prompt injection, poisoning, tenant probes)",
+    "replay: recorded replay regression tests",
+    "slow: slower tests",
+]
+filterwarnings = ["error::RuntimeWarning:honeyguide"]
+
+[tool.coverage.run]
+branch = true
+source_pkgs = ["honeyguide"]
+
+[tool.coverage.report]
+exclude_also = [
+    "if TYPE_CHECKING:",
+    "raise NotImplementedError",
+    "@overload",
+    "\\.\\.\\.",
+]

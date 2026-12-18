@@ -1,0 +1,14 @@
+[project]
+name = "honeyguide-example-lead-assignment"
+version = "0.1.0"
+description = "Reference application for Honeyguide: assign inbound leads in a simulated CRM."
+requires-python = ">=3.11"
+license = "MIT"
+dependencies = ["honeyguide==0.1.0"]
+
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/lead_assignment"]
