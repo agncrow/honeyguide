@@ -80,5 +80,5 @@ These are the choices behind the design, and what they cost.
 - [Guarantees](guarantees.md): what holds after a crash, and how it is tested.
 - [Security model](security.md): tenants, identities, untrusted text and secrets.
 - The design article,
-  [Honeyguide: Designing an Open-Source Framework for Reliable AI Agents](https://www.aggnr.com/honeyguide-agent-framework),
+  [Honeyguide: Architecture of a Reliable Agentic AI Framework](https://www.aggnr.com/honeyguide-agent-framework),
   explains the reasoning behind the design at more length.
