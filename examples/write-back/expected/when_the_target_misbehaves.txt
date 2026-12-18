@@ -1,0 +1,27 @@
+== The response is lost after the CRM applied the write ==
+result: succeeded
+stages: proposed > validated > previewed > decided > ready > reserved > executing > uncertain > reconciled > verified
+writes to L1: 1
+
+== The CRM says: slow down for two minutes ==
+result: pending_retry
+retry in 120 seconds
+after the wait: succeeded
+
+== The CRM stays down ==
+attempt 1: pending_retry
+attempt 2: pending_retry
+attempt 3: pending_retry
+in the end: failed (the write failed 4 times, last with: crm: simulated 503, service unavailable)
+
+== Nobody can know whether the write happened ==
+the worker died in the middle of the write
+a colleague sets the same field to warm
+result: needs_human (the fields this action writes were changed by someone else, and it is not known whether the write was applied before that; check the record and resolve this action)
+resolved by user:sam: The CRM's history shows our write at 10:02.
+writes to L4 through the API: 1
+
+== Undoing a write ==
+the action to undo: update Lead/L2 (Rating: 'cold' -> 'hot')
+compensation: succeeded
+it wrote: update Lead/L2 (Rating: 'hot' -> 'cold')

@@ -9,7 +9,7 @@ what is listed here as available.
 | Area | Package | Status |
 |---|---|---|
 | Orchestration and durable execution | `honeyguide-core`, `honeyguide-runtime` | Available on `main` |
-| Governed write-back | `honeyguide-actions` | Being built |
+| Governed write-back | `honeyguide-actions` | Available on `main` |
 | Evaluation and trace debugging | `honeyguide-evals` | Planned for 0.1.0 |
 | Memory and retrieval | `honeyguide-context` | Planned for 0.1.0 |
 | Model routing | `honeyguide-routing` | Planned for 0.1.0 |
@@ -51,8 +51,32 @@ enters a model's context.
 OpenTelemetry spans. Recorded replay, partial replay, forking a run at one call, and
 comparing two traces.
 
+**Actions.** Typed actions with a field allowlist, a risk class and business rules,
+proposed from a node, from an agent or from code outside a workflow. Every proposal is
+validated and previewed as an exact field-level change.
+
+**Policy.** Rules in Python, Open Policy Agent or Cedar, with a conservative default.
+Policy sees the change, the risk, how much was changed recently and where the data
+behind the proposal came from. Policy engines fail closed.
+
+**Approval.** A person approves one exact change. Quorums, delegation, batches, timeouts
+that expire or escalate, and a run that parks without a worker while it waits. An
+approval does not carry over to a record that has changed.
+
+**Safe execution.** A ledger with one row per action, idempotency keys, conditional
+writes, read-back verification, and reconciliation of a write whose outcome is unknown.
+A worker that dies during a write does not cause a second write. Compensation undoes a
+write as a new governed action.
+
+**Guards.** Kill switches by tenant, connector, workflow and action, blast-radius caps,
+a rate limit, a circuit breaker per connector, and shadow mode.
+
+**The simulated CRM.** A system of record on the same database, with versions,
+idempotency keys, an audit log and faults that can be injected. It is the only connector
+in the repository today.
+
 **Testing.** A scripted model, a fake clock, crash points that can kill a real process,
-and pytest fixtures for all of them.
+a simulated CRM that fails on request, and pytest fixtures for all of them.
 
 ## Not available yet
 
@@ -60,11 +84,13 @@ and pytest fixtures for all of them.
 lands you pass your own model gateway to the runtime. The
 [agents guide](guides/agents.md#the-model-gateway) shows how.
 
-**Writes to external systems.** Governed write-back is being built: typed actions,
-policy, approval of the exact change, a ledger with idempotency keys, conditional writes,
-verification and reconciliation. Until it lands, keep writes to systems of record out
-of workflows, because a step can run twice. See
-[what happens after a crash](guides/workflows.md#what-happens-after-a-crash).
+**Connectors to real systems.** Governed write-back works against any connector, and
+the simulated CRM is the only one in the repository. A Salesforce connector is planned
+for the first release. Until then you implement the
+[connector interface](guides/write-back.md#connectors) for your own system.
+
+**A screen for approvals.** Approvals are an API. An application builds its own inbox on
+it.
 
 **Memory and retrieval, evaluation, model routing.** Planned for the first release and
 not started on `main`.

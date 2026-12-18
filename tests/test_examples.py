@@ -1,9 +1,9 @@
 """The example scripts run, and print exactly what the documentation shows.
 
-Each script in ``examples/quickstart`` has its output recorded in
-``examples/quickstart/expected``. The documentation includes those files, so this test is
-what keeps the documentation true. After changing an example on purpose, record its
-output again::
+Each script in ``examples/quickstart`` and ``examples/write-back`` has its output recorded
+in the ``expected`` folder next to it. The documentation includes those files, so this
+test is what keeps the documentation true. After changing an example on purpose, record
+its output again::
 
     uv run python examples/quickstart/<name>.py > examples/quickstart/expected/<name>.txt
 """
@@ -17,23 +17,47 @@ from pathlib import Path
 
 import pytest
 
-QUICKSTART = Path(__file__).resolve().parent.parent / "examples" / "quickstart"
+EXAMPLES_ROOT = Path(__file__).resolve().parent.parent / "examples"
+QUICKSTART = EXAMPLES_ROOT / "quickstart"
 
-EXAMPLES = [
-    "first_workflow",
-    "wait_for_a_person",
-    "parallel_branches",
-    "agent_with_tools",
-    "two_agents",
-    "replay_a_run",
-    pytest.param("crash_and_resume", marks=pytest.mark.crash),
-]
+EXAMPLES: dict[str, list[object]] = {
+    "quickstart": [
+        "first_workflow",
+        "wait_for_a_person",
+        "parallel_branches",
+        "agent_with_tools",
+        "two_agents",
+        "replay_a_run",
+        pytest.param("crash_and_resume", marks=pytest.mark.crash),
+    ],
+    "write-back": [
+        "first_action",
+        "approve_a_change",
+        "untrusted_text",
+        "outside_a_workflow",
+        "when_the_target_misbehaves",
+        pytest.param("crash_during_a_write", marks=pytest.mark.crash),
+    ],
+}
 
 
-def run_example(name: str, workdir: Path) -> str:
+def _name(example: object) -> str:
+    return example if isinstance(example, str) else example.values[0]  # type: ignore[attr-defined,no-any-return]
+
+
+def _cases() -> list[object]:
+    cases: list[object] = []
+    for folder, examples in EXAMPLES.items():
+        for example in examples:
+            marks = () if isinstance(example, str) else example.marks  # type: ignore[attr-defined]
+            cases.append(pytest.param(folder, _name(example), marks=marks, id=f"{folder}/{_name(example)}"))
+    return cases
+
+
+def run_example(folder: str, name: str, workdir: Path) -> str:
     env = {key: value for key, value in os.environ.items() if key != "HONEYGUIDE_CRASHPOINT"}
     result = subprocess.run(
-        [sys.executable, str(QUICKSTART / f"{name}.py")],
+        [sys.executable, str(EXAMPLES_ROOT / folder / f"{name}.py")],
         cwd=workdir,
         env=env,
         capture_output=True,
@@ -41,20 +65,21 @@ def run_example(name: str, workdir: Path) -> str:
         timeout=150,
         check=False,
     )
-    assert result.returncode == 0, f"{name}.py failed:\n{result.stdout}\n{result.stderr}"
+    assert result.returncode == 0, f"{folder}/{name}.py failed:\n{result.stdout}\n{result.stderr}"
     return result.stdout
 
 
-@pytest.mark.parametrize("name", EXAMPLES)
-def test_example_prints_what_the_documentation_shows(name: str, tmp_path: Path) -> None:
-    expected = (QUICKSTART / "expected" / f"{name}.txt").read_text()
-    assert run_example(name, tmp_path) == expected
+@pytest.mark.parametrize(("folder", "name"), _cases())
+def test_example_prints_what_the_documentation_shows(folder: str, name: str, tmp_path: Path) -> None:
+    expected = (EXAMPLES_ROOT / folder / "expected" / f"{name}.txt").read_text()
+    assert run_example(folder, name, tmp_path) == expected
 
 
-def test_every_example_is_covered() -> None:
-    scripts = {path.stem for path in QUICKSTART.glob("*.py")}
-    recorded = {path.stem for path in (QUICKSTART / "expected").glob("*.txt")}
-    listed = {example if isinstance(example, str) else example.values[0] for example in EXAMPLES}
+@pytest.mark.parametrize("folder", list(EXAMPLES))
+def test_every_example_is_covered(folder: str) -> None:
+    scripts = {path.stem for path in (EXAMPLES_ROOT / folder).glob("*.py")}
+    recorded = {path.stem for path in (EXAMPLES_ROOT / folder / "expected").glob("*.txt")}
+    listed = {_name(example) for example in EXAMPLES[folder]}
     assert scripts == recorded == listed
 
 

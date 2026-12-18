@@ -1,0 +1,14 @@
+== The person approves the change ==
+run waiting, writes so far: 0
+dana is asked to approve: update Lead/L1 (Region: 'emea' -> 'apac')
+  because: high-risk actions need a person's approval
+  the agent's reason: The company moved its headquarters to Singapore.
+run completed, action succeeded, region is now apac
+
+== The record changes while the person thinks ==
+dana is asked to approve: update Lead/L2 (Region: 'emea' -> 'apac')
+someone edits the lead in the CRM: region is now amer
+run waiting: the approved change no longer exists, nothing was written
+dana is asked again: update Lead/L2 (Region: 'amer' -> 'apac')
+run completed, action succeeded
+writes to this lead: 1

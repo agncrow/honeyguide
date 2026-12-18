@@ -6,6 +6,13 @@ repo_name: agncrow/honeyguide
 edit_uri: ""
 copyright: Copyright &copy; 2026 agncrow. Licensed under either of the MIT licence or the Apache licence, version 2.0.
 
+# With --strict, a link to a page or to a heading that does not exist fails the build.
+validation:
+  omitted_files: warn
+  absolute_links: warn
+  unrecognized_links: warn
+  anchors: warn
+
 theme:
   name: material
   logo: assets/honeyguide.svg
@@ -92,9 +99,11 @@ nav:
   - Guides:
       - Durable workflows: guides/workflows.md
       - Agents and tools: guides/agents.md
+      - Governed write-back: guides/write-back.md
       - Testing: guides/testing.md
   - Examples: examples.md
   - Reference:
       - honeyguide.core: reference/core.md
       - honeyguide.runtime: reference/runtime.md
+      - honeyguide.actions: reference/actions.md
   - Status: status.md

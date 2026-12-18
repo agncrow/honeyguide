@@ -74,6 +74,7 @@ class PolicyInput(BaseModel):
     now: float = 0.0
 
     def changed_fields(self) -> frozenset[str]:
+        """The names of the fields the write would change."""
         return (
             frozenset(change.field for change in self.diff.changes) if self.diff is not None else frozenset()
         )
@@ -123,6 +124,8 @@ class PolicyEngine(Protocol):
 
 @dataclass(frozen=True)
 class Rule:
+    """One rule of a :class:`RulePolicy`: an effect, and the condition under which it applies."""
+
     id: str
     effect: PolicyEffect
     when: Callable[[PolicyInput], bool]
@@ -191,9 +194,11 @@ class RulePolicy:
         return self
 
     def allow(self, rule_id: str, *, when: Callable[[PolicyInput], bool], reason: str = "") -> RulePolicy:
+        """Allow the action when ``when`` holds and no stricter rule matches."""
         return self._add(rule_id, PolicyEffect.ALLOW, when, reason)
 
     def deny(self, rule_id: str, *, when: Callable[[PolicyInput], bool], reason: str) -> RulePolicy:
+        """Deny the action when ``when`` holds. The reason is reported to the caller."""
         return self._add(rule_id, PolicyEffect.DENY, when, reason)
 
     def require_approval(
@@ -205,6 +210,11 @@ class RulePolicy:
         approvers: Sequence[str] = (),
         required_approvals: int = 1,
     ) -> RulePolicy:
+        """Ask a person when ``when`` holds.
+
+        ``approvers`` are identities such as ``role:sales-ops``. ``required_approvals`` is
+        the number of different people who have to agree.
+        """
         return self._add(rule_id, PolicyEffect.REQUIRE_APPROVAL, when, reason, approvers, required_approvals)
 
     async def decide(self, request: PolicyInput) -> PolicyDecision:

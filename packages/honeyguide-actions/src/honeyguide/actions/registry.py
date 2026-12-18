@@ -61,10 +61,13 @@ class Write:
 
     @classmethod
     def update(cls, record_id: str, changes: Mapping[str, Any]) -> Write:
+        """Change fields of an existing record."""
         return cls("update", record_id, dict(changes))
 
     @classmethod
     def create(cls, fields: Mapping[str, Any], *, record_id: str | None = None) -> Write:
+        """Create a record. Choose ``record_id`` yourself when the target allows it: a create
+        with a known id can be checked after a lost response."""
         return cls("create", record_id, dict(fields))
 
 
@@ -91,6 +94,7 @@ class Check(Generic[P]):
             return None
 
     async def query(self, object_type: str, where: Mapping[str, Any], *, limit: int = 50) -> list[Record]:
+        """Records of the same system whose fields equal the values in ``where``."""
         return await self.connector.query(self.scope, object_type, where, limit=limit)
 
 
@@ -235,18 +239,22 @@ class ActionRegistry:
         return register
 
     def add(self, spec: ActionSpec) -> None:
+        """Register an action. A name can be registered once."""
         if spec.name in self._specs:
             raise ConfigurationError(f"action {spec.name!r} is already registered")
         self._specs[spec.name] = spec
 
     def include(self, other: ActionRegistry) -> None:
+        """Add every action of another registry, for example one a library ships."""
         for spec in other:
             self.add(spec)
 
     def find(self, name: str) -> ActionSpec | None:
+        """The action called ``name``, or ``None``."""
         return self._specs.get(name)
 
     def get(self, name: str) -> ActionSpec:
+        """The action called ``name``. Raises ``NotFoundError`` if there is none."""
         spec = self._specs.get(name)
         if spec is None:
             known = ", ".join(sorted(self._specs)) or "none"
@@ -254,6 +262,7 @@ class ActionRegistry:
         return spec
 
     def names(self) -> list[str]:
+        """The names of all registered actions, sorted."""
         return sorted(self._specs)
 
     def __iter__(self) -> Iterator[ActionSpec]:

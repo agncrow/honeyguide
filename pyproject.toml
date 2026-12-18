@@ -111,6 +111,9 @@ mypy_path = [
     "packages/honeyguide-evals/src",
     "packages/honeyguide/src",
     "examples/lead-assignment/src",
+    "examples/quickstart",
+    "examples/write-back",
+    "examples/testing",
 ]
 plugins = ["pydantic.mypy"]
 files = [
@@ -122,6 +125,10 @@ files = [
     "packages/honeyguide-evals/src",
     "packages/honeyguide/src",
     "examples/lead-assignment/src",
+    # The example scripts are what people copy from. They are type-checked like the packages.
+    "examples/quickstart",
+    "examples/write-back",
+    "examples/testing",
 ]
 
 [[tool.mypy.overrides]]

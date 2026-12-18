@@ -45,7 +45,7 @@ The options of `Agent`:
 | `input` | A function of the state and the handoff that builds the user message. |
 | `task_type`, `model`, `requirements` | What kind of work this is, and which model it needs. Used by model routing. |
 | `temperature`, `max_tokens` | Passed to the model. |
-| `actions` | Names of governed actions the agent may propose. See [What is not here yet](#what-is-not-here-yet). |
+| `actions` | Names of governed actions the agent may propose. See [Proposing changes](#proposing-changes). |
 | `context` | A memory query to run before the first turn. See [What is not here yet](#what-is-not-here-yet). |
 
 ### Instructions
@@ -104,7 +104,8 @@ model gets the error as the tool's result and can try again. The agent does not 
 | `idempotent` | `True` | Set to `False` for a tool that must not run twice after a crash. |
 
 Tools read and compute. Anything that changes an external system is an action and goes
-through governed write-back, not through a tool.
+through governed write-back, not through a tool. See
+[Proposing changes](#proposing-changes).
 
 ### Trust levels
 
@@ -121,7 +122,26 @@ been written by someone who wants to manipulate the agent.
 | `system` | Configuration of the application: prompts, playbooks, policies. |
 
 The labels are what lets a policy say "a change that was influenced by external free
-text needs a person's approval". That policy is part of governed write-back.
+text needs a person's approval". That is the default policy of
+[governed write-back](write-back.md#where-the-data-came-from).
+
+## Proposing changes
+
+An agent changes a system of record by proposing a governed action. Name the actions it
+may propose:
+
+```python
+--8<-- "examples/write-back/untrusted_text.py:workflow"
+```
+
+Each action becomes a tool for the model, named `propose_` plus the action's name with
+dots written as two underscores. The model fills in the action's parameters and a
+`rationale`. The proposal then goes through the action plane, which validates it, asks
+policy, waits for a person if policy wants one, and writes. The model gets the outcome
+back as the tool's result, including the reasons for a refusal.
+
+The runtime needs an action plane for this: `Runtime(db, actions=plane, ...)`. The
+[write-back guide](write-back.md) shows the setup and everything the plane does.
 
 ## Typed answers
 
@@ -246,10 +266,9 @@ resumed later by another worker. Set `RuntimeSettings(pin_models=False)` to turn
 
 ## What is not here yet
 
-Three options of `Agent` depend on packages that are still being built. They are listed
+Two options of `Agent` depend on packages that are still being built. They are listed
 on the [status page](../status.md).
 
-- `actions` lets an agent propose a governed write. It needs governed write-back.
 - `context` gives an agent retrieved memory. It needs memory and retrieval.
 - `task_type` and `requirements` select a model. Selection needs model routing. Until
   then every request goes to the gateway you pass in.

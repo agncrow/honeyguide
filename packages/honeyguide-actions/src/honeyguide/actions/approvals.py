@@ -44,6 +44,8 @@ class ApprovalError(HoneyguideError):
 
 
 class ApprovalStatus(enum.StrEnum):
+    """Where an approval request stands."""
+
     PENDING = "pending"
     APPROVED = "approved"
     REJECTED = "rejected"
@@ -119,6 +121,8 @@ class ApprovalRequest(BaseModel):
 
 
 class Delegation(BaseModel):
+    """One identity letting another decide in its place."""
+
     model_config = ConfigDict(extra="forbid")
 
     id: int
@@ -235,16 +239,19 @@ class ApprovalStore:
         return request
 
     async def find(self, approval_id: str) -> ApprovalRequest | None:
+        """The request with this id, or ``None``."""
         row = await self.db.fetch_one(f"{_SELECT} WHERE approval_id = :id", {"id": approval_id})
         return self._request(row) if row is not None else None
 
     async def get(self, approval_id: str, *, tenant_id: str | None = None) -> ApprovalRequest:
+        """Load a request. With ``tenant_id``, a request of another tenant is reported as not found."""
         request = await self.find(approval_id)
         if request is None or (tenant_id is not None and request.tenant_id != tenant_id):
             raise NotFoundError(f"no approval request {approval_id!r}")
         return request
 
     async def for_action(self, action_id: str) -> list[ApprovalRequest]:
+        """Every request that was raised for an action, oldest first."""
         rows = await self.db.fetch_all(
             f"{_SELECT} WHERE action_id = :action_id ORDER BY requested_at, approval_id",
             {"action_id": action_id},
@@ -259,6 +266,7 @@ class ApprovalStore:
         batch_key: str | None = None,
         limit: int = 100,
     ) -> list[ApprovalRequest]:
+        """A tenant's requests, oldest first. ``status=None`` lists them in every status."""
         clauses = ["tenant_id = :tenant_id"]
         params: dict[str, Any] = {"tenant_id": tenant_id, "limit": int(limit)}
         if status is not None:
@@ -388,9 +396,11 @@ class ApprovalStore:
     # -- decisions --------------------------------------------------------------------------------
 
     async def approve(self, approval_id: str, *, scope: Scope, comment: str = "") -> ApprovalRequest:
+        """Record the caller's approval. See :meth:`decide`."""
         return await self.decide(approval_id, scope=scope, approve=True, comment=comment)
 
     async def reject(self, approval_id: str, *, scope: Scope, comment: str = "") -> ApprovalRequest:
+        """Record the caller's rejection. See :meth:`decide`."""
         return await self.decide(approval_id, scope=scope, approve=False, comment=comment)
 
     async def decide(

@@ -762,6 +762,7 @@ class SimulatedCrm:
         )
 
     async def clear_faults(self) -> None:
+        """Remove every fault that has not fired yet."""
         await self.db.execute(
             "DELETE FROM hg_sim_faults WHERE connector = :connector", {"connector": self.name}
         )
@@ -907,6 +908,7 @@ class SimulatedCrm:
     async def seed_many(
         self, tenant_id: str, object_type: str, records: Mapping[str, Mapping[str, Any]]
     ) -> None:
+        """Seed several records of one type, given as ``{record_id: fields}``."""
         for record_id, fields in records.items():
             await self.seed(tenant_id, object_type, record_id, fields)
 

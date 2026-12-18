@@ -6,16 +6,19 @@ worker dies between two lines of code. Honeyguide ships test helpers for all thr
 that these cases are tests you run on every commit and not things you find out in
 production.
 
-The examples on this page are one file in the repository,
-`examples/testing/test_invoice_workflow.py`, and they run in Honeyguide's own CI.
+The examples on this page are two files in the repository,
+`examples/testing/test_invoice_workflow.py` and `examples/testing/test_lead_actions.py`,
+and they run in Honeyguide's own CI.
 
 ## Setup
 
 The helpers are pytest plugins. Enable them in your `conftest.py`:
 
 ```python
-pytest_plugins = ["honeyguide.core.testing", "honeyguide.runtime.testing"]
+pytest_plugins = ["honeyguide.core.testing", "honeyguide.runtime.testing", "honeyguide.actions.testing"]
 ```
+
+The third plugin is only needed for [tests of governed writes](#testing-governed-writes).
 
 They need `pytest` and `pytest-asyncio`, with `asyncio_mode = "auto"` in your pytest
 configuration:
@@ -33,6 +36,7 @@ The plugins provide these fixtures:
 | `fake_clock` | The clock of that runtime. Advance it to make time pass. |
 | `db` | An empty, isolated database. |
 | `scope` | A scope for the tenant `tenant-a`. |
+| `crm` | An empty simulated CRM on that database and clock, from `honeyguide.actions.testing`. |
 
 Every test that uses `runtime` or `db` runs on SQLite. If the environment variable
 `HONEYGUIDE_TEST_PG_DSN` holds a Postgres URL, the same test runs a second time on
@@ -144,6 +148,73 @@ async def test_triage(db, fake_clock):
 
 Instead of a list, `ScriptedModel` also takes a function from the request to the
 response, for a test that needs the answer to depend on the prompt.
+
+## Testing governed writes
+
+A write to another system is the part of an agent that most needs tests, and the part
+that is hardest to test against the real thing. The action plane and the simulated CRM
+both run on the test database and the fake clock, so a test can say exactly what was
+written, what was refused, what waits for a person, and what happens when the target
+fails or the worker dies. The [write-back guide](write-back.md) explains the behaviour
+these tests check.
+
+The tests in this section are `examples/testing/test_lead_actions.py`. They use a plane
+without a runtime, which keeps them small. The same assertions work on a run.
+
+```python
+--8<-- "examples/testing/test_lead_actions.py:fixtures"
+```
+
+### What was written
+
+`crm.get` reads a record directly, and `crm.write_count` counts the writes that arrived
+through the connector. Records put in place with `crm.seed` do not count.
+
+```python
+--8<-- "examples/testing/test_lead_actions.py:outcomes"
+```
+
+### Approval
+
+`approver(tenant, user, *roles)` builds the scope of a person who may approve. Without
+roles the person has the role `approver`, which is who the default policy asks.
+
+```python
+--8<-- "examples/testing/test_lead_actions.py:approval"
+```
+
+Nothing drives an action that was proposed outside a run, so the test calls
+`plane.tick()` after the decision. In a workflow test the decision wakes the run, and
+`await runtime.drive(run_id)` continues it.
+
+### A target that fails
+
+`crm.inject` makes the next matching call fail in a chosen way. The
+[list of faults](write-back.md#the-simulated-crm) is in the write-back guide.
+
+```python
+--8<-- "examples/testing/test_lead_actions.py:faults"
+```
+
+### A worker that dies during a write
+
+The action plane has crash points of its own, on both sides of the write:
+
+| Crash point | The worker dies |
+|---|---|
+| `actions.after_reserve` | after the action reserved its place, before the write is claimed |
+| `actions.before_write` | after the write was claimed in the ledger, before it is sent |
+| `actions.after_write` | after the target applied the write, before the ledger knows |
+| `actions.after_ledger_written` | after the ledger recorded the write, before it is verified |
+| `runtime.after_action_submitted` | in a run, after the plane answered and before the run recorded the answer |
+
+```python
+--8<-- "examples/testing/test_lead_actions.py:crash"
+```
+
+The dead worker's claim on the write has to expire before anyone else may touch it. That
+is the 31 seconds the test lets pass. Then the plane finds out whether the write
+happened, and does not send it again.
 
 ## Replaying recorded runs
 

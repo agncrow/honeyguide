@@ -8,8 +8,9 @@ and model routing, all on one journal.
 [Examples](examples.md){ .md-button }
 
 !!! note "The first release is being built"
-    Durable workflows and agents work today and are documented here. The other areas are
-    on their way. The [status page](status.md) says exactly what is available.
+    Durable workflows, agents and governed write-back work today and are documented
+    here. The other areas are on their way. The [status page](status.md) says exactly
+    what is available.
 
 ## What it looks like
 
@@ -27,17 +28,20 @@ the middle of a run to show what the journal is for.
 
 ## Documentation
 
-- [Getting started](getting-started.md): install, a first workflow, a crash, a wait and
-  an agent, in about ten minutes.
+- [Getting started](getting-started.md): install, a first workflow, a crash, a wait, an
+  agent and a governed write, in about ten minutes.
 - [Durable workflows](guides/workflows.md): state, routing, steps, retries, timers,
   signals, workers, schedules, versions, traces and replay.
 - [Agents and tools](guides/agents.md): agents, tools, typed answers, handoffs between
   agents and budgets.
+- [Governed write-back](guides/write-back.md): typed actions, policy, approval of the
+  exact change, the ledger, crashes during a write, and connectors.
 - [Testing](guides/testing.md): testing a workflow, including what it does when a
   worker dies.
 - [Examples](examples.md): every runnable example, with its output.
-- Reference: [`honeyguide.core`](reference/core.md) and
-  [`honeyguide.runtime`](reference/runtime.md).
+- Reference: [`honeyguide.core`](reference/core.md),
+  [`honeyguide.runtime`](reference/runtime.md) and
+  [`honeyguide.actions`](reference/actions.md).
 - [Status](status.md): what is available today.
 
 ## Where Honeyguide fits

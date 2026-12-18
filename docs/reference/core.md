@@ -73,6 +73,78 @@ from honeyguide.core import END, START, Agent, Budget, Context, Graph, Scope, st
 
 ::: honeyguide.core.trace.Trace
 
+## Actions
+
+The contracts between an agent and the [action plane](actions.md).
+
+::: honeyguide.core.actions.ActionResult
+
+::: honeyguide.core.actions.ActionStatus
+
+::: honeyguide.core.actions.ActionDiff
+
+::: honeyguide.core.actions.FieldChange
+
+::: honeyguide.core.actions.ActionProposal
+
+::: honeyguide.core.actions.ActionOrigin
+
+::: honeyguide.core.actions.RiskClass
+
+::: honeyguide.core.actions.PolicyDecision
+
+::: honeyguide.core.actions.PolicyEffect
+
+## Connectors
+
+::: honeyguide.core.connectors.Connector
+
+::: honeyguide.core.connectors.ConnectorCapabilities
+
+::: honeyguide.core.connectors.ObjectSpec
+
+::: honeyguide.core.connectors.FieldSpec
+
+::: honeyguide.core.connectors.Record
+
+::: honeyguide.core.connectors.WriteReceipt
+
+## Provenance
+
+::: honeyguide.core.provenance.Provenance
+
+::: honeyguide.core.provenance.Label
+
+::: honeyguide.core.provenance.TrustLevel
+
+## Kill switches
+
+::: honeyguide.core.controls.ControlStore
+
+::: honeyguide.core.controls.control_keys
+
+## Errors
+
+::: honeyguide.core.errors.HoneyguideError
+
+::: honeyguide.core.errors.TransientError
+
+::: honeyguide.core.errors.RateLimitedError
+
+::: honeyguide.core.errors.PermanentError
+
+::: honeyguide.core.errors.NotFoundError
+
+::: honeyguide.core.errors.VersionConflictError
+
+::: honeyguide.core.errors.UncertainOutcomeError
+
+::: honeyguide.core.errors.ValidationFailedError
+
+::: honeyguide.core.errors.TenantIsolationError
+
+::: honeyguide.core.errors.ConfigurationError
+
 ## Test helpers
 
 ::: honeyguide.core.testing.ScriptedModel

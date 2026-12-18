@@ -1,0 +1,656 @@
+# Governed write-back
+
+An agent that reads is easy to live with. An agent that changes a CRM, a billing system
+or a ticket queue is a different matter: a wrong write is visible to customers, a
+repeated write corrupts data, and "the model decided" is not an answer anyone accepts
+after an incident.
+
+In Honeyguide an agent never writes. It *proposes* a typed action, and the **action
+plane** decides and writes. The plane is ordinary deterministic code. It is the only
+component that calls a connector's write methods, and it is where validation, policy,
+approval, idempotency and the audit trail live.
+
+The examples on this page are files in `examples/write-back`. Their output is recorded
+and checked by the test suite. They use the simulated CRM that ships with Honeyguide, so
+they need no server and no API key.
+
+## The path of a write
+
+Every proposal goes through the same stages. Each one is recorded in the plane's ledger.
+
+| Stage | What happens |
+|---|---|
+| validate | The parameters match the action's schema. The fields are on the action's allowlist and writable in the target. The action's business rules hold. |
+| preview | The plane reads the record and works out the exact change, field by field. |
+| decide | Policy sees the change, the risk class, how much was changed recently, and where the data behind the proposal came from. It answers allow, deny or ask a person. |
+| approve | When policy asks for it, a person approves that exact change. |
+| guard | Kill switches, blast-radius caps, the rate limit and the circuit breaker are checked. |
+| reserve | The action takes its idempotency key and its place under the caps. |
+| execute | The plane sends a conditional write: the target refuses it if the record has changed since the preview. |
+| verify | The plane reads the record back and compares it with what it wrote. |
+| reconcile | When the outcome of a write is unknown, the plane finds out before it tries again. |
+
+An action moves from stage to stage by a compare-and-set on its ledger row. A step that
+runs twice after a crash proposes the same action, finds the row, and continues from
+where the action stands. That is what keeps a write from happening twice.
+
+## A first governed write
+
+### Declare the actions
+
+An action is declared once. The declaration fixes the object, the fields the action may
+touch, its risk class and its business rules. A model can ask for the action by name
+with parameters. It cannot widen what the action does.
+
+```python
+--8<-- "examples/write-back/first_action.py:actions"
+```
+
+The function receives the validated parameters and returns the write it wants:
+`Write.update(record_id, changes)` or `Write.create(fields, record_id=None)`. Its
+docstring is the description a model sees. The parameter model must be defined at module
+level.
+
+An *invariant* is a business rule. It returns a message when the proposed write breaks
+the rule and `None` when it holds. It may be async, and it gets a `Check` with:
+
+| Attribute | What it is |
+|---|---|
+| `check.params` | The validated parameters. |
+| `check.record` | The record as it is now, or `None` for a create. |
+| `check.write` | The write the action asked for. |
+| `await check.read(object_type, record_id)` | Another record from the same system, or `None`. |
+| `await check.query(object_type, where)` | Records whose fields equal the given values. |
+| `check.scope`, `check.proposal` | Who is acting, and the proposal with its rationale. |
+
+Options of `actions.action(...)`:
+
+| Option | Default | Meaning |
+|---|---|---|
+| `connector`, `object_type` | required | The system and the object this action writes to. |
+| `fields` | every writable field | The fields this action may write. Anything else is refused. |
+| `risk` | `"low"` | `"low"`, `"medium"`, `"high"` or `"critical"`. Policy decides what each means. |
+| `description` | the docstring | What a model is told about the action. |
+| `reversible` | `True` | `False` refuses [compensation](#undo-a-write). |
+| `approvers` | none | Who may approve when policy asks for approval and names nobody. |
+| `approval_timeout` | 24 hours | Seconds a request waits for a decision. |
+| `on_timeout`, `escalate_to` | `"expire"` | `"escalate"` hands an unanswered request to `escalate_to` once before it expires. |
+| `batch_key` | none | Groups requests so that a person can decide them together. |
+| `max_attempts` | 4 | How often the write is sent before the action fails. |
+
+### Wire it up
+
+```python
+--8<-- "examples/write-back/first_action.py:setup"
+```
+
+The runtime and the plane get the same connectors. The runtime reads through them
+(`ctx.lookup`), the plane writes through them. `plane.connect(runtime)` lets the plane
+wake a run when the approval it waits for is decided.
+
+### Propose from a node
+
+```python
+--8<-- "examples/write-back/first_action.py:node"
+```
+
+`ctx.propose` returns an `ActionResult`. A refusal is a result, not an exception, so the
+node can route on it.
+
+```bash
+uv run python examples/write-back/first_action.py
+```
+
+```text
+--8<-- "examples/write-back/expected/first_action.txt"
+```
+
+### Propose from an agent
+
+Give an agent the names of the actions it may propose:
+
+```python
+--8<-- "examples/write-back/untrusted_text.py:workflow"
+```
+
+Each action becomes a tool for the model, named `propose_` plus the action's name with
+dots written as two underscores (`propose_lead__assign_owner`). Its parameters are the
+action's parameter schema plus a `rationale`, one sentence that is shown to approvers.
+The model receives the result as the tool's answer, including the reasons for a refusal,
+and can correct itself.
+
+### Propose from other code
+
+The plane does not need a workflow. A script, a web handler or an agent built on another
+framework calls `plane.propose`:
+
+```python
+--8<-- "examples/write-back/outside_a_workflow.py:propose"
+```
+
+The idempotency key names the intent. A second call with the same key is the same action
+and never a second write. Inside a run you do not pass a key: the runtime derives the
+action's identity from the run, the node visit and the position of the call.
+
+### What comes back
+
+`ActionResult` has `status`, `reasons`, the `diff`, the `receipt` of the write, the
+`action_id`, and `ok` (true for `succeeded`, `noop` and `shadowed`).
+
+| Status | Meaning | Was anything written? |
+|---|---|---|
+| `succeeded` | The target accepted the write, and the record read back holds it. | Yes |
+| `noop` | The record already had these values. | No |
+| `invalid` | The parameters, the field allowlist or an invariant refused it, the record does not exist, or no such action is registered. | No |
+| `denied` | Policy refused it. | No |
+| `rejected` | An approver said no. | No |
+| `expired` | Nobody decided on the approval request in time. | No |
+| `blocked` | A kill switch or a blast-radius cap stopped it, or it waited too long on a throttle or an open circuit breaker. | No |
+| `shadowed` | Shadow mode: the change was recorded and not made. | No |
+| `conflict` | The record kept changing underneath the action. | No |
+| `failed` | The target rejected the write, the attempts ran out, or the record disappeared. | No |
+| `needs_human` | The outcome of a write is unknown and could not be found out, or the target accepted a write that the record does not hold. A person has to look. | Unknown |
+
+Two more statuses are waiting states: `awaiting_approval` and `pending_retry`. A node
+never sees them. The runtime parks the run until the decision arrives or the retry is
+due, and `ctx.propose` returns when the action has reached one of the statuses above.
+Code that calls `plane.propose` directly does see them, with `retry_after` set.
+
+`cancelled` appears only when you list actions. It marks an action whose run ended
+before anything was written. See [Runs that end early](#runs-that-end-early).
+
+If the read-back itself fails, the action still ends as `succeeded`, because the target
+accepted the write, and the result's `reasons` say that it could not be read back. A
+record that someone changed again right after the write is `succeeded` as well, with the
+fields named in the reasons.
+
+## Policy
+
+Policy is deterministic: rules in Python or in a policy language, never a model. It
+answers one of three things: allow, deny, or require approval.
+
+Without a `policy` argument the plane uses `default_policy()`:
+
+- critical actions are denied;
+- high-risk actions need approval;
+- anything influenced by data that a detector flagged as a suspected prompt injection
+  needs approval;
+- medium-risk actions need approval when free text from outside the tenant influenced
+  them;
+- everything else is allowed.
+
+### Rules in Python
+
+Start from the default policy or from an empty `RulePolicy`, and add rules:
+
+```python
+--8<-- "examples/write-back/outside_a_workflow.py:policy"
+```
+
+```python
+--8<-- "examples/write-back/outside_a_workflow.py:plane"
+```
+
+Every rule whose condition holds counts. A deny wins over a required approval, which
+wins over an allow. If no rule matches, the policy's `default` applies;
+`RulePolicy(default="deny")` makes an allowlist. A rule that raises an exception denies
+the action. `require_approval` also takes `required_approvals` for a quorum.
+
+A rule's condition receives a `PolicyInput`:
+
+| Field | What it holds |
+|---|---|
+| `tenant_id`, `principal` | Who is acting, from the authenticated scope. |
+| `action`, `risk`, `params` | The action, its risk class and its parameters. |
+| `connector`, `object_type`, `record_id`, `operation` | The target. |
+| `diff`, `changed_fields()` | The exact change. |
+| `record` | The current field values of the record. |
+| `provenance` | Where the data behind the proposal came from. See [below](#where-the-data-came-from). |
+| `blast_radius` | Records changed already: `tenant_last_hour`, `workflow_last_hour`, `run`. |
+| `origin` | The run, workflow, node and mode the proposal came from. |
+| `compensates` | The action this one undoes, when it is a compensation. |
+
+### Open Policy Agent and Cedar
+
+`OpaPolicy` asks an Open Policy Agent server. The input document is posted to
+`{base_url}/v1/data/{path}`, and the rule answers with an object:
+
+```python
+from honeyguide.actions import OpaPolicy
+
+policy = OpaPolicy("http://localhost:8181", path="honeyguide/actions/decision")
+```
+
+```rego
+package honeyguide.actions
+
+default decision := {"effect": "deny", "reasons": ["no rule matched"]}
+
+decision := {"effect": "allow"} if input.risk_level <= 1
+
+decision := {
+    "effect": "require_approval",
+    "reasons": ["untrusted text influenced a medium-risk change"],
+    "approvers": ["role:sales-ops"],
+} if {
+    input.risk_level == 2
+    input.provenance.has_untrusted_text
+}
+```
+
+`CedarPolicy` evaluates Cedar policies in process. It needs the `cedar` extra
+(`honeyguide-actions[cedar]`). Cedar answers allow or deny, so approval is expressed
+with `context.approved`: a request that is denied as it is and allowed with `approved`
+set needs approval.
+
+```python
+from honeyguide.actions import CedarPolicy
+
+policy = CedarPolicy(
+    """
+    permit(principal, action, resource) when { context.risk <= 1 };
+    permit(principal, action, resource) when { context.risk == 2 && !context.has_untrusted_text };
+    permit(principal, action, resource) when { context.risk <= 3 && context.approved };
+    """,
+    approvers=["role:sales-ops"],
+)
+```
+
+Both engines fail closed. If the OPA server cannot be reached or returns no decision,
+and if a Cedar policy cannot be evaluated, the answer is deny. An outage of the policy
+engine never becomes permission to write. `OpaPolicy(..., fail_closed=False)` asks a
+person instead of denying. The same holds for an engine of your own: if its `decide`
+raises, the plane denies.
+
+`CompositePolicy([first, second])` asks several engines. The most restrictive answer
+wins.
+
+## Where the data came from
+
+The runtime labels every piece of data with its source and a trust level: the run's
+input, each field read through `ctx.lookup`, each tool result. The labels travel with
+the data through the state and through handoffs, and they arrive at the plane with the
+proposal. The agent's code does nothing for this, and a model cannot remove a label.
+
+That is what lets policy tell a change computed from the tenant's own structured data
+from a change that free text from a stranger had a hand in.
+
+A node reads records with `ctx.lookup(connector, object_type, record_id, fields=None)`
+and `ctx.query(connector, object_type, where)`. Both are journaled like every other
+call, and both label what they return, field by field.
+
+```bash
+uv run python examples/write-back/untrusted_text.py
+```
+
+```text
+--8<-- "examples/write-back/expected/untrusted_text.txt"
+```
+
+The trust level of a field comes from the connector's schema. In the simulated CRM a
+lead's `Description`, `Company` and `Email` are `external`, because a visitor typed
+them into a form, and `Region` or `OwnerId` are `tenant_verified`.
+
+Code that calls `plane.propose` directly has no runtime to track its data. It says where
+the data came from itself:
+
+```python
+--8<-- "examples/write-back/outside_a_workflow.py:provenance"
+```
+
+## Approval
+
+A person approves one exact change. The request holds the diff, and the approval is
+bound to it.
+
+```python
+--8<-- "examples/write-back/approve_a_change.py:action"
+```
+
+```python
+--8<-- "examples/write-back/approve_a_change.py:decide"
+```
+
+While the person decides, the run is parked in the database and holds no worker. The
+decision wakes it. The approver does not write: the run writes when it continues.
+
+If the record changes after the request was made, the change the person saw no longer
+exists. The approval does not apply to a different change, so the person is asked again:
+
+```bash
+uv run python examples/write-back/approve_a_change.py
+```
+
+```text
+--8<-- "examples/write-back/expected/approve_a_change.txt"
+```
+
+### Who may approve
+
+Approvers are identities: `user:dana`, `role:sales-ops`, `group:emea-leads`. They come
+from the policy rule that asked for approval, else from the action's `approvers`, else
+from the plane's `default_approvers` (`role:approver`). A person matches through their
+user id, their roles and their groups. The requester of a change cannot approve it
+unless `allow_self_approval` is set.
+
+### The approval API
+
+`plane.approvals` is the approval store. An application builds its inbox on it.
+
+| Call | What it does |
+|---|---|
+| `inbox(scope)` | Pending requests this person may decide, oldest first. |
+| `approve(approval_id, scope=..., comment="")` | Record a yes. With a quorum, the request stays pending until enough people agree. |
+| `reject(approval_id, scope=..., comment="")` | Record a no. One rejection rejects the request. |
+| `decide_batch(batch_key, scope=..., approve=...)` | Decide every pending request of a batch that this person may decide. |
+| `delegate(tenant_id=..., from_identity=..., to_identity=..., expires_at=None)` | Let someone else decide on behalf of a user or a role. |
+| `revoke_delegation(...)`, `delegations(tenant_id)` | Withdraw and list delegations. |
+| `list_requests(tenant_id=..., status="pending")`, `get(approval_id)` | Look requests up. |
+
+A request (`ApprovalRequest`) shows the approver what they need: `summary` and `diff`,
+the agent's `rationale`, the `risk`, the `reasons` policy gave for asking, and the
+`provenance` of the data behind the proposal.
+
+### Timeouts
+
+A request waits for `approval_timeout` seconds, 24 hours by default. Then it expires,
+and the action ends as `expired`. With `on_timeout="escalate"` it goes to `escalate_to`
+once, for the same time again, before it expires.
+
+### How strictly an approval is bound
+
+`PlaneSettings(approval_binding=...)` has two values:
+
+- `"version"`, the default: any change to the record voids the approval.
+- `"fields"`: the approval survives a change to *other* fields of the record, as long as
+  the approved field changes are identical. Policy is asked again before the write.
+
+## Guards
+
+Guards stop writes that policy would allow one at a time.
+
+```bash
+uv run python examples/write-back/outside_a_workflow.py
+```
+
+```text
+--8<-- "examples/write-back/expected/outside_a_workflow.txt"
+```
+
+**Kill switches.** A kill switch stops writes for everything, for one tenant, one
+connector, one workflow or one action:
+
+```python
+--8<-- "examples/write-back/outside_a_workflow.py:kill-switch"
+```
+
+The scopes are `global`, `tenant:<id>`, `connector:<name>`, `workflow:<name>` and
+`action:<name>`. `plane.controls.release(scope)` lifts one. Switches are checked before
+an action reserves its place and again just before the write is sent. They live in the
+database, so every process sees them.
+
+**Blast radius.** `BlastRadius(tenant_per_hour=..., workflow_per_hour=..., per_run=...)`
+caps how many records may be changed. A write beyond a cap is `blocked`.
+`PlaneSettings(tenant_blast_radius={...})` sets caps for single tenants.
+
+**Rate limit and circuit breaker.** `writes_per_second` limits the writes a process
+sends to one connector. After a rate-limit answer from the target, all writes of that
+tenant to that connector wait for the time the target asked for. A circuit breaker per
+connector opens after repeated failures and lets a trial call through after a cooldown.
+An action that waits on these for longer than `pending_deadline_seconds` ends as
+`blocked`.
+
+## When the target misbehaves
+
+| The target answers | The plane |
+|---|---|
+| The record changed (version conflict) | Reads the record again and starts over from the new state. If the record changes more than `max_conflicts` times, the action ends as `conflict`. |
+| Slow down (rate limit) | Waits for the time the target asked for. This does not count as an attempt. |
+| A transient error | Tries again with backoff, up to `max_attempts`, then `failed`. |
+| A rejection | Ends as `failed` with the target's message. |
+| Nothing: a timeout, a lost connection, a crash | Does not know whether the write happened. It reconciles. |
+
+```bash
+uv run python examples/write-back/when_the_target_misbehaves.py
+```
+
+```text
+--8<-- "examples/write-back/expected/when_the_target_misbehaves.txt"
+```
+
+### Reconciliation
+
+After an unknown outcome the plane finds out what happened before it sends anything
+again. How well it can do that depends on what the target offers:
+
+| The target offers | How the plane finds out |
+|---|---|
+| Idempotency keys and a lookup by key | It asks whether a write with the action's key exists. The answer is exact. |
+| Idempotency keys, no lookup | It compares the record's fields with what it wrote. If that is unclear, it sends the write again with the same key, which the target applies at most once. |
+| Conditional writes only | It compares the fields. If they hold the new values, the write happened. If they hold the old values, it did not, and the write is sent again. If someone else changed the same fields in the meantime, nobody can tell, and the action ends as `needs_human`. |
+
+A connector declares what its target offers in its `capabilities`. A create is checked
+in the same way: by its key, or by reading the record when the action chose the id. A
+create with no id on a target without idempotency keys cannot be checked and ends as
+`needs_human`.
+
+### When a person has to look
+
+`needs_human` means: the plane will not guess, and it will not write again. It is also
+where an action ends when the target reported success and the record read back does not
+hold the values. An operator checks the target and records what they found:
+
+```python
+--8<-- "examples/write-back/when_the_target_misbehaves.py:resolve"
+```
+
+The resolution is stored with the action and in its history.
+
+### Undo a write
+
+`compensate` undoes a succeeded update by writing the previous values back:
+
+```python
+--8<-- "examples/write-back/when_the_target_misbehaves.py:compensate"
+```
+
+The compensation is a new action. It goes through policy, approval, the guards and the
+ledger like any other write. It reverts only the fields that still hold the value the
+original action wrote. A field that someone has changed since is left alone and named in
+the compensation's rationale. Created records are not deleted, and an action declared
+with `reversible=False` cannot be compensated.
+
+## Crashes
+
+The dangerous moment of a write is the gap between sending the request and recording the
+answer. `examples/write-back/crash_during_a_write.py` kills a worker process on both
+sides of that gap and lets a second worker finish the run:
+
+```bash
+uv run python examples/write-back/crash_during_a_write.py
+```
+
+```text
+--8<-- "examples/write-back/expected/crash_during_a_write.txt"
+```
+
+Before a worker sends a write it *claims* it in the ledger for `claim_seconds`. A second
+worker that finds a claimed write waits for the claim to expire, then reconciles as
+described above. It never sends a second write while the first worker might still be
+sending the first.
+
+## Runs that end early
+
+A run can end while one of its actions still waits: an operator cancels it, or another
+branch fails. The plane's housekeeping notices once the action has sat untouched for
+`orphan_seconds`, five minutes by default, and closes what the run left behind:
+
+- A write that was in flight is reconciled, so the ledger says whether it happened.
+- An action that was waiting, for an approval or for a retry, is set aside as
+  `cancelled`. Its pending approval request is withdrawn, so nobody is asked to decide
+  on a change that will not happen, and it gives back its place under the caps.
+
+Nothing is written for a run that has ended, even if a person approves afterwards. If
+the run is retried with `runtime.retry`, the action is reopened and starts over from the
+record as it is then. An approval that was given for exactly the same change still
+stands.
+
+## Shadow mode and evaluation runs
+
+In shadow mode the plane does everything up to the decision and writes nothing. The
+action ends as `shadowed`, with the diff it would have written and what policy would
+have said: `would be written`, `would need approval` or `would be denied`. This is how a
+new workflow is tried against production data.
+
+| Switch | Scope |
+|---|---|
+| `runtime.start(..., mode="shadow")` or `plane.propose(..., mode="shadow")` | One run, or one call. |
+| `PlaneSettings(shadow_tenants={"acme"})` | Every action of those tenants. |
+| `PlaneSettings(shadow=True)` | Every action. |
+
+Runs in `eval` or `replay` mode write only to connectors that are marked as simulated,
+like the simulated CRM. Against any other connector their actions are shadowed, unless
+`writes_in_eval` is set.
+
+## Housekeeping
+
+Some work belongs to no run: expiring approval requests, waking a run whose wake-up was
+lost, continuing actions that were proposed outside a workflow, reconciling writes that
+a dead run left in flight, and cancelling actions of runs that have ended.
+`plane.tick()` does one round of it and returns what it did. `plane.sweep_forever()`
+calls it every few seconds:
+
+```python
+import asyncio
+
+sweeper = asyncio.create_task(plane.sweep_forever(interval=5.0))
+```
+
+Run it in at least one process, for example next to a worker. Several processes may run
+it at once.
+
+## Looking at the ledger
+
+```python
+--8<-- "examples/write-back/first_action.py:ledger"
+```
+
+| Call | What it returns |
+|---|---|
+| `plane.get(action_id, scope=...)` | One action: state, proposal, diff, policy decision, receipt, attempts, origin. |
+| `plane.list_actions(scope=..., state=..., run_id=..., action=...)` | A tenant's actions, newest first. |
+| `plane.history(action_id)` | Every stage the action went through, oldest first, with the data of each stage. |
+| `plane.resume(action_id)` | Continue an action from the ledger alone. |
+
+The stages of an action that belongs to a run are also written to the run's journal, so
+`runtime.trace(run_id).action_stages()` shows them next to the model and tool calls.
+
+## Connectors
+
+A connector is the adapter to one external system. The plane needs six things from it:
+
+| Member | What it does |
+|---|---|
+| `capabilities` | Which safety features the target offers. |
+| `object_spec(object_type)` | The schema of an object: its fields, which are writable, how far each one's content is trusted. |
+| `read`, `query` | Read one record, or find records by field values. Records carry a version. |
+| `update(..., expected_version=, idempotency_key=)` | Change fields, on the condition that the record still has that version. |
+| `create(..., record_id=, idempotency_key=)` | Create a record. |
+| `find_by_idempotency_key(scope, key)` | The receipt of the write that carried a key, if the target remembers it. |
+
+A connector tells the plane what went wrong by the exception it raises:
+
+| Exception | Meaning |
+|---|---|
+| `VersionConflictError` | The record changed. Nothing was written. |
+| `RateLimitedError(retry_after=...)` | The target asked to slow down. Nothing was written. |
+| `TransientError` | A failure that may pass. Nothing was written. |
+| `PermanentError`, `NotFoundError` | The target rejected the request. Nothing was written. |
+| `UncertainOutcomeError`, a timeout, a connection error | The write may or may not have been applied. |
+
+`ConnectorCapabilities` has `conditional_writes`, `idempotency_keys`,
+`idempotency_lookup` and `version_kind` (`counter`, `etag`, `timestamp` or `none`). Be
+honest in it: the plane relies on what it says.
+
+Secrets for a connector come from a `CredentialBroker`, which fetches a credential at
+the moment of a call, scoped to the tenant, and caches it until shortly before it
+expires. Sources are `StaticCredentials`, `EnvCredentials` and `CallableCredentials` for
+a vault of your own. An agent never holds a credential.
+
+### The simulated CRM
+
+`SimulatedCrm` implements the connector contract on the same database Honeyguide uses.
+It has leads, users, accounts, contacts and tasks, versions on every record, idempotency
+keys, and an audit log of every write it received. It is what the tests and examples of
+Honeyguide write to, and a stand-in for your system while you build.
+
+| Call | Use |
+|---|---|
+| `seed(tenant, object_type, id, fields)`, `seed_many(...)` | Put records in place. |
+| `human_edit(tenant, object_type, id, changes)` | Change a record the way a person in the CRM's own screens would. |
+| `get(tenant, object_type, id)` | Read a record for an assertion. |
+| `writes(tenant, object_type, id)`, `write_count(...)` | The writes that arrived through the connector. |
+| `inject(kind, ...)` | Make the next matching calls fail. |
+
+```python
+--8<-- "examples/write-back/when_the_target_misbehaves.py:inject"
+```
+
+| Fault | What the next call does |
+|---|---|
+| `transient_error` | Fails with a 503. |
+| `rate_limit` | Fails with a 429 and `retry_after`. |
+| `permanent_error` | Fails with a 400. |
+| `version_conflict` | Refuses the write as if the record had changed. |
+| `lost_response` | Applies the write, then times out. |
+| `dropped_request` | Times out without applying the write. |
+| `partial_failure` | Applies some of the fields and reports success for all of them. |
+| `stale_read` | Answers a read with the record's previous version. |
+| `latency` | Answers after a delay. |
+
+`inject` takes `times`, and can be aimed at a tenant, an object type, a record or an
+operation. Pass `capabilities=` to the constructor to simulate a target with fewer
+safety features, and `quota_per_window=` for a request quota.
+
+## Settings
+
+`ActionPlane(..., settings=PlaneSettings(...))`:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `max_attempts` | 4 | How many times a write is sent before the action fails. |
+| `max_conflicts` | 3 | How often the record may change underneath an action. |
+| `claim_seconds` | 30 | How long a worker owns a write in flight. Must be longer than `write_timeout`. |
+| `write_timeout`, `read_timeout` | 20 | Seconds before a call to the target is abandoned. |
+| `pending_deadline_seconds` | 900 | How long an action may wait on throttles, an open breaker or failing reads. |
+| `orphan_seconds` | 300 | How long an action of a run may sit untouched before housekeeping checks on it. |
+| `rate_limit_backoff` | 30 | The wait after a rate-limit answer that names no time. |
+| `retry` | 1 s, doubling, up to 60 s | The backoff between attempts after a transient error. A `RetryPolicy`; only its delays are used, the number of attempts is `max_attempts`. |
+| `read_retry` | 3 quick attempts | How reads of the target are retried. A `RetryPolicy`. |
+| `blast_radius`, `tenant_blast_radius` | no caps | Caps on records changed. |
+| `default_approvers` | `role:approver` | Who approves when nobody else is named. |
+| `approval_timeout` | 86400 | Seconds an approval request waits. |
+| `approval_binding` | `"version"` | How strictly an approval is bound to the record. |
+| `allow_self_approval` | `False` | Whether the requester may approve their own change. |
+| `shadow`, `shadow_tenants` | off | Shadow mode. |
+| `writes_in_eval` | `False` | Let evaluation and replay runs write to connectors that are not simulated. |
+| `verify` | `True` | Read every write back. |
+| `writes_per_second` | no limit | Rate limit per connector, per process. |
+| `breaker` | 5 failures, 30 s | The circuit breaker's configuration. |
+
+## Limits
+
+- **No connector to a real system ships yet.** The simulated CRM is the only connector
+  in the repository. For your own system you implement the six members above. A
+  Salesforce connector is planned; the [status page](../status.md) says where it stands.
+- **Updates and creates only.** There is no delete, and an action writes one record.
+- **A target with no safety features can be written twice.** If the target has neither
+  conditional writes nor idempotency keys, a worker that stalls for longer than
+  `claim_seconds` in the middle of a write and then wakes up can send the same values a
+  second time. Reconciliation by field values still prevents the common case, a crash.
+- **`needs_human` is part of the design.** On a target without idempotency keys there
+  are outcomes that no program can find out. The plane stops there on purpose.
+- **The rate limit and the circuit breaker are per process.** Kill switches and
+  blast-radius caps are in the database and hold across processes.
+- **There is no approval screen.** Approvals are an API. A command line for them comes
+  with the `honeyguide` command.

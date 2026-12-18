@@ -1,0 +1,14 @@
+
+== The worker dies before the write was sent ==
+first worker: killed (exit code 137)
+second worker: run completed, action succeeded
+how the ledger got there: proposed > validated > previewed > decided > ready > reserved > executing > claim_expired > reconciled > reserved > executing > written > verified
+the lead's rating: hot
+writes the CRM received: 1
+
+== The worker dies after the CRM applied the write ==
+first worker: killed (exit code 137)
+second worker: run completed, action succeeded
+how the ledger got there: proposed > validated > previewed > decided > ready > reserved > executing > claim_expired > reconciled > verified
+the lead's rating: hot
+writes the CRM received: 1

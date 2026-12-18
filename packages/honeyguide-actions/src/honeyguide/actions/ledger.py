@@ -305,6 +305,7 @@ class Ledger:
         return record, created
 
     async def find(self, action_id: str) -> ActionRecord | None:
+        """The action with this id, or ``None``."""
         row = await self.db.fetch_one(
             "SELECT * FROM hg_actions WHERE action_id = :action_id", {"action_id": action_id}
         )
@@ -326,6 +327,7 @@ class Ledger:
         action: str | None = None,
         limit: int = 50,
     ) -> list[ActionRecord]:
+        """A tenant's actions, newest first."""
         clauses = ["tenant_id = :tenant_id"]
         params: dict[str, Any] = {"tenant_id": tenant_id, "limit": int(limit)}
         if state is not None:
@@ -488,6 +490,7 @@ class Ledger:
         )
 
     async def events(self, action_id: str) -> list[ActionEvent]:
+        """The stage log of an action, oldest first."""
         rows = await self.db.fetch_all(
             "SELECT id, action_id, ts, stage, data FROM hg_action_events WHERE action_id = :action_id ORDER BY id",
             {"action_id": action_id},

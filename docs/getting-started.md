@@ -6,7 +6,7 @@ API key.
 
 !!! note "What works today"
     Honeyguide is being built in the open and its first release is not out yet. This page
-    covers the part that is finished: durable workflows and agents. The
+    covers what is finished: durable workflows, agents and governed write-back. The
     [status page](status.md) lists every area and where it stands.
 
 ## Install
@@ -102,7 +102,8 @@ rules follow from it.
 1. Make steps idempotent, so that running one twice is harmless.
 2. Do not write to a system of record from a step. That is the job of governed
    write-back, which gives a write an idempotency key and reconciles an unknown outcome
-   before it tries again. It is [being built](status.md).
+   before it tries again. [Change a record in another system](#change-a-record-in-another-system)
+   below shows it.
 
 The full script is `examples/quickstart/crash_and_resume.py`. The part that matters is
 that neither worker contains recovery code:
@@ -161,11 +162,48 @@ that resumes after a crash does not pay for the same model call twice.
     `Runtime(model=...)`. The [agents guide](guides/agents.md#the-model-gateway) shows
     what it has to implement.
 
+## Change a record in another system
+
+An agent that only reads is easy to run. One that changes a CRM or a billing system must
+not write twice after a crash, and must not write what nobody would have approved. In
+Honeyguide a node or an agent *proposes* a typed action, and the action plane checks it,
+asks policy, and writes.
+
+An action is declared once, with the fields it may touch and the rules it has to keep:
+
+```python title="examples/write-back/first_action.py"
+--8<-- "examples/write-back/first_action.py:actions"
+```
+
+A node proposes it and gets a result back:
+
+```python
+--8<-- "examples/write-back/first_action.py:node"
+```
+
+```bash
+uv run python examples/write-back/first_action.py
+```
+
+```text
+--8<-- "examples/write-back/expected/first_action.txt"
+```
+
+The script writes to the simulated CRM that ships with Honeyguide. The first run changes
+the record and leaves nine stages in the ledger. The same proposal again changes nothing,
+and an owner who has left the company is refused by the action's own rule.
+
+The [write-back guide](guides/write-back.md) continues from here: policy, approval by a
+person, what happens when the target fails or the worker dies in the middle of a write,
+and how to connect a system of your own.
+
 ## Next steps
 
 - [Durable workflows](guides/workflows.md) covers the whole workflow API: parallel
   branches, routing, retries, timers, signals, workers, schedules, versions and replay.
 - [Agents and tools](guides/agents.md) covers agents, tools, typed handoffs and budgets.
+- [Governed write-back](guides/write-back.md) covers actions, policy, approval, the
+  ledger, crashes during a write, and connectors.
 - [Testing](guides/testing.md) shows how to test a workflow, including its behaviour
   when a worker dies.
 - [Examples](examples.md) lists every runnable example in the repository.

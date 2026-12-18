@@ -252,6 +252,7 @@ class ActionPlane:
         self._signaller = runtime
 
     def describe(self, action: str) -> ActionDescription:
+        """What a model is told about an action: its name, description, parameters and risk."""
         return self.registry.get(action).describe()
 
     # -- the entry points -----------------------------------------------------------------------
@@ -1727,6 +1728,7 @@ class ActionPlane:
     # -- operator API -------------------------------------------------------------------------------
 
     async def get(self, action_id: str, *, scope: Scope | None = None) -> ActionRecord:
+        """The ledger row of an action. With ``scope``, an action of another tenant is reported as not found."""
         return await self.ledger.get(action_id, tenant_id=scope.tenant_id if scope is not None else None)
 
     async def list_actions(
@@ -1738,6 +1740,7 @@ class ActionPlane:
         action: str | None = None,
         limit: int = 50,
     ) -> list[ActionRecord]:
+        """The actions of the scope's tenant, newest first, filtered by state, run or action name."""
         return await self.ledger.list_actions(
             tenant_id=scope.tenant_id, state=state, run_id=run_id, action=action, limit=limit
         )

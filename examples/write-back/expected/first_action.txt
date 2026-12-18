@@ -1,0 +1,19 @@
+run completed, action succeeded
+the lead now belongs to u1
+what changed: update Lead/L1 (OwnerId: None -> 'u1')
+why: Next in the round robin for EMEA.
+stages in the ledger:
+  proposed
+  validated
+  previewed
+  decided
+  ready
+  reserved
+  executing
+  written
+  verified
+
+the same change again: noop ['the record already has these values']
+an owner who has left: invalid ['the new owner must be an active user']
+
+writes the CRM received: 1

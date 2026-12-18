@@ -227,8 +227,10 @@ journal, so the node quickly reaches the point where the first worker stopped.
 | Between the end of a node and the commit of its step | Does not run the node again. |
 
 A step therefore runs *at least* once. Make steps idempotent, and keep writes to systems
-of record out of steps. `examples/quickstart/crash_and_resume.py` shows the first two
-rows with a real killed process.
+of record out of steps. A write to another system goes through
+[governed write-back](write-back.md), which makes sure it happens once.
+`examples/quickstart/crash_and_resume.py` shows the first two rows with a real killed
+process.
 
 A call that kills its worker every time is not retried forever. After five restarts
 (`RuntimeSettings.max_call_restarts`) the call is failed for good.

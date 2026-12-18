@@ -6,7 +6,14 @@ is what the code prints.
 
 To run them, [install Honeyguide from the repository](getting-started.md#install) and
 run the commands from the repository root. None of them needs a database server or an
-API key: they use SQLite, and a scripted model where a model is involved.
+API key: they use SQLite, a scripted model where a model is involved, and the simulated
+CRM where a system of record is involved.
+
+- [Quickstart examples](#quickstart-examples): workflows, agents, crashes, waiting and
+  replay.
+- [Write-back examples](#write-back-examples): changing records in another system
+  through the action plane.
+- [Testing examples](#testing-examples): tests for a workflow and for governed writes.
 
 ## Quickstart examples
 
@@ -137,11 +144,135 @@ uv run python examples/quickstart/replay_a_run.py
 --8<-- "examples/quickstart/expected/replay_a_run.txt"
 ```
 
-## Testing example
+## Write-back examples
+
+These scripts change records in the simulated CRM through the action plane. The
+[write-back guide](guides/write-back.md) explains each behaviour they show.
+
+| Example | What it shows |
+|---|---|
+| [`first_action.py`](#a-first-governed-write) | Declaring an action, proposing it from a node, and reading the ledger. |
+| [`approve_a_change.py`](#approve-a-change) | A person approves one exact change, and is asked again when the record changes. |
+| [`untrusted_text.py`](#untrusted-text) | An agent is told what to do by text in a record, and policy sends the change to a person. |
+| [`outside_a_workflow.py`](#outside-a-workflow) | The action plane without the runtime: idempotency keys, policy rules, shadow mode and guards. |
+| [`when_the_target_misbehaves.py`](#when-the-target-misbehaves) | Lost responses, rate limits, outages, an outcome nobody can know, and undoing a write. |
+| [`crash_during_a_write.py`](#a-crash-during-a-write) | A worker process is killed on both sides of a write, and the record is changed once. |
+
+### A first governed write
+
+```bash
+uv run python examples/write-back/first_action.py
+```
+
+??? example "Source"
+
+    ```python
+    --8<-- "examples/write-back/first_action.py"
+    ```
+
+```text
+--8<-- "examples/write-back/expected/first_action.txt"
+```
+
+### Approve a change
+
+```bash
+uv run python examples/write-back/approve_a_change.py
+```
+
+??? example "Source"
+
+    ```python
+    --8<-- "examples/write-back/approve_a_change.py"
+    ```
+
+```text
+--8<-- "examples/write-back/expected/approve_a_change.txt"
+```
+
+### Untrusted text
+
+The model in this example is scripted to follow an instruction that an outsider typed
+into a lead's description. The agent's code has no defence against that. The change is
+stopped by policy, which knows where the data behind the proposal came from.
+
+```bash
+uv run python examples/write-back/untrusted_text.py
+```
+
+??? example "Source"
+
+    ```python
+    --8<-- "examples/write-back/untrusted_text.py"
+    ```
+
+```text
+--8<-- "examples/write-back/expected/untrusted_text.txt"
+```
+
+### Outside a workflow
+
+```bash
+uv run python examples/write-back/outside_a_workflow.py
+```
+
+??? example "Source"
+
+    ```python
+    --8<-- "examples/write-back/outside_a_workflow.py"
+    ```
+
+```text
+--8<-- "examples/write-back/expected/outside_a_workflow.txt"
+```
+
+### When the target misbehaves
+
+```bash
+uv run python examples/write-back/when_the_target_misbehaves.py
+```
+
+??? example "Source"
+
+    ```python
+    --8<-- "examples/write-back/when_the_target_misbehaves.py"
+    ```
+
+```text
+--8<-- "examples/write-back/expected/when_the_target_misbehaves.txt"
+```
+
+### A crash during a write
+
+The script starts a worker as a child process and kills it in the middle of a write,
+once before the request was sent and once after the CRM applied it. A second worker
+finishes the run each time. It takes a few seconds, because the second worker waits for
+the dead worker's claim on the write to expire.
+
+```bash
+uv run python examples/write-back/crash_during_a_write.py
+```
+
+??? example "Source"
+
+    ```python
+    --8<-- "examples/write-back/crash_during_a_write.py"
+    ```
+
+```text
+--8<-- "examples/write-back/expected/crash_during_a_write.txt"
+```
+
+## Testing examples
 
 `examples/testing/test_invoice_workflow.py` tests one workflow four ways: a normal run,
-a run that waits a week, a run whose worker dies, and one node on its own. The
-[testing guide](guides/testing.md) walks through it.
+a run that waits a week, a run whose worker dies, and one node on its own.
+
+`examples/testing/test_lead_actions.py` tests governed writes: what is written and what
+is refused, a change that waits for a person, a target that loses a response or asks to
+slow down, and a worker that dies right after the write.
+
+The [testing guide](guides/testing.md) walks through both.
 
 ```bash
 uv run pytest examples/testing

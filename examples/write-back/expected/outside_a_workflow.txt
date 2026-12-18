@@ -1,0 +1,23 @@
+== A call that is safe to repeat ==
+first call: succeeded
+same key again: succeeded
+same action: True, writes: 1
+
+== Policy rules ==
+a converted lead: denied (a converted lead is closed)
+a lead that has an owner: awaiting_approval (the lead already has an owner)
+after dana approved: succeeded
+
+== Saying where the data came from ==
+influenced by an inbound email: awaiting_approval (free text from outside the tenant influenced this change)
+
+== Shadow mode ==
+in shadow mode: shadowed (shadow mode: would be written)
+it would have changed: update Lead/L2 (Rating: 'cold' -> 'warm')
+
+== Guards ==
+third write this hour: succeeded
+fourth write this hour: blocked (blast-radius cap: the tenant made 3 writes in the last hour (limit 3))
+with the kill switch engaged: blocked (kill switch connector:crm is engaged: CRM maintenance window)
+
+writes the CRM received: 3
