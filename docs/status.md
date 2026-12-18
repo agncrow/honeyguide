@@ -12,7 +12,7 @@ what is listed here as available.
 | Governed write-back | `honeyguide-actions` | Available on `main` |
 | Memory and retrieval | `honeyguide-context` | Available on `main` |
 | Model routing | `honeyguide-routing` | Available on `main` |
-| Evaluation and trace debugging | `honeyguide-evals` | Planned for 0.1.0 |
+| Evaluation and trace debugging | `honeyguide-evals` | On `main`, its guide is being written |
 
 ## Available today
 
@@ -143,13 +143,16 @@ for the first release. Until then you implement the
 **A screen for approvals and reviews.** Approvals of writes and reviews of memory are
 APIs. An application builds its own inbox on them.
 
-**Evaluation.** Planned for the first release and not started on `main`. Until it lands,
-the quality scores that routing uses are recorded by your own code, as shown in
-[Measured quality](guides/routing.md#measured-quality).
+**A guide to evaluation.** The evaluation package is on `main` with its tests: suites of
+cases, checks, repeated runs with statistics, a gate against a baseline, recorded runs as
+cases, judges, reviews by people, attacks, and pages that show a result, a run and the
+difference between two runs. Its guide and its reference pages are being written, so the
+rest of this documentation does not describe it yet.
 
-**The command line tool.** The `honeyguide` command exists only as a placeholder.
-Workers are started from Python for now, as shown in
-[Workers](guides/workflows.md#workers).
+**The rest of the command line tool.** The `honeyguide` command runs evaluation suites
+(`honeyguide eval`), shows and compares traces (`honeyguide trace`) and creates the tables
+(`honeyguide db migrate`). It does not start workers or runs yet. Workers are started
+from Python for now, as shown in [Workers](guides/workflows.md#workers).
 
 **The reference application.** Lead assignment against a simulated CRM follows the
 packages above.
