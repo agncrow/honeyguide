@@ -78,8 +78,23 @@ held.
 
 ## Writes to other systems
 
-An agent never writes to a system of record. It proposes an action, and the action plane
-decides and writes. Each stage is recorded in the ledger.
+Honeyguide's path to a system of record is the action plane. An agent or a node proposes
+an action, and the plane decides and writes, recording each stage in the ledger.
+
+The runtime cannot see what the code inside a tool or a step does. A tool that calls an
+API that changes data goes around every control in the table below, so keeping writes
+out of tools and steps is a rule your code keeps, not one the runtime enforces. What the runtime
+does enforce for tools:
+
+- The model can call only the tools, actions and handoffs registered on the agent. Any
+  other name returns an error to the model.
+- Arguments are validated against the tool's signature before the tool runs.
+- Every call is written to the journal and counts against the agent's `max_tool_calls`
+  budget.
+- The result carries the tool's trust label, `external` unless you declare another, so
+  policy can see that a proposal depends on it.
+
+For a write that goes through the action plane:
 
 | Control | What it does |
 |---|---|

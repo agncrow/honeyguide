@@ -28,7 +28,7 @@ reasoning at more length.
 
 | Choice | What it gives | What it costs |
 |---|---|---|
-| Agents propose, the action plane writes | One place for validation, policy, approval, guards and the audit trail. A model cannot write by itself. | Every write is declared as an action with its fields and rules, which is more work than calling an API from a tool. |
+| Agents propose, the action plane writes | One place for validation, policy, approval, guards and the audit trail. A model can call only the tools and actions you register. | Every write is declared as an action with its fields and rules, which is more work than calling an API from a tool. The runtime cannot stop a tool from calling such an API, so keeping writes out of tools is a rule your code keeps. |
 | Outcomes settled by reading the target | Works with targets that offer little: a lost response is checked, not repeated blindly. | Protection depends on what the target offers. Without idempotency keys or conditional writes, a stalled worker can write twice, and an outcome the record cannot tell goes to a person. |
 | Approval bound to the exact change | A person approves what will be written, not a description of it. | A record that changed in the meantime means asking the person again. |
 | Reads before and after each write | The change is previewed against the current record and verified after the write. | Two reads per write at least, which counts against the target's rate limits. |

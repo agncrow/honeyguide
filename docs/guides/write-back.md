@@ -5,15 +5,18 @@ or a ticket queue is a different matter: a wrong write is visible to customers, 
 repeated write corrupts data, and "the model decided" is not an answer anyone accepts
 after an incident.
 
-In Honeyguide an agent never writes. It *proposes* a typed action, and the **action
-plane** decides and writes. The plane is ordinary deterministic code. It is the only
+In Honeyguide, writes go through the action plane. An agent *proposes* a typed action,
+and the **action plane** decides and writes. The plane is ordinary deterministic code. It is the only
 component that calls a connector's write methods, and it is where validation, policy,
 approval, idempotency and the audit trail live.
 
 Writing results back into a system of record is often called *write-back*. Honeyguide
 calls this area *safe actions*: an *action* is the typed change an agent proposes, and a
 *governed write* is a write that went through the action plane. A write that a tool or
-a step makes on its own goes around all of this, which is why tools only read.
+a step makes on its own goes around all of this. The runtime cannot see what a tool's
+code does, so keeping writes out of tools and steps is a rule your code keeps; the
+[security model](../architecture/security.md#writes-to-other-systems) lists what the
+runtime does enforce for tools.
 
 The examples on this page are files in `examples/write-back`. Their output is recorded
 and checked by the test suite. They use the simulated CRM that ships with Honeyguide, so
