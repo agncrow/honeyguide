@@ -1,0 +1,159 @@
+# Security model
+
+Honeyguide assumes that a model can be talked into anything by the text it reads. It does
+not try to make the model trustworthy. It limits what the model's output can cause: who a
+run acts for is fixed outside the model, every piece of data keeps a label of where it
+came from, every write to another system passes deterministic policy, and tenants are kept
+apart in the database.
+
+This page lists those controls, what each one relies on, and what is left to your
+application. The guides have the details and runnable examples.
+
+## What Honeyguide assumes
+
+| Assumed | Consequence |
+|---|---|
+| A model can be manipulated by text it reads, and can be wrong. | Nothing a model says changes who a run acts for, and a model never decides whether a write is allowed. |
+| Text from outside the tenant may be written by an attacker: web pages, inbound email, form fields, uploaded documents, tool results. | Such text is labelled `external`, and a change it influenced needs a person under the default policy. |
+| Your application authenticates its callers. | Honeyguide trusts the scope your code gives a run. It has no login of its own. |
+| The database, the hosts that run workers, and their credentials are trusted. | Anyone who can write to the database can change runs, approvals and the ledger. |
+
+A model that *says* something wrong without causing an action is outside this model, as
+[SECURITY.md](https://github.com/agncrow/honeyguide/blob/main/SECURITY.md) explains.
+
+## Who a run acts for
+
+A `Scope` names the tenant, the person or service the run acts for (`Principal`, with
+roles and groups), and optionally one customer account. Your code builds it from an
+authenticated request and passes it when the run starts.
+
+- The scope is fixed for the life of the run. It is never read from model output.
+- A handoff between agents cannot carry a tenant or a principal. A handoff class with
+  such a field is refused when it is defined, and the runtime attaches both itself.
+- Memory queries, the approval inbox and the action ledger always take a scope and only
+  see its tenant.
+- The runtime's look-ups (`get`, `trace`, `signal`, `cancel`, `retry`) take an optional
+  scope. With one, a run of another tenant is reported as not found. Without one, they
+  reach any run, which is meant for operators. Pass the scope in code that serves a
+  tenant's users.
+- A scope limited to one account reads that account's memory and nothing from other
+  accounts. Asking for another account is an error.
+
+The command line is an operator's tool for people who hold the database URL. It acts for
+the tenant it is given, and commands such as `runs show` and `trace export` reach any
+run when `--tenant` is left out.
+
+## Where data came from
+
+The runtime labels every piece of data with its source and a trust level: the run's input,
+each field read from a system of record, each tool result, each retrieved memory item.
+
+| Level | Meaning |
+|---|---|
+| `external` | Written outside the tenant. The default for a tool's result. |
+| `user` | Entered by the authenticated user the run acts for. |
+| `tenant_verified` | Structured data from the tenant's system of record, or content the tenant reviewed. |
+| `system` | Configuration of the application: prompts, playbooks, policies. |
+
+The labels travel with the data through the state, through handoffs and into anything an
+agent proposes. Agent code does nothing for this, and a model cannot remove a label.
+Labels are kept per node visit, not per value, which errs on the side of asking a person.
+
+Two tools let text inform a change without letting it write the change:
+
+- **A quarantine block** (`ctx.quarantine()`) keeps the labels of what was read inside
+  the block. Only constrained values leave it: enums, numbers, booleans, strings checked
+  against a strict pattern.
+- **A constrained handoff** passes findings to the next agent in a message that has no
+  room for free text.
+
+Both check the shape of a value, not its truth. A wrong category still gets through.
+[When text should inform a change](../guides/write-back.md#constrained-values) shows both.
+
+**Injection detection** is a second line. `HeuristicInjectionDetector` scans text when it
+is stored in memory and when it is retrieved. A flag only causes a review; the labels, not
+the detector, are what keep outside text from causing a write on its own.
+[Untrusted text](../guides/memory.md#untrusted-text) shows a planted instruction being
+held.
+
+## Writes to other systems
+
+An agent never writes to a system of record. It proposes an action, and the action plane
+decides and writes. Each stage is recorded in the ledger.
+
+| Control | What it does |
+|---|---|
+| Schema and allowlist | Parameters must match the action's schema. Only fields on the action's allowlist that the target marks writable can change. The action's business rules must hold. |
+| Policy | Deterministic rules in Python, [Open Policy Agent or Cedar](../guides/write-back.md#open-policy-agent-and-cedar), never a model. `OpaPolicy` denies when the server cannot be reached, unless you turn `fail_closed` off. |
+| Approval | A person approves one exact change. By default, if the record changes before the write, the approval no longer applies and the person is asked again. The requester of a change cannot approve it unless `allow_self_approval` is set. |
+| Kill switches | Stop writes for everything, one tenant, one connector, one workflow or one action. They live in the database, and are checked before an action reserves its place and again just before the write. |
+| Blast radius | Caps how many records may be changed per tenant per hour, per workflow per hour and per run. |
+| Conditional write | The target refuses the write if the record changed since the preview. The plane reads the record back to verify, and finds out what happened before it tries again. |
+
+The default policy, `default_policy()`:
+
+- denies critical actions;
+- asks a person for high-risk actions;
+- asks a person when the data behind the change was flagged as a suspected injection;
+- asks a person for medium-risk actions influenced by free text from outside the tenant;
+- allows everything else.
+
+[Governed write-back](../guides/write-back.md) covers each control.
+
+## Memory
+
+| Control | What it does |
+|---|---|
+| Tenants | No query reaches another tenant's items. On Postgres, row-level security enforces this a second time on the memory tables. |
+| Access lists | An item with an access list is visible only to callers who hold one of its identities: `user:<id>`, `role:<name>`, `group:<name>`. A hidden item is not counted or mentioned. |
+| Trust filter | A query can set `min_trust`, and less trusted text is never retrieved. |
+| Write policy and review | Writes to memory pass a policy and can be held for a reviewer. |
+| Forgetting | One call erases everything stored about one person, in every layer and version, and needs the role `memory_admin`. A retention time per layer stops old items from being retrieved, and `purge_expired` deletes them. |
+
+Row-level security only works for a database role that is not a superuser and has no
+`BYPASSRLS`. It covers the memory tables only. The other tables rely on the framework's
+own queries, which filter by the scope they are given.
+[Who can read what](../guides/memory.md#who-can-read-what) has the example.
+
+## Secrets and personal data
+
+**Provider keys.** A [configuration file](../guides/routing.md#configuration-files) refuses
+`api_key`, `token`, `secret` and `password` entries. Put the key in an environment
+variable and name the variable in `api_key_env`.
+
+**The gateway service.** Workers that should not hold provider keys can call one
+[gateway service](../guides/routing.md#the-gateway-service). Callers send a bearer token,
+and the service refuses to start without keys unless told otherwise. The service believes
+the scope a caller sends, so give keys only to your own workers and keep the service off
+the public network.
+
+**The journal holds what the run saw.** Every call's output is recorded: model answers,
+tool results, records read from systems of record, retrieved memory. Call inputs,
+including prompts, are recorded too unless `RuntimeSettings(journal_inputs=False)` keeps
+only their hashes. Protect the database like the systems the data came from.
+
+- The journal is append-only, and this release has no job that prunes it.
+- Erasing a person from memory does not remove what earlier runs read about them from
+  the journal.
+
+**Traces you export.** `honeyguide trace export --redact` masks passwords, keys and
+tokens, and `--pii` also masks e-mail addresses, phone numbers and US social security
+numbers. `trace view` and `trace diff` take the same flags. Without them the file holds
+everything.
+In code, `trace.redacted()` returns a masked copy.
+
+## What you provide
+
+- Authentication of the people and services that start runs, approve changes and call
+  your application.
+- The scope of each run, built from that authentication.
+- A database role for workers that is not a superuser, so row-level security applies.
+- Network access controls for the database and the gateway service.
+- Encryption of the database at rest, backups and their retention.
+- Risk classes for your actions, and a policy that fits your business.
+
+## Reporting a problem
+
+Please report a vulnerability privately, as
+[SECURITY.md](https://github.com/agncrow/honeyguide/blob/main/SECURITY.md) describes,
+not in a public issue.

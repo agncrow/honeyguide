@@ -1,92 +1,173 @@
-# Honeyguide
+---
+title: Honeyguide
+description: An open-source Python framework for AI agents you can trust with live systems.
+hide:
+  - navigation
+  - toc
+---
 
-Honeyguide is an open-source framework for building AI agents that can be trusted with
-live systems. It provides durable orchestration, governed write-back, evaluation, memory
-and model routing, all on one journal.
+<div class="hg-hero" markdown>
 
-[Get started](getting-started.md){ .md-button .md-button--primary }
-[Examples](examples.md){ .md-button }
+# Build AI agents you can trust with live systems
 
-!!! note "The first release is 0.1.0"
-    All five areas work and are documented here: durable workflows and agents, governed
-    write-back, memory, model routing and evaluation. The [status page](status.md) says
-    exactly what is available, what is not, and what the known limits are.
+Durable workflows, safe actions, memory, evaluation and model routing in one runtime,
+on one journal.
+{ .hg-lead }
+
+[Get started](getting-started/index.md){ .md-button .md-button--primary }
+[View on GitHub](https://github.com/agncrow/honeyguide){ .md-button }
+
+Python 3.11 or newer · MIT or Apache-2.0 · Version 0.1.0, an early release ([status](status.md))
+{ .hg-facts }
+
+</div>
+
+Honeyguide is an open-source Python framework for agents that change real business
+systems, such as a CRM, a billing system or a ticketing system. You write your workflows
+and agents against it directly. Everything a run does is written to one journal in your
+own database, and that one record is what lets a run survive a crash, what an auditor
+reads, what you debug with and what you evaluate.
+
+<div class="grid cards" markdown>
+
+-   :material-backup-restore:{ .lg .middle } **Durable workflows**
+
+    ---
+
+    A run survives the death of its worker and can wait for days without holding a
+    process. Another worker continues from the journal.
+
+    [:octicons-arrow-right-24: Durable workflows](guides/workflows.md)
+
+-   :material-shield-check-outline:{ .lg .middle } **Safe actions**
+
+    ---
+
+    An agent proposes a typed change. Policy decides, a person approves the exact change
+    where you require it, and after a crash the write is reconciled, not repeated.
+
+    [:octicons-arrow-right-24: Governed write-back](guides/write-back.md)
+
+-   :material-database-search-outline:{ .lg .middle } **Context and memory**
+
+    ---
+
+    Retrieval returns every passage with its source and its trust label. Access is
+    decided per tenant and user, and writes to memory are reviewed before they are used.
+
+    [:octicons-arrow-right-24: Memory and retrieval](guides/memory.md)
+
+-   :material-clipboard-check-outline:{ .lg .middle } **Evaluation**
+
+    ---
+
+    Suites of cases with pass rates and confidence intervals, a baseline and a gate for
+    CI, and recorded runs that become cases.
+
+    [:octicons-arrow-right-24: Evaluation](guides/evals.md)
+
+-   :material-call-split:{ .lg .middle } **Model routing**
+
+    ---
+
+    A catalog of models that you own. The router picks one for each call, falls back
+    when a provider fails, and checks each call against the tenant's budget.
+
+    [:octicons-arrow-right-24: Model routing](guides/routing.md)
+
+-   :material-timeline-text-outline:{ .lg .middle } **Execution journal**
+
+    ---
+
+    One ordered record of every call a run makes. It is the durability log, the audit
+    trail, the trace and the evaluation case at the same time.
+
+    [:octicons-arrow-right-24: Core concepts](getting-started/concepts.md)
+
+</div>
 
 ## What it looks like
 
-A workflow is a graph of nodes over a typed state. The runtime journals everything a run
-does, so a run survives the death of its worker and can wait for days without holding a
-process.
+=== "An agent"
 
-```python
---8<-- "examples/quickstart/wait_for_a_person.py:workflow"
-```
+    ```python
+    --8<-- "examples/quickstart/agent_with_tools.py:agent"
+    ```
 
-This workflow parks until a person answers, for up to three days, and holds no worker
-while it waits. [Getting started](getting-started.md) runs it, and then kills a worker in
-the middle of a run to show what the journal is for.
+    An agent is a model in a bounded loop, with tools, an answer of a fixed shape and a
+    budget. [First agent](getting-started/first-agent.md) runs it.
 
-## Documentation
+=== "A durable workflow"
 
-- [Getting started](getting-started.md): install, a first workflow, a crash, a wait, an
-  agent, a governed write, a retrieval from memory and a routed model call, in about ten
-  minutes.
-- [Durable workflows](guides/workflows.md): state, routing, steps, retries, timers,
-  signals, workers, schedules, versions, traces and replay.
-- [Agents and tools](guides/agents.md): agents, tools, typed answers, handoffs between
-  agents and budgets.
-- [Governed write-back](guides/write-back.md): typed actions, policy, approval of the
-  exact change, the ledger, crashes during a write, and connectors.
-- [Memory and retrieval](guides/memory.md): storing and retrieving, who can read what,
-  live facts, playbooks, governed memory writes, untrusted text, and forgetting.
-- [Model routing](guides/routing.md): a catalog of models, rules per tenant and task,
-  fallbacks, budgets, structured output, cascades, caches, measured quality, and the
-  provider adapters.
-- [Evaluation](guides/evals.md): suites of cases, checks, pass rates with intervals, a
-  baseline and a gate for CI, recorded runs as cases, judges, reviews by people, and
-  suites under attack.
-- [Testing](guides/testing.md): testing a workflow, including what it does when a
-  worker dies.
-- [The command line](guides/commands.md): starting runs and workers, approvals, kill
-  switches, traces, replay and eval suites from a terminal.
-- [Examples](examples.md): every runnable example, with its output.
-- Reference: [`honeyguide.core`](reference/core.md),
-  [`honeyguide.runtime`](reference/runtime.md),
-  [`honeyguide.actions`](reference/actions.md),
-  [`honeyguide.context`](reference/context.md),
-  [`honeyguide.routing`](reference/routing.md) and
-  [`honeyguide.evals`](reference/evals.md).
-- [RFCs](rfcs/index.md): the contracts that other code may rely on: actions, handoffs,
-  workflow state and the trace record.
-- [Status](status.md): what is available today.
+    ```python
+    --8<-- "examples/quickstart/wait_for_a_person.py:workflow"
+    ```
 
-## Where Honeyguide fits
+    This workflow parks until a person answers, for up to three days, and holds no
+    worker while it waits. [Human in the loop](tutorials/human-in-the-loop.md) runs it.
 
-Honeyguide is a complete agent framework for Python. You write your agents directly
-against it, and you do not need LangChain or LangGraph underneath. It sits at the same
-layer as LangGraph, Pydantic AI and the OpenAI Agents SDK.
+=== "A safe write"
 
-What is different is how much of the stack it covers. An agent that runs in production
-needs more than an orchestration library, and teams usually assemble the rest from
-separate tools. Honeyguide provides those parts as one runtime:
+    ```python
+    --8<-- "examples/write-back/first_action.py:actions"
+    ```
 
-| What a production agent needs | A typical stack today | In Honeyguide |
+    An action names the fields it may touch and the rules it has to keep. A node or an
+    agent proposes it, and the action plane decides and writes.
+    [Safe actions](tutorials/safe-actions.md) runs it.
+
+## Start here
+
+<div class="grid cards" markdown>
+
+-   :material-timer-outline:{ .lg .middle } **Five-minute quickstart**
+
+    ---
+
+    Install Honeyguide and run a first workflow. No database server and no API key.
+
+    [:octicons-arrow-right-24: Quickstart](getting-started/quickstart.md)
+
+-   :material-robot-outline:{ .lg .middle } **First agent**
+
+    ---
+
+    The smallest agent, then one with a tool, a typed answer and a budget.
+
+    [:octicons-arrow-right-24: First agent](getting-started/first-agent.md)
+
+-   :material-sitemap-outline:{ .lg .middle } **Core concepts**
+
+    ---
+
+    Workflow, node, step, state, agent, action, journal: what each word means here.
+
+    [:octicons-arrow-right-24: Core concepts](getting-started/concepts.md)
+
+</div>
+
+## How it differs
+
+Honeyguide sits at the same layer as LangGraph, Pydantic AI and the OpenAI Agents SDK,
+and you do not need any of them underneath. What is different is how much of the stack
+it covers. An agent that runs against live systems needs more than an orchestration
+library, and teams usually assemble the rest from separate tools.
+
+| What such an agent needs | A typical stack today | In Honeyguide |
 |---|---|---|
-| Multi-agent orchestration that survives crashes and restarts | An agent framework such as LangGraph, plus a durable execution engine such as Temporal | `honeyguide-core` and `honeyguide-runtime` |
+| Orchestration that survives crashes and restarts | An agent framework, plus a durable execution engine such as Temporal | `honeyguide-core` and `honeyguide-runtime` |
 | Safe writes to live systems | Custom code, written again by each team | `honeyguide-actions` |
-| Evaluation, regression tests and trace debugging | A separate service such as LangSmith | `honeyguide-evals` |
 | Memory and retrieval | A vector database and glue code | `honeyguide-context` |
+| Evaluation, regression tests and trace debugging | A separate service such as LangSmith | `honeyguide-evals` |
 | Model routing across providers | A gateway such as LiteLLM | `honeyguide-routing` |
 
-Every part records into the same journal in Postgres, so one record of a run serves as
-its durability log, its audit trail, its trace and its evaluation case. Postgres is the
-only service Honeyguide requires.
+Every part records into the same journal, and Postgres is the only service Honeyguide
+requires. For an assistant that only reads and answers, a lighter framework is enough.
+If you already use another framework, the write-back and evaluation packages are designed
+to run next to it. Adapters for other frameworks are planned and are not part of this
+release.
 
-Honeyguide is aimed at agents that change real business systems, such as a CRM, a billing
-system or a ticketing system, where a duplicated or wrong write has a cost. For an
-assistant that only reads and answers, a lighter framework is enough.
-
-If you already use another framework, you do not have to migrate to benefit. The
-write-back and evaluation packages are designed to run on their own next to it. Adapters
-for LangGraph, Pydantic AI and the OpenAI Agents SDK are planned and are not part of the
-first release.
+!!! note "An early release"
+    0.1.0 is the first release. All five areas work and are tested, and nothing has run
+    in production yet. The [status page](status.md) says what is available, what is not,
+    and what the known limits are.

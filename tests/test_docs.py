@@ -13,7 +13,9 @@ option is on it, and it names no option that does not exist.
 
 from __future__ import annotations
 
+import importlib.util
 import re
+import sys
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -123,3 +125,17 @@ def test_the_command_line_page_names_no_option_that_does_not_exist() -> None:
         known |= _long_options(command)
     named = set(OPTION.findall(COMMANDS_PAGE.read_text()))
     assert named <= known, f"docs/guides/commands.md names options no command has: {sorted(named - known)}"
+
+
+def test_the_diagrams_are_what_their_script_draws(monkeypatch: pytest.MonkeyPatch) -> None:
+    spec = importlib.util.spec_from_file_location("diagrams", ROOT / "scripts" / "diagrams.py")
+    assert spec is not None
+    assert spec.loader is not None
+    diagrams = importlib.util.module_from_spec(spec)
+    monkeypatch.setitem(sys.modules, "diagrams", diagrams)  # dataclasses look their module up
+    spec.loader.exec_module(diagrams)
+    for diagram in diagrams.DIAGRAMS:
+        path = diagrams.OUT / f"{diagram.name}.svg"
+        assert path.read_text(encoding="utf-8") == diagrams.render(diagram), (
+            f"{path.relative_to(ROOT)} is out of date: run python scripts/diagrams.py"
+        )

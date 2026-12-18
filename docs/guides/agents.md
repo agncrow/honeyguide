@@ -6,8 +6,11 @@ budget, and when the budget runs out the run ends in an explicit state instead o
 spinning.
 
 An agent only *proposes*. The runtime validates every tool call, records it in the
-journal, and decides what is executed. Because model calls and tool calls are journaled
-like steps, a run that resumes after a crash does not pay for the same model call twice.
+journal, and decides what is executed. Model calls and tool calls are journaled like
+steps: a call whose answer reached the journal is not made, or paid for, again when the
+run resumes after a crash. A call that was in flight when the worker died is made again,
+and the provider may bill both. [Guarantees](../architecture/guarantees.md) has the full
+list.
 
 ## Defining an agent
 

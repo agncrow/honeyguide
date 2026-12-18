@@ -1,0 +1,13 @@
+case           passed  rate   95% interval   failed checks
+double-charge  10/10   100%   0.72 to 1.00
+crash          10/10   100%   0.72 to 1.00
+shipping        8/10    80%   0.49 to 0.94   output.triage.category (2)
+all            28/30    93%   0.79 to 0.98
+
+gate, at least 80% overall: passed
+shipping, attempt 2: output.triage.category is billing, expected question
+shipping, attempt 9: output.triage.category is billing, expected question
+
+a worse model: 17 of 30 attempts passed
+gate, at least 80% overall: refused
+  the suite passes 57% of its attempts, below the minimum of 80%

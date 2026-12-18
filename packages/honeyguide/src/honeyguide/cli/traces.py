@@ -63,7 +63,8 @@ def export_command(
 
     trace = _masked(asyncio.run(main()), redact, pii)
     write_file(out, trace.to_json(indent=2))
-    say(f"wrote {out}: {len(trace.calls())} calls of run {trace.run.run_id}")
+    calls = len(trace.calls())
+    say(f"wrote {out}: {calls} call{'' if calls == 1 else 's'} of run {trace.run.run_id}")
 
 
 @trace_group.command("show")

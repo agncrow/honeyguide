@@ -1,0 +1,4 @@
+plan only: nothing is sent. Add --live to call the model.
+providers: ['anthropic']
+models: ['claude = claude-opus-5-5']
+the agent's call would go to: ['claude']

@@ -4,7 +4,7 @@ Every example on this page is a file in the repository that you can run. Their o
 recorded next to them and checked by the test suite on every commit, so what you see here
 is what the code prints.
 
-To run them, [install Honeyguide from the repository](getting-started.md#install) and
+To run them, [install Honeyguide from the repository](getting-started/installation.md#install) and
 run the commands from the repository root. None of them needs a database server or an
 API key: they use SQLite, a scripted model or a scripted model provider where a model is
 involved, and the simulated CRM where a system of record is involved.

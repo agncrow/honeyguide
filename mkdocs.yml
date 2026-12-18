@@ -1,9 +1,10 @@
 site_name: Honeyguide
-site_description: An open-source framework for reliable AI agents. Durable orchestration, governed write-back, evals, memory and model routing on one journal.
+site_description: An open-source framework for AI agents you can trust with live systems. Durable workflows, safe actions, memory, evaluation and model routing in one runtime, on one journal.
 site_url: https://agncrow.github.io/honeyguide/
 repo_url: https://github.com/agncrow/honeyguide
 repo_name: agncrow/honeyguide
-edit_uri: ""
+# Outside pull requests are closed, so a page links to its source and has no edit button.
+edit_uri: blob/main/docs/
 copyright: Copyright &copy; 2026 agncrow. Licensed under either of the MIT licence or the Apache licence, version 2.0.
 
 # With --strict, a link to a page or to a heading that does not exist fails the build.
@@ -18,11 +19,18 @@ theme:
   logo: assets/honeyguide.svg
   favicon: assets/favicon.png
   features:
+    - navigation.tabs
     - navigation.sections
+    - navigation.indexes
+    - navigation.path
     - navigation.top
     - navigation.footer
+    - content.action.view
+    - content.code.annotate
     - content.code.copy
+    - content.tabs.link
     - search.highlight
+    - search.suggest
     - toc.follow
   palette:
     - media: "(prefers-color-scheme: light)"
@@ -50,10 +58,14 @@ markdown_extensions:
   - attr_list
   - def_list
   - footnotes
+  - md_in_html
   - tables
   - toc:
       permalink: true
   - pymdownx.details
+  - pymdownx.emoji:
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
   - pymdownx.highlight:
       anchor_linenums: true
   - pymdownx.inlinehilite
@@ -98,8 +110,22 @@ plugins:
 
 nav:
   - Home: index.md
-  - Getting started: getting-started.md
-  - Guides:
+  - Getting started:
+      - getting-started/index.md
+      - Installation: getting-started/installation.md
+      - Five-minute quickstart: getting-started/quickstart.md
+      - First agent: getting-started/first-agent.md
+      - Core concepts: getting-started/concepts.md
+  - Tutorials:
+      - tutorials/index.md
+      - Crash recovery: tutorials/crash-recovery.md
+      - Human in the loop: tutorials/human-in-the-loop.md
+      - Safe actions: tutorials/safe-actions.md
+      - Memory and retrieval: tutorials/memory.md
+      - Model routing: tutorials/model-routing.md
+      - Multi-agent workflow: tutorials/multi-agent.md
+      - Evaluate an agent: tutorials/evaluation.md
+  - User guides:
       - Durable workflows: guides/workflows.md
       - Agents and tools: guides/agents.md
       - Governed write-back: guides/write-back.md
@@ -107,20 +133,28 @@ nav:
       - Model routing: guides/routing.md
       - Evaluation: guides/evals.md
       - Testing: guides/testing.md
-      - The command line: guides/commands.md
+      - Real models: guides/real-models.md
+      - Debugging a run: guides/debugging.md
+      - CLI reference: guides/commands.md
+  - Architecture:
+      - System overview: architecture/index.md
+      - Execution lifecycle: architecture/lifecycle.md
+      - Guarantees: architecture/guarantees.md
+      - Security model: architecture/security.md
   - Examples: examples.md
-  - Reference:
+  - API reference:
       - honeyguide.core: reference/core.md
       - honeyguide.runtime: reference/runtime.md
       - honeyguide.actions: reference/actions.md
       - honeyguide.context: reference/context.md
       - honeyguide.routing: reference/routing.md
       - honeyguide.evals: reference/evals.md
-  - RFCs:
-      - Overview: rfcs/index.md
-      - "0001: Action contract": rfcs/0001-action-contract.md
-      - "0002: Handoff contract": rfcs/0002-handoff-contract.md
-      - "0003: Workflow state": rfcs/0003-workflow-state.md
-      - "0004: Trace record": rfcs/0004-trace-record.md
-      - "0005: Evaluation records": rfcs/0005-evaluation-records.md
-  - Status: status.md
+  - Project:
+      - Status: status.md
+      - RFCs:
+          - rfcs/index.md
+          - "0001: Action contract": rfcs/0001-action-contract.md
+          - "0002: Handoff contract": rfcs/0002-handoff-contract.md
+          - "0003: Workflow state": rfcs/0003-workflow-state.md
+          - "0004: Trace record": rfcs/0004-trace-record.md
+          - "0005: Evaluation records": rfcs/0005-evaluation-records.md

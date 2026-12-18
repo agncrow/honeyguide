@@ -26,6 +26,7 @@ EXAMPLES: dict[str, list[object]] = {
         "first_workflow",
         "wait_for_a_person",
         "parallel_branches",
+        "first_agent",
         "agent_with_tools",
         "two_agents",
         "replay_a_run",
@@ -63,6 +64,7 @@ EXAMPLES: dict[str, list[object]] = {
         "gateway_service",
         "streaming_and_embeddings",
         "real_providers",
+        "real_model",
     ],
     "evals": [
         "first_suite",
@@ -71,6 +73,7 @@ EXAMPLES: dict[str, list[object]] = {
         "recorded_runs",
         "judges_and_reviews",
         "models_for_a_task",
+        "evaluate_an_agent",
     ],
 }
 

@@ -210,7 +210,7 @@ a case, and nothing compares two versions on production traffic.
 runs that ended long ago.
 
 **Packages on PyPI.** Install from the repository as described in
-[Getting started](getting-started.md#install). Each release on GitHub has the wheels and
+[Installation](getting-started/installation.md#install). Each release on GitHub has the wheels and
 the source archives of the seven packages attached.
 
 ## Known limits

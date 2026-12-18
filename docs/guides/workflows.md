@@ -6,7 +6,7 @@ journal a run can survive the death of its worker, wait for days without holding
 process, and be inspected and replayed afterwards.
 
 This guide covers the whole workflow API. If you have not run a workflow yet, start with
-[Getting started](../getting-started.md).
+[Getting started](../getting-started/index.md).
 
 ## State
 

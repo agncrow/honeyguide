@@ -2,3 +2,53 @@
 .md-typeset table:not([class]) td:first-child code {
   white-space: nowrap;
 }
+
+/* A diagram is an inline SVG file from docs/assets/diagrams, drawn by scripts/diagrams.py. */
+.md-typeset figure.hg-diagram {
+  margin: 1.6em auto;
+  max-width: 100%;
+}
+
+.md-typeset figure.hg-diagram svg {
+  display: block;
+  margin: 0 auto;
+}
+
+.md-typeset figure.hg-diagram figcaption {
+  margin: 0.8em auto 0;
+  max-width: 34rem;
+}
+
+/* The home page. */
+.md-typeset .hg-hero {
+  margin: 1.5rem auto 2rem;
+  max-width: 42rem;
+  text-align: center;
+}
+
+.md-typeset .hg-hero h1 {
+  color: var(--md-default-fg-color);
+  font-size: 2.3rem;
+  font-weight: 700;
+  line-height: 1.2;
+  margin-bottom: 0.4em;
+}
+
+.md-typeset .hg-hero .hg-lead {
+  color: var(--md-default-fg-color--light);
+  font-size: 1.05rem;
+  margin: 0 auto 1.4em;
+  max-width: 34rem;
+}
+
+.md-typeset .hg-hero .hg-facts {
+  color: var(--md-default-fg-color--light);
+  font-size: 0.7rem;
+  margin-top: 1.4em;
+}
+
+/* The steps of a learning path: a time in the first column stays in one piece. */
+.md-typeset table:not([class]) td.hg-time,
+.md-typeset .hg-nowrap {
+  white-space: nowrap;
+}
