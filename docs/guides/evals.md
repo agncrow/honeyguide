@@ -79,8 +79,11 @@ like. Checks under `checks` apply to every case.
 | `on_attempt` | A function called after every attempt, for progress output. |
 | `metadata` | Notes kept with the result, such as a commit. |
 
-An attempt in which the function raises counts as a failed attempt with the status
-`error`. A mistake in the suite itself raises `ConfigurationError` and ends the run.
+An attempt in which the function raises could not be run. It gets the status `error`
+and fails, whatever the checks of the case are. They are not run on it: no judge is paid
+to read an answer that is not there, and no person is asked to review one. Its one
+score, named `status`, holds the error. A mistake in the suite itself raises
+`ConfigurationError` and ends the run.
 
 ## Checks
 

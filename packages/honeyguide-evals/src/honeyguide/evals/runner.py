@@ -363,7 +363,13 @@ async def _attempt(
             raise
         except Exception as exc:
             outcome = Outcome(status="error", error=f"{type(exc).__name__}: {exc}")
-        scorers = suite.checks_for(case) or [status_check("completed")]
+        if outcome.status == "error":
+            # Nothing ran, so there is nothing to check. Without this an attempt that could
+            # not be run would pass every check that does not look at the answer, a judge
+            # would be paid to read nothing, and a person would be asked to review it.
+            scorers = [status_check("completed")]
+        else:
+            scorers = suite.checks_for(case) or [status_check("completed")]
         scores: list[Score] = []
         for scorer in scorers:
             try:
@@ -442,8 +448,9 @@ async def run_suite(
 
     A case without checks passes when the attempt completes.
 
-    An attempt in which the target raises counts as a failed attempt with the status
-    ``error``. A mistake in the set-up of the suite raises
+    An attempt in which the target raises could not be run. It gets the status ``error``
+    and fails. Its checks are not run: its one score, named ``status``, says what went
+    wrong. A mistake in the set-up of the suite raises
     :class:`~honeyguide.core.errors.ConfigurationError` and ends the run.
     """
     if concurrency < 1:

@@ -177,5 +177,5 @@ recorded answers are the fixture, and the path is the expectation.
 
 Export to OpenTelemetry is a view of this record (`Trace.spans()`), and its attribute
 names follow the OpenTelemetry conventions for generative AI, which are still changing.
-They are not part of this contract. The evaluation case format will get an RFC of its
-own when the evaluation package lands.
+They are not part of this contract. How a trace becomes an evaluation case is part of
+[RFC 0005](0005-evaluation-records.md).

@@ -26,8 +26,10 @@ from honeyguide.evals import (
     Usage,
     check,
     checks,
+    gate,
     run_suite,
 )
+from honeyguide.evals.checks import max_tokens, output
 
 
 def flaky(pass_every: int) -> Any:
@@ -113,6 +115,38 @@ async def test_a_case_without_checks_passes_when_the_attempt_completes() -> None
     assert (attempts[1].status, attempts[1].error) == ("error", "RuntimeError: boom")
     assert attempts[1].scores[0].reason == "ended as error, expected completed: RuntimeError: boom"
     assert result.errors == 1
+
+
+async def test_an_attempt_that_could_not_be_run_fails_whatever_the_checks_are() -> None:
+    asked: list[str] = []
+
+    @check
+    def never_mentions_a_secret(case: EvalCase, outcome: Outcome) -> bool:
+        asked.append(case.id)
+        return "secret" not in outcome.text()
+
+    async def down(question: str) -> str:
+        raise RuntimeError("the model cannot be reached")
+
+    # None of these checks looks at how the attempt ended. An empty answer satisfies all of them.
+    suite = Suite(
+        "s",
+        cases=[EvalCase("a", input="x", expect=[max_tokens(200), output(not_contains="secret")])],
+        checks=[never_mentions_a_secret],
+        runs=2,
+    )
+
+    result = await run_suite(suite, down)
+
+    assert asked == []  # nothing ran, so nothing was checked
+    for attempt in result.case("a").attempts:
+        assert (attempt.status, attempt.passed, attempt.score) == ("error", False, 0.0)
+        assert [score.name for score in attempt.scores] == ["status"]
+        assert attempt.scores[0].reason == (
+            "ended as error, expected completed: RuntimeError: the model cannot be reached"
+        )
+    assert (result.passes, result.runs, result.errors) == (0, 2, 2)
+    assert gate(result).reasons == ["2 attempts could not be run"]
 
 
 async def test_concurrency_limits_what_runs_at_once() -> None:

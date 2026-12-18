@@ -26,6 +26,8 @@ from honeyguide.core import (
     CallKind,
     EventType,
     HandoffEnvelope,
+    ModelRequest,
+    ModelResponse,
     RunStatus,
     Trace,
     stable_id,
@@ -33,6 +35,24 @@ from honeyguide.core import (
 from honeyguide.core import handoff as handoff_module
 from honeyguide.core import state as state_module
 from honeyguide.core.handoff import FORBIDDEN_HANDOFF_FIELDS, MAX_CONSTRAINED_STRING
+from honeyguide.core.testing import FakeClock, ScriptedModel
+from honeyguide.evals import (
+    AttemptResult,
+    Baseline,
+    BaselineCase,
+    CaseComparison,
+    CaseResult,
+    ModelTarget,
+    ModelUse,
+    Score,
+    SuiteResult,
+    Usage,
+    gate,
+    load_suite,
+    promote,
+    run_suite,
+)
+from honeyguide.evals import case as case_module
 from honeyguide.runtime.store import Checkpoint
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -45,6 +65,8 @@ MODELS: dict[str, type[BaseModel]] = {
     "action-result.json": ActionResult,
     "approval-request.json": ApprovalRequest,
     "checkpoint.json": Checkpoint,
+    "eval-baseline.json": Baseline,
+    "eval-result.json": SuiteResult,
     "handoff-envelope.json": HandoffEnvelope,
     "trace.json": Trace,
 }
@@ -90,6 +112,11 @@ def test_the_schema_versions() -> None:
     assert TRACE_SCHEMA_VERSION in index
     assert load("action-proposal.json")["schema_version"] == ACTION_SCHEMA_VERSION
     assert load("trace.json")["schema_version"] == TRACE_SCHEMA_VERSION
+    for model in (SuiteResult, Baseline):
+        version = model.model_fields["schema_version"].default
+        assert version.startswith("honeyguide.eval-") and version.endswith("/v1")
+        assert f"`{version}`" in rfc("0005")
+        assert version in index
 
 
 def test_the_action_rfc_names_every_status_state_and_stage() -> None:
@@ -221,3 +248,80 @@ def test_the_example_trace_reads_as_the_rfc_says() -> None:
     for call in trace.calls():
         canonical = json.dumps(call.input, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
         assert hashlib.sha256(canonical.encode()).hexdigest() == call.input_hash
+
+
+# -- RFC 0005: the evaluation records -------------------------------------------------------------
+
+
+def sorter(request: ModelRequest) -> ModelResponse:
+    """The model of the example: every ticket with the word invoice is a billing question."""
+    text = request.messages[-1].text().lower()
+    return ModelResponse(content="billing" if "charged" in text or "invoice" in text else "other")
+
+
+def without_times(result: dict[str, Any]) -> dict[str, Any]:
+    """A result without what is different every time it is measured."""
+    result = json.loads(json.dumps(result))
+    result["started_at"] = result["finished_at"] = 0.0
+    for case in result["cases"]:
+        for attempt in case["attempts"]:
+            attempt["latency_ms"] = 0.0
+            for use in attempt["model_use"].values():
+                use["latency_ms"] = 0.0
+    return result
+
+
+async def test_the_example_result_is_what_a_run_of_the_example_suite_writes() -> None:
+    suite = load_suite(EXAMPLES / "eval-suite.yaml")
+    model = ScriptedModel(sorter, model="small-model", cost_per_call_usd=0.0004)
+    target = ModelTarget(model, task_type="ticket_kind")
+
+    result = await run_suite(suite, target, clock=FakeClock, metadata={"commit": "4f2c9d1"})
+
+    assert without_times(result.model_dump(mode="json")) == without_times(load("eval-result.json"))
+
+
+def test_the_example_baseline_is_the_example_result_promoted() -> None:
+    result = SuiteResult.load(EXAMPLES / "eval-result.json")
+    stored = load("eval-baseline.json")
+
+    assert promote(result, created_at=stored["created_at"]).model_dump(mode="json") == stored
+    # The baseline holds a case that fails, and the gate does not object to the result it came from.
+    assert stored["cases"]["invoice-download"]["passes"] == 0
+    assert gate(result, Baseline.load(EXAMPLES / "eval-baseline.json")).passed
+
+
+def test_the_example_result_reads_as_the_rfc_says() -> None:
+    result = SuiteResult.load(EXAMPLES / "eval-result.json")
+    failing = result.case("invoice-download")
+
+    # Rule 1: runs and passes are counted from the attempts.
+    assert (failing.runs, failing.passes) == (2, 0)
+    assert (result.runs, result.passes) == (4, 2)
+    # Rules 2 and 3: the hard check is not weighed, and 2 of 5 is below the pass mark of 0.75.
+    attempt = failing.attempts[0]
+    weighed = [score for score in attempt.scores if not score.hard]
+    mean = sum(score.weight * score.value for score in weighed) / sum(score.weight for score in weighed)
+    assert attempt.score == pytest.approx(mean) == pytest.approx(0.4)
+    assert attempt.passed is False and not attempt.hard_failed
+    # Rule 5 of the suite file: the suite's checks, then the defaults, then the case's own.
+    assert [score.name for score in attempt.scores] == ["status", "a-known-kind", "max_tokens", "output"]
+    assert failing.tags == ["tickets", "ambiguous"]
+
+
+def test_the_eval_rfc_names_every_key_and_field() -> None:
+    text = rfc("0005")
+    names = named(text)
+    assert names >= case_module._SUITE_KEYS
+    assert names >= case_module._CASE_KEYS
+    assert names >= case_module._DEFAULT_KEYS
+    assert set(case_module._REPLAY_MODES) <= names
+    for model in (SuiteResult, CaseResult, AttemptResult, Score, Usage, ModelUse, Baseline, BaselineCase):
+        assert set(model.model_fields) <= names, model.__name__
+    verdicts = CaseComparison.model_fields["verdict"].annotation
+    assert set(verdicts.__args__) <= names
+    assert '"docs/rfcs/examples/eval-suite.yaml"' in text
+    # The guide lists the same keys.
+    guide = named((ROOT / "docs" / "guides" / "evals.md").read_text())
+    assert case_module._SUITE_KEYS - {"name"} <= guide
+    assert guide >= case_module._CASE_KEYS

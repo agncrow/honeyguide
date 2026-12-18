@@ -122,4 +122,5 @@ nav:
       - "0002: Handoff contract": rfcs/0002-handoff-contract.md
       - "0003: Workflow state": rfcs/0003-workflow-state.md
       - "0004: Trace record": rfcs/0004-trace-record.md
+      - "0005: Evaluation records": rfcs/0005-evaluation-records.md
   - Status: status.md
