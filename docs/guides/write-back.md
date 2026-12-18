@@ -648,6 +648,11 @@ safety features, and `quota_per_window=` for a request quota.
   conditional writes nor idempotency keys, a worker that stalls for longer than
   `claim_seconds` in the middle of a write and then wakes up can send the same values a
   second time. Reconciliation by field values still prevents the common case, a crash.
+- **Field values can mislead on a target without idempotency keys.** After a lost
+  response the plane decides from the record's field values whether its write arrived.
+  If the write arrived and someone then set the fields back to exactly their old values,
+  the record looks untouched. The plane then makes the change again, after a fresh
+  preview and a fresh policy decision. With idempotency keys this cannot happen.
 - **`needs_human` is part of the design.** On a target without idempotency keys there
   are outcomes that no program can find out. The plane stops there on purpose.
 - **The rate limit and the circuit breaker are per process.** Kill switches and

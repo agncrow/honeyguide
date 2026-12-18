@@ -106,4 +106,10 @@ nav:
       - honeyguide.core: reference/core.md
       - honeyguide.runtime: reference/runtime.md
       - honeyguide.actions: reference/actions.md
+  - RFCs:
+      - Overview: rfcs/index.md
+      - "0001: Action contract": rfcs/0001-action-contract.md
+      - "0002: Handoff contract": rfcs/0002-handoff-contract.md
+      - "0003: Workflow state": rfcs/0003-workflow-state.md
+      - "0004: Trace record": rfcs/0004-trace-record.md
   - Status: status.md

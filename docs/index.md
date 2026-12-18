@@ -42,6 +42,8 @@ the middle of a run to show what the journal is for.
 - Reference: [`honeyguide.core`](reference/core.md),
   [`honeyguide.runtime`](reference/runtime.md) and
   [`honeyguide.actions`](reference/actions.md).
+- [RFCs](rfcs/index.md): the contracts that other code may rely on: actions, handoffs,
+  workflow state and the trace record.
 - [Status](status.md): what is available today.
 
 ## Where Honeyguide fits

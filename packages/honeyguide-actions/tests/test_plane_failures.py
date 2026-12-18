@@ -559,6 +559,48 @@ async def test_a_lost_write_that_someone_overwrote_needs_a_human_without_idempot
     assert len(await world.writes("tenant-a", "Lead", "L1")) == 1  # never sent a second time
 
 
+@pytest.mark.parametrize(
+    ("capabilities", "writes"), [(CONDITIONAL_ONLY, 2), (KEYS_ONLY, 1)], ids=["conditional", "keys"]
+)
+async def test_a_lost_write_that_someone_put_back_looks_like_a_write_that_never_arrived(
+    db: Database,
+    make_plane: PlaneFactory,
+    world: SimulatedCrm,
+    scope: Scope,
+    fake_clock: FakeClock,
+    capabilities: ConnectorCapabilities,
+    writes: int,
+) -> None:
+    """A limit of comparing field values, stated in the guide and pinned here.
+
+    The write arrived, its response was lost, and a person then set the field back to
+    exactly its old value. The record now looks as if nothing had been written.
+    """
+    crm = Meddling(
+        db, clock=fake_clock, capabilities=capabilities, when="after_write", changes={"Rating": "cold"}
+    )
+    plane = await make_plane(connectors={"crm": crm})
+    await crm.inject("lost_response", operation="update")
+
+    result = await plane.propose("lead.set_rating", HOT, scope=scope, idempotency_key="k")
+
+    assert result.status is ActionStatus.SUCCEEDED
+    assert await reconciliation(plane, result.action_id) == [
+        ("not_applied", "the record still has the values from before the write")
+    ]
+    # The plane does not write on top of a record it has not looked at: the change is
+    # previewed and decided again first, against the record as it is now.
+    seen = await stages(plane, result.action_id)
+    after = seen[seen.index("reconciled") :]
+    assert after[:5] == ["reconciled", "diff_changed", "validated", "previewed", "decided"]
+    # Without idempotency keys the write is made a second time. With them, the target
+    # recognises the key and answers with the first receipt.
+    assert len(await world.writes("tenant-a", "Lead", "L1")) == writes
+    lead = await world.get("tenant-a", "Lead", "L1")
+    assert lead is not None
+    assert lead.fields["Rating"] == ("hot" if writes == 2 else "cold")
+
+
 async def test_an_outcome_that_cannot_be_checked_is_tried_again_and_then_handed_to_a_human(
     db: Database, make_plane: PlaneFactory, world: SimulatedCrm, scope: Scope, fake_clock: FakeClock
 ) -> None:
