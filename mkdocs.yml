@@ -1,8 +1,8 @@
 site_name: Honeyguide
 site_description: An open-source framework for reliable AI agents. Durable orchestration, governed write-back, evals, memory and model routing on one journal.
-site_url: https://vsriram.github.io/honeyguide/
-repo_url: https://github.com/vsriram/honeyguide
-repo_name: vsriram/honeyguide
+site_url: https://agncrow.github.io/honeyguide/
+repo_url: https://github.com/agncrow/honeyguide
+repo_name: agncrow/honeyguide
 edit_uri: ""
 copyright: Copyright &copy; 2026 Vijay Sriram. MIT licensed.
 

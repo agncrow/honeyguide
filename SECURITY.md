@@ -9,7 +9,7 @@ Honeyguide is pre-1.0. Security fixes are made on the latest released `0.x` vers
 Please **do not open a public issue** for a security problem.
 
 Report it privately through GitHub: open the repository's **Security** tab and choose
-**Report a vulnerability** (<https://github.com/vsriram/honeyguide/security/advisories/new>).
+**Report a vulnerability** (<https://github.com/agncrow/honeyguide/security/advisories/new>).
 If that is not available to you, contact the maintainer through their GitHub profile
 (<https://github.com/vsriram>) and ask for a private channel, without including details
 of the problem in the first message.
