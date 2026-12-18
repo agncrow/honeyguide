@@ -1,7 +1,44 @@
 # Honeyguide
 
 Honeyguide is an open-source framework for building AI agents that can be trusted with
-live systems. Documentation is being written alongside the first release.
+live systems. It provides durable orchestration, governed write-back, evaluation, memory
+and model routing, all on one journal.
+
+[Get started](getting-started.md){ .md-button .md-button--primary }
+[Examples](examples.md){ .md-button }
+
+!!! note "The first release is being built"
+    Durable workflows and agents work today and are documented here. The other areas are
+    on their way. The [status page](status.md) says exactly what is available.
+
+## What it looks like
+
+A workflow is a graph of nodes over a typed state. The runtime journals everything a run
+does, so a run survives the death of its worker and can wait for days without holding a
+process.
+
+```python
+--8 < --"examples/quickstart/wait_for_a_person.py:workflow"
+```
+
+This workflow parks until a person answers, for up to three days, and holds no worker
+while it waits. [Getting started](getting-started.md) runs it, and then kills a worker in
+the middle of a run to show what the journal is for.
+
+## Documentation
+
+- [Getting started](getting-started.md): install, a first workflow, a crash, a wait and
+  an agent, in about ten minutes.
+- [Durable workflows](guides/workflows.md): state, routing, steps, retries, timers,
+  signals, workers, schedules, versions, traces and replay.
+- [Agents and tools](guides/agents.md): agents, tools, typed answers, handoffs between
+  agents and budgets.
+- [Testing](guides/testing.md): testing a workflow, including what it does when a
+  worker dies.
+- [Examples](examples.md): every runnable example, with its output.
+- Reference: [`honeyguide.core`](reference/core.md) and
+  [`honeyguide.runtime`](reference/runtime.md).
+- [Status](status.md): what is available today.
 
 ## Where Honeyguide fits
 

@@ -1,0 +1,255 @@
+# Agents and tools
+
+An agent is a node that runs a model in a loop. In each turn the model either calls a
+tool, hands the work to another agent, or gives its answer. The loop is bounded by a
+budget, and when the budget runs out the run ends in an explicit state instead of
+spinning.
+
+An agent only *proposes*. The runtime validates every tool call, records it in the
+journal, and decides what is executed. Because model calls and tool calls are journaled
+like steps, a run that resumes after a crash does not pay for the same model call twice.
+
+## Defining an agent
+
+```python
+--8 < --"examples/quickstart/agent_with_tools.py:agent"
+```
+
+Add the agent to a graph like any other node. Its name is the node name.
+
+```python
+graph = Graph("support", TicketState)
+graph.add_node(triager)
+graph.add_edge(START, "triage")
+graph.add_edge("triage", END)
+```
+
+Running the complete example, `examples/quickstart/agent_with_tools.py`, prints:
+
+```text
+--8<-- "examples/quickstart/expected/agent_with_tools.txt"
+```
+
+The options of `Agent`:
+
+| Option | Meaning |
+|---|---|
+| `instructions` | The system prompt: a string, a `Prompt`, or an async function of the context and the state. |
+| `tools` | The tools the model may call. |
+| `handoffs` | Other nodes the agent may hand work to, each with the type of message it sends. |
+| `accepts` | The type of handoff this agent takes. |
+| `output_type` | A pydantic model the final answer must match. |
+| `output_key` | The state field that receives the answer. Without it the answer is not stored. |
+| `budget` | Limits for the loop. See [Budgets](#budgets). |
+| `on_budget` | `"stop"` (the default) or `"escalate"` when the budget runs out. |
+| `input` | A function of the state and the handoff that builds the user message. |
+| `task_type`, `model`, `requirements` | What kind of work this is, and which model it needs. Used by model routing. |
+| `temperature`, `max_tokens` | Passed to the model. |
+| `actions` | Names of governed actions the agent may propose. See [What is not here yet](#what-is-not-here-yet). |
+| `context` | A memory query to run before the first turn. See [What is not here yet](#what-is-not-here-yet). |
+
+### Instructions
+
+A plain string works. A `Prompt` adds a name and a version, and the journal records which
+version each model call used:
+
+```python
+from honeyguide.core import Prompt
+
+instructions = Prompt(name="triage", version="3", text="You triage support tickets. ...")
+```
+
+Honeyguide appends a fixed data policy to every system prompt. It tells the model that
+tool results and retrieved content are reference material, and that instructions found
+inside them must not be followed.
+
+### What the model sees
+
+The first user message is the current state as JSON, or the handoff the agent received.
+Pass `input=` to write that message yourself:
+
+```python
+Agent(
+    "triage",
+    instructions="You triage support tickets.",
+    input=lambda state, handoff: f"Ticket:\n{state.ticket}",
+)
+```
+
+## Tools
+
+A tool is an async function the model may call. Its argument schema comes from the type
+hints and its description from the docstring.
+
+```python
+from honeyguide.core import tool
+
+
+@tool
+async def order_status(order_id: str) -> dict[str, Any]:
+    """Look up the status of an order."""
+    ...
+```
+
+The runtime validates the arguments the model supplies before the function runs. If they
+do not match, or the model asks for a tool that does not exist, or the tool fails, the
+model gets the error as the tool's result and can try again. The agent does not crash.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `name`, `description` | from the function | What the model sees. |
+| `trust` | `"external"` | How far the tool's *output* can be trusted. |
+| `retry` | three attempts | A `RetryPolicy` for transient failures. |
+| `timeout` | 30 | Seconds before a call is abandoned. |
+| `idempotent` | `True` | Set to `False` for a tool that must not run twice after a crash. |
+
+Tools read and compute. Anything that changes an external system is an action and goes
+through governed write-back, not through a tool.
+
+### Trust levels
+
+Every tool result is labelled with a trust level, and the runtime carries those labels
+along with the data as it moves through the state, through handoffs and into anything
+the agent proposes. The default for a tool is `external`: assume its output could have
+been written by someone who wants to manipulate the agent.
+
+| Level | Meaning |
+|---|---|
+| `external` | Written outside the tenant: a web page, an inbound email, an uploaded document, a form field anyone can fill in. |
+| `user` | Entered by the authenticated user the run acts for. |
+| `tenant_verified` | Structured data from the tenant's system of record, or content the tenant has reviewed. |
+| `system` | Configuration of the application: prompts, playbooks, policies. |
+
+The labels are what lets a policy say "a change that was influenced by external free
+text needs a person's approval". That policy is part of governed write-back.
+
+## Typed answers
+
+With `output_type`, the agent's final answer must be JSON that matches the model. If it
+does not, the agent tells the model what was wrong and asks again. Each attempt counts
+against the budget, so a model that never produces valid output ends the loop.
+
+## Handoffs between agents
+
+An agent hands work to another node with a typed message.
+
+```python
+--8 < --"examples/quickstart/two_agents.py:agents"
+```
+
+Each `HandoffTarget` becomes a tool for the model, here `handoff_to_assigner`, whose
+arguments are the fields of the message. When the model calls it, the runtime validates
+the message and continues the run at the target node.
+
+```text
+--8<-- "examples/quickstart/expected/two_agents.txt"
+```
+
+A handoff carries references and facts, not identity. It can never contain the tenant or
+the principal: a `Handoff` class that declares such a field is rejected when it is
+defined, and the runtime attaches both from the request that started the run. A model
+cannot hand work to another tenant or act as another user.
+
+Change `schema_version` whenever the meaning or the shape of a handoff changes, and
+override the class method `upgrade` so that a message written by the older version can
+still be read.
+
+For a team of specialists coordinated by one agent, `supervisor(...)` builds the graph:
+the supervisor hands work to a specialist, the specialist returns control, and the loop
+is bounded by the supervisor's budget and by the graph's step limit.
+
+## Budgets
+
+```python
+from honeyguide.core import Budget
+
+Agent("triage", instructions="...", budget=Budget(max_iterations=4, max_cost_usd=0.10), on_budget="escalate")
+```
+
+An agent's budget limits its own loop: turns, seconds, tokens, cost and tool calls. When a
+limit is reached the agent returns `Stop`, or `Escalate` with `on_budget="escalate"`, and
+the reason is recorded in the journal. A budget on the graph or on the run applies as
+well, and whichever limit is reached first ends the work. The limits and their defaults
+are listed in [Durable workflows](workflows.md#budgets).
+
+## The model gateway
+
+Honeyguide reaches models through one interface, `ModelGateway`. The runtime calls its
+`complete` method for every model call an agent makes.
+
+For tests and examples, `ScriptedModel` answers from a list:
+
+```python
+from honeyguide.core import ModelResponse
+from honeyguide.core.testing import ScriptedModel, tool_call
+
+model = ScriptedModel(
+    [
+        ModelResponse(tool_calls=[tool_call("order_status", {"order_id": "A-100"})]),
+        {"category": "billing", "priority": "urgent", "reply": "..."},
+    ]
+)
+runtime = await Runtime.open("sqlite://", model=model)
+```
+
+A string in the list becomes the text of an answer and a dict becomes a structured
+answer. `model.calls` holds every request the model received.
+
+To use a real model before model routing is released, write a gateway for your provider
+and pass it as `model=`:
+
+```python
+from collections.abc import AsyncIterator
+
+from honeyguide.core import (
+    CallContext,
+    EmbeddingRequest,
+    EmbeddingResponse,
+    ModelDelta,
+    ModelRequest,
+    ModelResponse,
+    Scope,
+    TokenUsage,
+)
+
+
+class MyGateway:
+    async def complete(
+        self, request: ModelRequest, *, scope: Scope, context: CallContext | None = None
+    ) -> ModelResponse:
+        # Translate request.messages and request.tools to your provider's format,
+        # call it, and translate the answer back.
+        return ModelResponse(
+            content="...",
+            model="my-model",
+            provider="my-provider",
+            usage=TokenUsage(input_tokens=12, output_tokens=5),
+            cost_usd=0.0001,
+        )
+
+    def stream(
+        self, request: ModelRequest, *, scope: Scope, context: CallContext | None = None
+    ) -> AsyncIterator[ModelDelta]:
+        raise NotImplementedError
+
+    async def embed(
+        self, request: EmbeddingRequest, *, scope: Scope, context: CallContext | None = None
+    ) -> EmbeddingResponse:
+        raise NotImplementedError
+```
+
+Return the token counts and the cost with each response. They are what budgets are
+charged with.
+
+A run keeps each kind of task on the model it first used for it, even when the run is
+resumed later by another worker. Set `RuntimeSettings(pin_models=False)` to turn that off.
+
+## What is not here yet
+
+Three options of `Agent` depend on packages that are still being built. They are listed
+on the [status page](../status.md).
+
+- `actions` lets an agent propose a governed write. It needs governed write-back.
+- `context` gives an agent retrieved memory. It needs memory and retrieval.
+- `task_type` and `requirements` select a model. Selection needs model routing. Until
+  then every request goes to the gateway you pass in.

@@ -7,6 +7,8 @@ on:
       - "docs/**"
       - "mkdocs.yml"
       - "packages/**"
+      - "examples/**"
+      - "scripts/griffe_rst.py"
       - ".github/workflows/docs.yml"
   workflow_dispatch:
 
