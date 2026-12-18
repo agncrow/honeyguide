@@ -1,0 +1,16 @@
+== The lead is created, and the webhook is delivered twice ==
+runs executed: 1
+summary: Initech is a lead in status new with 1200 employees. [version 1, from crm:Lead/L1]
+
+== A person changes the lead ==
+summaries marked stale: 1
+summary before the event is handled: (nothing)
+summary after it: Initech is a lead in status working with 1200 employees. [version 2, from crm:Lead/L1]
+
+== An hour passes without an event ==
+summary: (nothing)
+asking for stale items as well: Initech is a lead in status working with 1200 employees. (stale: True)
+
+== A schedule refreshes it every 30 minutes ==
+runs started by the schedule: 1
+summary: Initech is a lead in status working with 1200 employees. [version 3, from crm:Lead/L1]

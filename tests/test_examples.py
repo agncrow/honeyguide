@@ -1,7 +1,7 @@
 """The example scripts run, and print exactly what the documentation shows.
 
-Each script in ``examples/quickstart`` and ``examples/write-back`` has its output recorded
-in the ``expected`` folder next to it. The documentation includes those files, so this
+Each script in ``examples/quickstart``, ``examples/write-back`` and ``examples/memory`` has
+its output recorded in the ``expected`` folder next to it. The documentation includes those files, so this
 test is what keeps the documentation true. After changing an example on purpose, record
 its output again::
 
@@ -37,6 +37,16 @@ EXAMPLES: dict[str, list[object]] = {
         "outside_a_workflow",
         "when_the_target_misbehaves",
         pytest.param("crash_during_a_write", marks=pytest.mark.crash),
+    ],
+    "memory": [
+        "first_retrieval",
+        "who_can_read",
+        "governed_writes",
+        "untrusted_context",
+        "live_facts_and_playbooks",
+        "precomputed_summaries",
+        "episodes_and_erasure",
+        "agent_with_memory",
     ],
 }
 

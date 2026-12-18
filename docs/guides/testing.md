@@ -6,19 +6,25 @@ worker dies between two lines of code. Honeyguide ships test helpers for all thr
 that these cases are tests you run on every commit and not things you find out in
 production.
 
-The examples on this page are two files in the repository,
-`examples/testing/test_invoice_workflow.py` and `examples/testing/test_lead_actions.py`,
-and they run in Honeyguide's own CI.
+The examples on this page are three files in the repository,
+`examples/testing/test_invoice_workflow.py`, `examples/testing/test_lead_actions.py` and
+`examples/testing/test_memory.py`, and they run in Honeyguide's own CI.
 
 ## Setup
 
 The helpers are pytest plugins. Enable them in your `conftest.py`:
 
 ```python
-pytest_plugins = ["honeyguide.core.testing", "honeyguide.runtime.testing", "honeyguide.actions.testing"]
+pytest_plugins = [
+    "honeyguide.core.testing",
+    "honeyguide.runtime.testing",
+    "honeyguide.actions.testing",
+    "honeyguide.context.testing",
+]
 ```
 
-The third plugin is only needed for [tests of governed writes](#testing-governed-writes).
+The third plugin is only needed for [tests of governed writes](#testing-governed-writes),
+and the fourth for [tests of memory](#testing-memory).
 
 They need `pytest` and `pytest-asyncio`, with `asyncio_mode = "auto"` in your pytest
 configuration:
@@ -37,6 +43,7 @@ The plugins provide these fixtures:
 | `db` | An empty, isolated database. |
 | `scope` | A scope for the tenant `tenant-a`. |
 | `crm` | An empty simulated CRM on that database and clock, from `honeyguide.actions.testing`. |
+| `memory` | An empty `Memory` on that database and clock, from `honeyguide.context.testing`. |
 
 Every test that uses `runtime` or `db` runs on SQLite. If the environment variable
 `HONEYGUIDE_TEST_PG_DSN` holds a Postgres URL, the same test runs a second time on
@@ -215,6 +222,54 @@ The action plane has crash points of its own, on both sides of the write:
 The dead worker's claim on the write has to expire before anyone else may touch it. That
 is the 31 seconds the test lets pass. Then the plane finds out whether the write
 happened, and does not send it again.
+
+## Testing memory
+
+The `memory` fixture is a real `Memory` on the test database, with the embedder that
+needs no model. Nothing is mocked, so a test sees the same access filters, the same write
+policy and the same versions as production. The [memory guide](memory.md) explains the
+behaviour these tests check.
+
+The tests in this section are `examples/testing/test_memory.py`. The workflow under test
+looks up what is known about a customer and stores a note:
+
+```python
+--8<-- "examples/testing/test_memory.py:workflow"
+```
+
+The `runtime` fixture has no memory. A test that runs a workflow builds a runtime with
+the `memory` fixture:
+
+```python
+--8<-- "examples/testing/test_memory.py:fixtures"
+```
+
+### One node
+
+`LocalContext(memory=memory)` gives a node real retrieval without a runtime. The scope
+decides what the node may read:
+
+```python
+--8<-- "examples/testing/test_memory.py:node"
+```
+
+### What was stored
+
+`memory_admin(tenant)` builds the scope of a person who may list, review and erase.
+With it a test reads what a run stored, including what was held back:
+
+```python
+--8<-- "examples/testing/test_memory.py:run"
+```
+
+### A worker that dies during a memory write
+
+A write to memory carries the run, the node visit and the call that made it. The step
+that runs again after a crash is recognised, and the note is stored once:
+
+```python
+--8<-- "examples/testing/test_memory.py:crash"
+```
 
 ## Replaying recorded runs
 

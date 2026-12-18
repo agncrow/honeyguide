@@ -8,9 +8,9 @@ and model routing, all on one journal.
 [Examples](examples.md){ .md-button }
 
 !!! note "The first release is being built"
-    Durable workflows, agents and governed write-back work today and are documented
-    here. The other areas are on their way. The [status page](status.md) says exactly
-    what is available.
+    Durable workflows, agents, governed write-back and memory work today and are
+    documented here. Evaluation and model routing are on their way. The
+    [status page](status.md) says exactly what is available.
 
 ## What it looks like
 
@@ -29,19 +29,22 @@ the middle of a run to show what the journal is for.
 ## Documentation
 
 - [Getting started](getting-started.md): install, a first workflow, a crash, a wait, an
-  agent and a governed write, in about ten minutes.
+  agent, a governed write and a retrieval from memory, in about ten minutes.
 - [Durable workflows](guides/workflows.md): state, routing, steps, retries, timers,
   signals, workers, schedules, versions, traces and replay.
 - [Agents and tools](guides/agents.md): agents, tools, typed answers, handoffs between
   agents and budgets.
 - [Governed write-back](guides/write-back.md): typed actions, policy, approval of the
   exact change, the ledger, crashes during a write, and connectors.
+- [Memory and retrieval](guides/memory.md): storing and retrieving, who can read what,
+  live facts, playbooks, governed memory writes, untrusted text, and forgetting.
 - [Testing](guides/testing.md): testing a workflow, including what it does when a
   worker dies.
 - [Examples](examples.md): every runnable example, with its output.
 - Reference: [`honeyguide.core`](reference/core.md),
-  [`honeyguide.runtime`](reference/runtime.md) and
-  [`honeyguide.actions`](reference/actions.md).
+  [`honeyguide.runtime`](reference/runtime.md),
+  [`honeyguide.actions`](reference/actions.md) and
+  [`honeyguide.context`](reference/context.md).
 - [RFCs](rfcs/index.md): the contracts that other code may rely on: actions, handoffs,
   workflow state and the trace record.
 - [Status](status.md): what is available today.

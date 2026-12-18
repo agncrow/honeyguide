@@ -109,6 +109,26 @@ The contracts between an agent and the [action plane](actions.md).
 
 ::: honeyguide.core.connectors.WriteReceipt
 
+## Memory
+
+The contracts between a node and [memory](context.md).
+
+::: honeyguide.core.memory.ContextQuery
+
+::: honeyguide.core.memory.LookupSpec
+
+::: honeyguide.core.memory.ContextBundle
+
+::: honeyguide.core.memory.ContextItem
+
+::: honeyguide.core.memory.MemoryLayer
+
+::: honeyguide.core.memory.MemoryWrite
+
+::: honeyguide.core.memory.MemoryWriteResult
+
+::: honeyguide.core.memory.ContextProvider
+
 ## Provenance
 
 ::: honeyguide.core.provenance.Provenance

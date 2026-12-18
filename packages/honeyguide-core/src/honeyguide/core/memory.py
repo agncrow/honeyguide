@@ -51,9 +51,11 @@ class LookupSpec(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     connector: str
+    """The name of the connector, as given to the memory component."""
     object_type: str
     record_id: str
     fields: tuple[str, ...] = ()
+    """The fields to read. Empty means every field."""
 
 
 class ContextQuery(BaseModel):
@@ -62,16 +64,25 @@ class ContextQuery(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     text: str = ""
+    """What to look for. Without text the newest matching items are returned."""
     layers: tuple[MemoryLayer, ...] = (MemoryLayer.SEMANTIC, MemoryLayer.PRECOMPUTED, MemoryLayer.EPISODIC)
+    """Where to look. Add ``MemoryLayer.PROCEDURAL`` to include playbooks."""
     account_id: str | None = None
+    """Limit the search to one customer account. Defaults to the account of the scope."""
     subject_id: str | None = None
+    """Only items about this person or entity."""
     top_k: int = Field(default=8, ge=1, le=200)
+    """The most items to retrieve. Live lookups do not count."""
     token_budget: int = Field(default=2000, ge=1)
+    """The most tokens the bundle may hold."""
     min_trust: TrustLevel | None = None
     """Drop items below this trust level before they reach the model."""
     filters: dict[str, str] = Field(default_factory=dict)
+    """Values an item must have: ``key``, ``source``, or any name from its metadata."""
     lookups: tuple[LookupSpec, ...] = ()
+    """Records to read live from a system of record and place first in the bundle."""
     include_stale: bool = False
+    """Also return items past their time to live or invalidated, marked ``stale``."""
 
 
 class ContextItem(BaseModel):
@@ -82,22 +93,29 @@ class ContextItem(BaseModel):
     id: str
     layer: MemoryLayer
     content: str
+    """The passage: one chunk of a document, a whole playbook, or a rendered record."""
     source: str = ""
     """Citation: where this came from, for example a document URI or ``crm:Account/001``."""
     title: str = ""
     score: float = 0.0
+    """The rank score. Comparable within one bundle only."""
     tokens: int = 0
     created_at: float | None = None
     stale: bool = False
+    """True when the item is past its time to live or was invalidated."""
     provenance: Provenance = Field(default_factory=Provenance.empty)
+    """Every source that influenced the content, each with its trust level."""
     metadata: dict[str, Any] = Field(default_factory=dict)
+    """The item's own metadata, plus a ``memory`` entry with its id, version, key and ranks."""
 
     def ref(self) -> ContextRef:
+        """A reference to this item, for the evidence of a proposal or a handoff."""
         return ContextRef(
             kind="memory" if self.layer is not MemoryLayer.JUST_IN_TIME else "record", ref=self.id
         )
 
     def to_data_block(self) -> DataBlock:
+        """The item as a data block for a model call, with its source and labels."""
         return DataBlock(id=self.id, content=self.content, source=self.source, provenance=self.provenance)
 
 
@@ -107,23 +125,31 @@ class ContextBundle(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     items: list[ContextItem] = Field(default_factory=list)
+    """Live lookups first, then the retrieved items, best first."""
     tokens: int = 0
+    """The tokens the items use."""
     truncated: bool = False
+    """True when at least one item did not fit the token budget."""
     dropped: int = 0
     """Items removed by the token budget or by de-duplication."""
     diagnostics: dict[str, Any] = Field(default_factory=dict)
+    """What the retrieval did: search engines, candidate counts, flagged items, missing lookups."""
 
     @property
     def provenance(self) -> Provenance:
+        """The labels of everything in the bundle."""
         return Provenance.merge(*(item.provenance for item in self.items))
 
     def to_data_blocks(self) -> list[DataBlock]:
+        """The items as data blocks for a model call."""
         return [item.to_data_block() for item in self.items]
 
     def refs(self) -> list[ContextRef]:
+        """References to the items, for the evidence of a proposal."""
         return [item.ref() for item in self.items]
 
     def citations(self) -> list[str]:
+        """The sources of the items, in order."""
         return [item.source for item in self.items if item.source]
 
 
@@ -138,24 +164,33 @@ class MemoryWrite(BaseModel):
     """Stable key. Writing the same key again creates a new version of the item."""
     title: str = ""
     source: str = ""
+    """The citation shown with the item, for example ``kb:refunds`` or ``crm:Lead/L1``."""
     account_id: str | None = None
+    """The customer account the item belongs to. Defaults to the account of the scope."""
     subject_id: str | None = None
     """The person or entity this item is about, for per-subject erasure."""
     acl: tuple[str, ...] = ()
     """Identities allowed to read the item (``user:..``, ``role:..``, ``group:..``). Empty means the whole tenant."""
     ttl_seconds: float | None = None
+    """After this many seconds the item is stale and no longer retrieved."""
     metadata: dict[str, Any] = Field(default_factory=dict)
+    """Your own values. A query can filter on them. The name ``memory`` is reserved."""
 
 
 class MemoryWriteResult(BaseModel):
+    """What became of a memory write. A refused write is a result, not an exception."""
+
     model_config = ConfigDict(extra="forbid")
 
     accepted: bool
+    """False when the write was invalid or refused. Nothing was stored then."""
     item_id: str | None = None
     version: int | None = None
+    """The version the write created under its key."""
     quarantined: bool = False
     """True when the item was stored but held back from retrieval until reviewed."""
     reasons: list[str] = Field(default_factory=list)
+    """Why the write was refused or held back."""
 
 
 @runtime_checkable

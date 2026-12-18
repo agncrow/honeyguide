@@ -46,7 +46,7 @@ The options of `Agent`:
 | `task_type`, `model`, `requirements` | What kind of work this is, and which model it needs. Used by model routing. |
 | `temperature`, `max_tokens` | Passed to the model. |
 | `actions` | Names of governed actions the agent may propose. See [Proposing changes](#proposing-changes). |
-| `context` | A memory query to run before the first turn. See [What is not here yet](#what-is-not-here-yet). |
+| `context` | A memory query to run before the first turn. See [Memory](#memory). |
 
 ### Instructions
 
@@ -264,11 +264,26 @@ charged with.
 A run keeps each kind of task on the model it first used for it, even when the run is
 resumed later by another worker. Set `RuntimeSettings(pin_models=False)` to turn that off.
 
+## Memory
+
+`context` gives an agent retrieved memory. It is a `ContextQuery`, or a function of the
+context and the state that returns one. The query runs before the first model call, as
+one journaled call.
+
+```python
+--8<-- "examples/memory/agent_with_memory.py:agent"
+```
+
+What comes back reaches the model as data blocks, apart from the instructions, each with
+its source and its trust level. The items also become the evidence of every action the
+agent proposes, and their labels decide with policy whether such a change needs a
+person. The runtime needs a memory for this: `Runtime(db, model=model, memory=memory)`.
+The [memory guide](memory.md#agents) shows what the model is sent.
+
 ## What is not here yet
 
-Two options of `Agent` depend on packages that are still being built. They are listed
-on the [status page](../status.md).
+One group of `Agent` options depends on a package that is still being built. It is
+listed on the [status page](../status.md).
 
-- `context` gives an agent retrieved memory. It needs memory and retrieval.
 - `task_type` and `requirements` select a model. Selection needs model routing. Until
   then every request goes to the gateway you pass in.

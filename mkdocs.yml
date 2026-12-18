@@ -100,12 +100,14 @@ nav:
       - Durable workflows: guides/workflows.md
       - Agents and tools: guides/agents.md
       - Governed write-back: guides/write-back.md
+      - Memory and retrieval: guides/memory.md
       - Testing: guides/testing.md
   - Examples: examples.md
   - Reference:
       - honeyguide.core: reference/core.md
       - honeyguide.runtime: reference/runtime.md
       - honeyguide.actions: reference/actions.md
+      - honeyguide.context: reference/context.md
   - RFCs:
       - Overview: rfcs/index.md
       - "0001: Action contract": rfcs/0001-action-contract.md

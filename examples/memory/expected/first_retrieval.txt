@@ -1,0 +1,12 @@
+run completed
+  kb:lead-routing: Leads from EMEA with more than 500 employees go to the enterprise team. Smaller leads from EMEA go to the regional queue and are assigned round robin.
+
+the bundle for another question:
+  kb:refunds [semantic, tenant_verified, 34 tokens] found by keyword #1, vector #1
+  kb:discounts [semantic, tenant_verified, 30 tokens] found by vector #2
+tokens used: 64, searched with: {'keyword': 'bm25', 'vector': 'python', 'embedder': 'hashing-512-v1'}
+a question in words no article uses: []
+
+in the journal: ['research/retrieve:memory'], asked {'text': 'who gets a large lead from EMEA?', 'top_k': 2}
+replayed after memory changed: ['kb:lead-routing'] (searches run: 0)
+a new run: ['kb:lead-routing-2027', 'kb:lead-routing']

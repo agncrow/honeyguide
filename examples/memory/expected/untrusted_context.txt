@@ -1,0 +1,19 @@
+== Memory holds a reviewed article ==
+read: ['kb:lead-routing']
+run completed, the write succeeded
+
+== An inbound email joins memory ==
+run waiting: policy asks a person
+  the change: update Lead/L2 (OwnerId: None -> 'u2')
+  because: free text from outside the tenant influenced this change
+  read from memory: ['email:8841', 'kb:lead-routing']
+dana approves: run completed, the write succeeded
+
+== The node asks for reviewed content only ==
+read: ['kb:lead-routing']
+run completed, the write succeeded, nobody was asked
+
+== An email that tries to give orders ==
+stored: True, held for review: True
+because: ['the content looks like a prompt injection (override_instructions, role_marker)']
+a run that searches for its words retrieves: ['email:8841', 'kb:lead-routing']

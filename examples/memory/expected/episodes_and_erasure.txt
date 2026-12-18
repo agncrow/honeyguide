@@ -1,0 +1,22 @@
+== Two runs, recorded as episodes ==
+episodes stored: 2
+
+a later run asks what happened to lead L2 and gets:
+  Run of workflow assign (version 1) ended as completed.
+  Path: assign
+  Actions:
+  - lead.assign_owner: invalid (update Lead/L2 (OwnerId: None -> 'u7')) because the new owner must be an active user
+episodes of the workflow 'assign' that completed: 2
+
+== Everything about one person ==
+before: ['note:dana-1', 'note:dana-2', 'note:lee-1']
+erased 2 items and 2 chunks, asked for by morgan
+after: ['note:lee-1']
+the log keeps the reason ('erasure request 2026-118') and a hash of the subject, not the subject:
+  'dana' in the log entry: False
+
+== Ninety days later ==
+episodes a run can still retrieve: 0
+expired items deleted by housekeeping: 2
+items left in memory: ['note:lee-1']
+after forgetting the last note: 0 items

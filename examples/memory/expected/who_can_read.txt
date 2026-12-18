@@ -1,0 +1,14 @@
+the same question, asked by different people:
+  a sales rep:      ['email:5512', 'kb:pricing', 'note:hooli-pricing', 'note:initech-pricing']
+  a sales manager:  ['email:5512', 'kb:pricing', 'kb:pricing-floor', 'note:hooli-pricing', 'note:initech-pricing']
+  another tenant:   ['kb:globex-pricing']
+
+a rep working on Initech: ['email:5512', 'kb:pricing', 'note:initech-pricing']
+asking for another account: this scope is limited to account 'initech'; it cannot use account 'hooli'
+
+only reviewed content: ['kb:pricing', 'note:hooli-pricing', 'note:initech-pricing']
+only items tagged region=emea: ['note:initech-pricing']
+only one source: ['kb:pricing']
+
+a rep asks for the pricing floor: ['email:5512', 'kb:pricing']
+what the bundle says was left out: dropped=0, truncated=False

@@ -10,8 +10,8 @@ what is listed here as available.
 |---|---|---|
 | Orchestration and durable execution | `honeyguide-core`, `honeyguide-runtime` | Available on `main` |
 | Governed write-back | `honeyguide-actions` | Available on `main` |
+| Memory and retrieval | `honeyguide-context` | Available on `main` |
 | Evaluation and trace debugging | `honeyguide-evals` | Planned for 0.1.0 |
-| Memory and retrieval | `honeyguide-context` | Planned for 0.1.0 |
 | Model routing | `honeyguide-routing` | Planned for 0.1.0 |
 
 ## Available today
@@ -75,25 +75,48 @@ a rate limit, a circuit breaker per connector, and shadow mode.
 idempotency keys, an audit log and faults that can be injected. It is the only connector
 in the repository today.
 
+**Retrieval.** Memory on the same database as the journal. Keyword and vector search
+merged into one ranking, an optional reranker, de-duplication and a token budget. Full
+text search and pgvector on Postgres. Live lookups in a system of record and playbook
+files in the same query. Every retrieval is one journaled call.
+
+**Access to memory.** Filters for tenant, access list, account and trust that are part
+of the search itself, and row-level security on Postgres.
+
+**Memory writes.** Writes from a node as proposals: validated, scanned for injected
+instructions, decided by a write policy, stored as versions, attributed to the run and
+step, and stored once when a worker dies. A review queue for writes that are held back,
+revert, and an audit trail.
+
+**Provenance in memory.** Every item keeps the trust label it was stored with. Retrieved
+text carries its label into the run, and from there into the policy decision about the
+next write.
+
+**Fresh and forgotten.** Precomputed summaries with a time to live and invalidation,
+finished runs as episodes, erasure of everything about one person, retention per layer.
+
 **Testing.** A scripted model, a fake clock, crash points that can kill a real process,
-a simulated CRM that fails on request, and pytest fixtures for all of them.
+a simulated CRM that fails on request, a memory fixture, and pytest fixtures for all of
+them.
 
 ## Not available yet
 
 **Model providers.** Adapters for model providers are part of model routing. Until it
 lands you pass your own model gateway to the runtime. The
-[agents guide](guides/agents.md#the-model-gateway) shows how.
+[agents guide](guides/agents.md#the-model-gateway) shows how. The same goes for
+embedding models: memory ships with an embedder that needs no model and compares
+wording, and takes a gateway of yours for real embeddings.
 
 **Connectors to real systems.** Governed write-back works against any connector, and
 the simulated CRM is the only one in the repository. A Salesforce connector is planned
 for the first release. Until then you implement the
 [connector interface](guides/write-back.md#connectors) for your own system.
 
-**A screen for approvals.** Approvals are an API. An application builds its own inbox on
-it.
+**A screen for approvals and reviews.** Approvals of writes and reviews of memory are
+APIs. An application builds its own inbox on them.
 
-**Memory and retrieval, evaluation, model routing.** Planned for the first release and
-not started on `main`.
+**Evaluation and model routing.** Planned for the first release and not started on
+`main`.
 
 **The command line tool.** The `honeyguide` command exists only as a placeholder.
 Workers are started from Python for now, as shown in
@@ -108,6 +131,6 @@ in [Getting started](getting-started.md#install).
 ## Compatibility
 
 Honeyguide needs Python 3.11 or newer. It is tested on Python 3.11 and 3.13, on SQLite
-and on Postgres 16.
+and on Postgres 16 with pgvector.
 
 Before 0.1.0, anything may change without notice, including the database schema.

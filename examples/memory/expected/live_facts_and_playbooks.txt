@@ -1,0 +1,26 @@
+playbooks loaded: ['playbook:discounts@cef60109', 'playbook:lead-routing@2026.12']
+
+one bundle from three layers:
+  just_in_time crm:Lead/L1                        external         37 tokens
+  semantic     note:initech-routing               tenant_verified  17 tokens
+  procedural   playbook:lead-routing@2026.12      system           88 tokens
+  total 142 tokens, truncated: False, left out: 0
+
+the live record, as the model will see it:
+  Lead L1 (version 1)
+  Company: Initech
+  Description: We need 200 seats by March. Please call me about routing our order.
+  Employees: 1200
+  Region: emea
+each field keeps its own label:
+  crm:Lead/L1#Company: external
+  crm:Lead/L1#Description: external
+  crm:Lead/L1#Employees: external
+  crm:Lead/L1#Region: tenant_verified
+
+the same question with a budget of 90 tokens:
+  just_in_time crm:Lead/L1                        external         37 tokens
+  semantic     note:initech-routing               tenant_verified  17 tokens
+  total 54 tokens, truncated: True, left out: 1
+
+a playbook by name: 'How to answer a discount request' from playbook:discounts@cef60109

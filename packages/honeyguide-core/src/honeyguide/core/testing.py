@@ -214,6 +214,7 @@ class LocalContext(Context):
         self._started = self._clock.now()
         self._signals = dict(signals or {})
         self._pins: dict[str, Any] = {}
+        self._local_id = uuid.uuid4().hex[:12]
         self._counter = 0
         self._usage = BudgetUsage()
         self._rng = random.Random(0)  # deterministic for tests
@@ -344,12 +345,14 @@ class LocalContext(Context):
         return bundle
 
     async def remember(self, write: MemoryWrite) -> MemoryWriteResult:
-        self._next()
+        seq = self._next()
         if self._memory is None:
             result = MemoryWriteResult(accepted=False, reasons=["no memory configured"])
         else:
+            # Every call has its own origin, so two writes from one test are two items.
+            origin = f"local:{self._local_id}/{self.visit_id}#{seq}"
             result = await self._memory.remember(
-                write, scope=self.scope, provenance=self.taint, origin=self.run_id
+                write, scope=self.scope, provenance=self.taint, origin=origin
             )
         self.effects.append(("remember", write.key or "", result))
         return result

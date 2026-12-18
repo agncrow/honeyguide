@@ -6,8 +6,8 @@ API key.
 
 !!! note "What works today"
     Honeyguide is being built in the open and its first release is not out yet. This page
-    covers what is finished: durable workflows, agents and governed write-back. The
-    [status page](status.md) lists every area and where it stands.
+    covers what is finished: durable workflows, agents, governed write-back and memory.
+    The [status page](status.md) lists every area and where it stands.
 
 ## Install
 
@@ -197,6 +197,37 @@ The [write-back guide](guides/write-back.md) continues from here: policy, approv
 person, what happens when the target fails or the worker dies in the middle of a write,
 and how to connect a system of your own.
 
+## Give it something to read
+
+An agent decides on what it is shown. Memory lives in the same database as the journal.
+Application code stores documents and says how far their author can be trusted:
+
+```python title="examples/memory/first_retrieval.py"
+--8<-- "examples/memory/first_retrieval.py:ingest"
+```
+
+A node asks a question and gets the passages that answer it:
+
+```python
+--8<-- "examples/memory/first_retrieval.py:node"
+```
+
+```bash
+uv run python examples/memory/first_retrieval.py
+```
+
+```text
+--8<-- "examples/memory/expected/first_retrieval.txt"
+```
+
+Every passage comes back with its source and its trust label, found by keyword search,
+by vector search or by both. The retrieval is one call in the journal, so the replay at
+the end returns the recorded passage even though memory has changed since.
+
+The [memory guide](guides/memory.md) continues from here: who can read what, live facts
+from a system of record, playbooks, writes to memory that are reviewed before they are
+used, and what outside text in memory does to the next write.
+
 ## Next steps
 
 - [Durable workflows](guides/workflows.md) covers the whole workflow API: parallel
@@ -204,6 +235,8 @@ and how to connect a system of your own.
 - [Agents and tools](guides/agents.md) covers agents, tools, typed handoffs and budgets.
 - [Governed write-back](guides/write-back.md) covers actions, policy, approval, the
   ledger, crashes during a write, and connectors.
+- [Memory and retrieval](guides/memory.md) covers storing and retrieving, access,
+  governed memory writes, untrusted text, precomputed summaries and forgetting.
 - [Testing](guides/testing.md) shows how to test a workflow, including its behaviour
   when a worker dies.
 - [Examples](examples.md) lists every runnable example in the repository.

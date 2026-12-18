@@ -113,6 +113,7 @@ mypy_path = [
     "examples/lead-assignment/src",
     "examples/quickstart",
     "examples/write-back",
+    "examples/memory",
     "examples/testing",
 ]
 plugins = ["pydantic.mypy"]
@@ -128,6 +129,7 @@ files = [
     # The example scripts are what people copy from. They are type-checked like the packages.
     "examples/quickstart",
     "examples/write-back",
+    "examples/memory",
     "examples/testing",
 ]
 
