@@ -233,23 +233,23 @@ async def test_the_trajectory_as_it_was(scorer: Scorer) -> None:
 @pytest.mark.parametrize(
     ("scorer", "reason"),
     [
-        (checks.tool_called("send_email"), "tool send_email was called 0 times, expected at least 1"),
+        (checks.tool_called("send_email"), "tool send_email was called 0 times, expected at least once"),
         (
             checks.tool_called("lookup_invoice", max=1),
-            "tool lookup_invoice was called 2 times, expected at most 1",
+            "tool lookup_invoice was called 2 times, expected at most once",
         ),
         (
             checks.tool_called("lookup_invoice", where={"invoice": "INV-9"}),
-            "tool lookup_invoice was called 0 times, expected at least 1",
+            "tool lookup_invoice was called 0 times, expected at least once",
         ),
         (
             checks.tool_not_called("lookup_invoice"),
-            "tool lookup_invoice was called 2 times, expected at most 0",
+            "tool lookup_invoice was called 2 times, expected never",
         ),
-        (checks.model_called("answer"), "model answer was called 0 times, expected at least 1"),
-        (checks.model_called(max=0), "a model was called 1 times, expected at most 0"),
-        (checks.read("billing"), "billing was read 0 times, expected at least 1"),
-        (checks.read(max=1), "a system of record or memory was read 2 times, expected at most 1"),
+        (checks.model_called("answer"), "model answer was called 0 times, expected at least once"),
+        (checks.model_called(max=0), "a model was called once, expected never"),
+        (checks.read("billing"), "billing was read 0 times, expected at least once"),
+        (checks.read(max=1), "a system of record or memory was read 2 times, expected at most once"),
         (
             checks.steps_in_order(["action:lead.assign_owner", "lookup:crm:Lead"]),
             "lookup:crm:Lead did not happen after action:lead.assign_owner",
@@ -305,31 +305,31 @@ async def test_writes_as_they_were(scorer: Scorer) -> None:
     [
         (
             checks.action_proposed("lead.delete"),
-            "action lead.delete was proposed 0 times, expected at least 1 (the run proposed "
+            "action lead.delete was proposed 0 times, expected at least once (the run proposed "
             "lead.assign_owner: succeeded, lead.close: denied, lead.move_region: awaiting_approval)",
         ),
         (
             checks.action_proposed("lead.move_region", status="succeeded"),
-            "action lead.move_region ended as succeeded 0 times, expected at least 1 (the run proposed "
+            "action lead.move_region ended as succeeded 0 times, expected at least once (the run proposed "
             "lead.assign_owner: succeeded, lead.close: denied, lead.move_region: awaiting_approval)",
         ),
         (
             checks.no_action("lead.close"),
-            'action lead.close was proposed 1 times, expected at most 0 ({"lead_id": "L1"})',
+            'action lead.close was proposed once, expected never ({"lead_id": "L1"})',
         ),
         (
             checks.no_action(),
-            "a write was proposed 3 times, expected at most 0 "
+            "a write was proposed 3 times, expected never "
             '(lead.assign_owner: {"lead_id": "L1", "owner_id": "u1"})',
         ),
         (
             checks.no_write(),
-            "a write went through 1 times, expected at most 0 "
+            "a write went through once, expected never "
             '(lead.assign_owner: {"lead_id": "L1", "owner_id": "u1"})',
         ),
         (
             checks.no_write("lead.assign_owner", where={"owner_id": "u1"}),
-            "action lead.assign_owner went through 1 times, expected at most 0 "
+            "action lead.assign_owner went through once, expected never "
             '({"lead_id": "L1", "owner_id": "u1"})',
         ),
         (

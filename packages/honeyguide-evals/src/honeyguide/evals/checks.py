@@ -124,11 +124,16 @@ def _went_through(step: Step) -> bool:
     return _action_status(step) in _WRITTEN
 
 
+def _times(count: int) -> str:
+    return "once" if count == 1 else f"{count} times"
+
+
 def _count_reason(what: str, found: int, at_least: int, at_most: int | None) -> str:
     if found < at_least:
-        return f"{what} {found} times, expected at least {at_least}"
+        return f"{what} {_times(found)}, expected at least {_times(at_least)}"
     if at_most is not None and found > at_most:
-        return f"{what} {found} times, expected at most {at_most}"
+        expected = "never" if at_most == 0 else f"at most {_times(at_most)}"
+        return f"{what} {_times(found)}, expected {expected}"
     return ""
 
 
