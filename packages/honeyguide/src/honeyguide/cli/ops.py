@@ -244,10 +244,11 @@ def _set_switch(engage: bool) -> Any:
                     await store.release(key, reason=reason, by=by)
 
         asyncio.run(main())
-        covered = "every write" if key == "global" else f"writes of {key.replace(':', ' ')}"
-        say(
-            f"kill switch {key} is {'engaged' if engage else 'released'}: {covered} {'are refused' if engage else 'may go on'}"
-        )
+        if key == "global":
+            effect = "every write is refused" if engage else "every write may go on"
+        else:
+            effect = f"writes of {key.replace(':', ' ')} {'are refused' if engage else 'may go on'}"
+        say(f"kill switch {key} is {'engaged' if engage else 'released'}: {effect}")
 
     return command
 

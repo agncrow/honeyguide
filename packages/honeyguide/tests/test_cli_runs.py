@@ -183,6 +183,10 @@ def test_a_kill_switch_stops_the_writes_it_covers(shell: Shell) -> None:
 
     shell("kill-switch", "release", "--action", "lead.assign_owner")
     assert start(shell, "L-1001", "--here")["result"]["owner_id"] == "ada"
+    assert shell("kill-switch", "engage").output == "kill switch global is engaged: every write is refused\n"
+    assert shell("kill-switch", "release").output == (
+        "kill switch global is released: every write may go on\n"
+    )
     assert "name one of" in shell("kill-switch", "engage", "--tenant", "acme", "--action", "x", code=2).output
 
 
