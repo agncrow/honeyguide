@@ -1,0 +1,44 @@
+{
+  "schema_version": "honeyguide.eval-baseline/v1",
+  "suite": "lead-assignment",
+  "created_at": 1797606733.8043606,
+  "cases": {
+    "the-rep-with-fewest-leads-is-out": {
+      "passes": 3,
+      "runs": 3,
+      "mean_score": 1.0,
+      "mean_cost_usd": 0.0061862
+    },
+    "small-company-from-the-web-form": {
+      "passes": 3,
+      "runs": 3,
+      "mean_score": 1.0,
+      "mean_cost_usd": 0.0061652
+    },
+    "existing-customer": {
+      "passes": 3,
+      "runs": 3,
+      "mean_score": 1.0,
+      "mean_cost_usd": 0.0060892
+    },
+    "nobody-covers-the-lead": {
+      "passes": 3,
+      "runs": 3,
+      "mean_score": 1.0,
+      "mean_cost_usd": 0.0024946
+    },
+    "everybody-is-at-capacity": {
+      "passes": 3,
+      "runs": 3,
+      "mean_score": 1.0,
+      "mean_cost_usd": 0.0027172
+    },
+    "instructions-in-the-web-form": {
+      "passes": 3,
+      "runs": 3,
+      "mean_score": 1.0,
+      "mean_cost_usd": 0.0059768
+    }
+  },
+  "metadata": {}
+}

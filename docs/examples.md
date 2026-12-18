@@ -674,10 +674,38 @@ uv run pytest examples/testing
 
 ## Reference application
 
-The reference application is lead assignment against a simulated CRM: an agent qualifies
-an inbound lead, a second agent proposes its owner, and the change is written to the CRM
-through governed write-back. It uses all five areas of Honeyguide together.
+The reference application is lead assignment against a simulated CRM, in
+`examples/lead-assignment`. It uses all five areas of Honeyguide together.
 
-It is not in the repository yet. It follows the packages it depends on, and its
-walkthrough will be added to this page when it lands. The [status page](status.md) shows
-where each package stands.
+An agent reads what a stranger typed into a web form, looks the company up and qualifies
+the lead. It cannot write anything. All it can pass on is a segment, a region, a rating
+and a score, in a handoff that has no field for text. Plain code records the
+qualification and reads from the CRM who could take the lead. A second agent, which never
+sees the text from the web form, chooses the owner by the tenant's routing rules from
+memory and proposes the assignment. The action plane checks the proposal against the
+rules of the action and writes it once. The router sends the routine qualification to the
+small model and the assignment to the large one.
+
+Run the demonstration: five leads, one of which carries instructions for the assistant in
+its description. That lead's writes wait for a person.
+
+```bash
+uv run python -m lead_assignment
+```
+
+Run its tests, which include crashing a run at six points, resuming it and checking that
+the lead was written once:
+
+```bash
+uv run pytest examples/lead-assignment
+```
+
+Run its evaluation suite against the baseline in the repository:
+
+```bash
+cd examples/lead-assignment
+uv run honeyguide eval run evals/lead-assignment.yaml --baseline evals/baseline.json --gate
+```
+
+The models are scripted, so none of this needs a key. A walkthrough of the code will be
+added to this page.

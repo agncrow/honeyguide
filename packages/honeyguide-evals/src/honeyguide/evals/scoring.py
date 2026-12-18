@@ -15,7 +15,7 @@ from __future__ import annotations
 import inspect
 from abc import ABC, abstractmethod
 from collections.abc import Awaitable, Callable, Mapping, Sequence
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, overload
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -204,14 +204,31 @@ class FunctionScorer(Scorer):
         )
 
 
+@overload
+def check(function: CheckFunction, /) -> FunctionScorer: ...
+
+
+@overload
 def check(
-    function: CheckFunction | None = None,
+    function: None = None,
+    /,
     *,
     name: str | None = None,
     weight: float = 1.0,
     hard: bool = False,
     pass_at: float = 1.0,
-) -> Any:
+) -> Callable[[CheckFunction], FunctionScorer]: ...
+
+
+def check(
+    function: CheckFunction | None = None,
+    /,
+    *,
+    name: str | None = None,
+    weight: float = 1.0,
+    hard: bool = False,
+    pass_at: float = 1.0,
+) -> FunctionScorer | Callable[[CheckFunction], FunctionScorer]:
     """Turn a function into a scorer.
 
     ::

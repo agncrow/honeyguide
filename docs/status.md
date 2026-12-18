@@ -124,6 +124,13 @@ Python or from a TOML, JSON or YAML file.
 can kill a real process, a simulated CRM that fails on request, a memory fixture, and
 pytest fixtures for all of them.
 
+**The reference application.** Lead assignment against a simulated CRM, in
+`examples/lead-assignment`: two agents and the code between them qualify an inbound lead
+and give it an owner, with governed writes, memory, model routing, an evaluation suite
+with a baseline, and tests that crash a run at six points and resume it. Its models are
+scripted, so it runs without a key. The [examples page](examples.md#reference-application) says how to
+run it. A full walkthrough is being written.
+
 ## Not available yet
 
 **More model providers.** There are adapters for the Claude API and for servers that
@@ -153,9 +160,6 @@ rest of this documentation does not describe it yet.
 (`honeyguide eval`), shows and compares traces (`honeyguide trace`) and creates the tables
 (`honeyguide db migrate`). It does not start workers or runs yet. Workers are started
 from Python for now, as shown in [Workers](guides/workflows.md#workers).
-
-**The reference application.** Lead assignment against a simulated CRM follows the
-packages above.
 
 **Packages on PyPI.** Until 0.1.0 is released, install from the repository as described
 in [Getting started](getting-started.md#install).
