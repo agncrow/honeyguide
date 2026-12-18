@@ -4,7 +4,7 @@ site_url: https://agncrow.github.io/honeyguide/
 repo_url: https://github.com/agncrow/honeyguide
 repo_name: agncrow/honeyguide
 edit_uri: ""
-copyright: Copyright &copy; 2026 Vijay Sriram. MIT licensed.
+copyright: Copyright &copy; 2026 agncrow. MIT licensed.
 
 theme:
   name: material

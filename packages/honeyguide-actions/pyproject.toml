@@ -5,7 +5,7 @@ description = "Honeyguide actions: governed write-back with validation, policy, 
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
-authors = [{ name = "Vijay Sriram" }]
+authors = [{ name = "agncrow" }]
 keywords = ["agents", "llm", "durable-execution", "workflow", "ai"]
 classifiers = [
     "Development Status :: 3 - Alpha",
