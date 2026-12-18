@@ -1,0 +1,19 @@
+with a timeout: answered by steady, hedged: False
+  quick: timeout (no answer within 0.05s)
+  steady: ok
+
+with a hedge: answered by steady, hedged: True
+  steady: ok
+  quick: skipped (cancelled: the other model answered first)
+when the first model answers in time: answered by quick, hedged: False
+  quick: ok
+
+a batch call: answered by steady, hedged: False
+  quick: timeout (no answer within 0.5s)
+  steady: ok
+
+order by the catalog's figures: ['quick', 'steady']
+  quick: calls 5, 4000 ms on average
+  steady: calls 1, 900 ms on average
+order by what was measured: ['steady', 'quick']
+order for a batch call: ['quick', 'steady']

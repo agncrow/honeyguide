@@ -7,9 +7,9 @@ write-back, evaluation, memory and model routing, all on one journal.
 
 A honeyguide is a bird that leads others to honey.
 
-The first release is being built. Durable workflows, agents, governed write-back and
-memory work today, and the [status page](https://agncrow.github.io/honeyguide/status/)
-says where evaluation and model routing stand.
+The first release is being built. Durable workflows, agents, governed write-back, memory
+and model routing work today, and the
+[status page](https://agncrow.github.io/honeyguide/status/) says where evaluation stands.
 
 - [Documentation](https://agncrow.github.io/honeyguide/)
 - [Getting started](https://agncrow.github.io/honeyguide/getting-started/)
@@ -89,13 +89,15 @@ uv run python examples/quickstart/first_workflow.py
 uv run python examples/quickstart/crash_and_resume.py
 uv run python examples/write-back/first_action.py
 uv run python examples/memory/first_retrieval.py
+uv run python examples/routing/first_route.py
 ```
 
 The second example kills a worker process in the middle of a run and lets another worker
 finish it. The third changes a record in a simulated CRM through governed write-back:
 the change is checked, decided by policy, written once and recorded in a ledger. The
 fourth stores documents in memory and retrieves them from a workflow, with the source
-and the trust label of every passage.
+and the trust label of every passage. The fifth sends a model call through the router,
+which picks a model from a catalog and says why.
 
 ## Where Honeyguide fits
 

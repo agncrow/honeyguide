@@ -42,6 +42,9 @@ theme:
   icon:
     repo: fontawesome/brands/github
 
+extra_css:
+  - stylesheets/extra.css
+
 markdown_extensions:
   - admonition
   - attr_list
@@ -101,6 +104,7 @@ nav:
       - Agents and tools: guides/agents.md
       - Governed write-back: guides/write-back.md
       - Memory and retrieval: guides/memory.md
+      - Model routing: guides/routing.md
       - Testing: guides/testing.md
   - Examples: examples.md
   - Reference:
@@ -108,6 +112,7 @@ nav:
       - honeyguide.runtime: reference/runtime.md
       - honeyguide.actions: reference/actions.md
       - honeyguide.context: reference/context.md
+      - honeyguide.routing: reference/routing.md
   - RFCs:
       - Overview: rfcs/index.md
       - "0001: Action contract": rfcs/0001-action-contract.md

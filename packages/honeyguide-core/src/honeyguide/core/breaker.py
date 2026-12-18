@@ -19,12 +19,17 @@ __all__ = ["BreakerConfig", "BreakerRegistry", "BreakerState", "CircuitBreaker",
 
 
 class BreakerState(enum.StrEnum):
+    """``closed``: calls pass. ``open``: calls are refused. ``half_open``: the cool-down is
+    over and a trial call decides whether the breaker closes or opens again."""
+
     CLOSED = "closed"
     OPEN = "open"
     HALF_OPEN = "half_open"
 
 
 class BreakerConfig(BaseModel):
+    """When a circuit breaker opens and how it recovers."""
+
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     failure_threshold: int = Field(default=5, ge=1)
@@ -32,8 +37,11 @@ class BreakerConfig(BaseModel):
     failure_rate: float | None = Field(default=None, gt=0, le=1)
     """Alternatively, open when this share of the last ``window`` calls failed."""
     window: int = Field(default=20, ge=1)
+    """How many recent calls ``failure_rate`` looks at."""
     cooldown_seconds: float = Field(default=30.0, ge=0)
+    """How long an open breaker refuses calls before it lets a trial call through."""
     half_open_max_calls: int = Field(default=1, ge=1)
+    """How many trial calls may be under way at once."""
 
 
 class CircuitBreaker:

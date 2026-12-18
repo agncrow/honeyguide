@@ -1,0 +1,48 @@
+a default call
+  order: ['small', 'medium', 'plain', 'large']
+a contract review
+  order: ['large', 'medium']
+  not small: expected quality 0.72 is below the minimum 0.80
+  not plain: expected quality 0.60 is below the minimum 0.80
+ticket tagging
+  order: ['plain', 'small']
+  not medium: not on the list of models for task type ticket_tagging
+  not large: not on the list of models for task type ticket_tagging
+
+globex, whose data stays in the EU
+  order: ['small', 'large']
+  not medium: does not keep data in eu
+  not plain: privacy level standard is below the required no_training
+initech, a default call
+  order: ['small']
+  not medium: provider beta is not allowed for the tenant
+  not large: denied for the tenant
+  not plain: provider beta is not allowed for the tenant
+initech, a contract review
+  order: ['small']
+  not medium: provider beta is not allowed for the tenant
+  not large: denied for the tenant
+  not plain: provider beta is not allowed for the tenant
+
+a call that offers a tool
+  order: ['small', 'medium', 'large']
+  not plain: cannot call tools
+a call that must return JSON
+  order: ['small', 'medium', 'large']
+  not plain: no structured output
+a call with an image
+  order: ['medium']
+  not small: no vision
+  not large: no vision
+  not plain: no vision
+a call that needs room for a 200,000-token document
+  order: ['large']
+  not small: context window of 32000 tokens is below the required 200000
+  not medium: context window of 128000 tokens is below the required 200000
+  not plain: context window of 128000 tokens is below the required 200000
+a call that asks for zero retention itself
+  order: ['medium', 'large']
+  not small: privacy level no_training is below the required zero_retention
+  not plain: privacy level standard is below the required zero_retention
+
+NoRouteError: no model can serve task type 'default' for tenant 'globex' (small: no vision; medium: does not keep data in eu; large: no vision; plain: privacy level standard is below the required no_training)

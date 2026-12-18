@@ -6,9 +6,10 @@ worker dies between two lines of code. Honeyguide ships test helpers for all thr
 that these cases are tests you run on every commit and not things you find out in
 production.
 
-The examples on this page are three files in the repository,
-`examples/testing/test_invoice_workflow.py`, `examples/testing/test_lead_actions.py` and
-`examples/testing/test_memory.py`, and they run in Honeyguide's own CI.
+The examples on this page are four files in the repository,
+`examples/testing/test_invoice_workflow.py`, `examples/testing/test_lead_actions.py`,
+`examples/testing/test_memory.py` and `examples/testing/test_routing.py`, and they run in
+Honeyguide's own CI.
 
 ## Setup
 
@@ -20,11 +21,13 @@ pytest_plugins = [
     "honeyguide.runtime.testing",
     "honeyguide.actions.testing",
     "honeyguide.context.testing",
+    "honeyguide.routing.testing",
 ]
 ```
 
 The third plugin is only needed for [tests of governed writes](#testing-governed-writes),
-and the fourth for [tests of memory](#testing-memory).
+the fourth for [tests of memory](#testing-memory) and the fifth for
+[tests of model routing](#testing-model-routing).
 
 They need `pytest` and `pytest-asyncio`, with `asyncio_mode = "auto"` in your pytest
 configuration:
@@ -44,6 +47,7 @@ The plugins provide these fixtures:
 | `scope` | A scope for the tenant `tenant-a`. |
 | `crm` | An empty simulated CRM on that database and clock, from `honeyguide.actions.testing`. |
 | `memory` | An empty `Memory` on that database and clock, from `honeyguide.context.testing`. |
+| `routing_db` | The `db` fixture with the router's tables created, from `honeyguide.routing.testing`. |
 
 Every test that uses `runtime` or `db` runs on SQLite. If the environment variable
 `HONEYGUIDE_TEST_PG_DSN` holds a Postgres URL, the same test runs a second time on
@@ -270,6 +274,84 @@ that runs again after a crash is recognised, and the note is stored once:
 ```python
 --8<-- "examples/testing/test_memory.py:crash"
 ```
+
+## Testing model routing
+
+`mock_router` builds a real [router](routing.md) over one scripted provider. The catalog,
+the policy, the fallback chain, the budgets and the checks on the answer are the ones
+production uses. Only the provider is a stand-in: a test says what each model answers,
+how long it takes and when it fails, and no call leaves the process.
+
+The tests in this section are `examples/testing/test_routing.py`. The workflow under test
+sorts a support ticket and drafts a reply, with one model call in each node:
+
+```python
+--8<-- "examples/testing/test_routing.py:workflow"
+```
+
+`mock_router` takes the models and returns the router and its provider. A model is given
+as its id, as a table of catalog fields or as a `ModelSpec`, and further keyword arguments
+go to the `Router`. The helper below builds a runtime on such a router, and makes both
+models answer every request with a function:
+
+```python
+--8<-- "examples/testing/test_routing.py:fixtures"
+```
+
+A model with nothing scripted also answers: with a short text that names the model, or
+with the smallest value that fits the schema of the request. Script an answer when the
+test depends on it.
+
+### One node
+
+`LocalContext(model=router)` gives a node a routed model call without a runtime.
+`provider.reply` queues the next answer of one model, and `provider.calls` holds every
+call the provider received, with the request as the router sent it:
+
+```python
+--8<-- "examples/testing/test_routing.py:node"
+```
+
+### Which model answered
+
+Both models may serve both calls, and the cheaper one scores higher, so it answers. The
+other one is never asked:
+
+```python
+--8<-- "examples/testing/test_routing.py:run"
+```
+
+### Models that fail
+
+`provider.fail` makes the next calls to a model raise an error; `times=None` means every
+call until `provider.recover`. The trace of the run holds what the router tried, so a
+test can check the fallback and not only the result:
+
+```python
+--8<-- "examples/testing/test_routing.py:failure"
+```
+
+The last test has every model rate limited for a minute. That is longer than the runtime
+waits inside a step, so the run is parked in the database, and `drive` finishes it once
+the clock has passed the wait. [When a model fails](routing.md#when-a-model-fails) and
+[On the runtime](routing.md#on-the-runtime) describe the behaviour these tests check.
+
+To test a timeout or a hedged call, use `provider.hold(model)`: calls to that model hang
+until `provider.release(model)`. The router's timeouts are real time, so give the task a
+short `timeout_seconds` in the test's policy.
+
+### Budgets
+
+A budget needs a ledger of what was spent. `routing_db` is the test database with the
+router's tables, so a test can use the ledger that production shares between workers,
+`DbSpendLedger`, and write earlier spending into it:
+
+```python
+--8<-- "examples/testing/test_routing.py:budget"
+```
+
+A run that meets a used-up budget ends as `STOPPED`, not as `FAILED`, and no model was
+called. See [Budgets](routing.md#budgets).
 
 ## Replaying recorded runs
 

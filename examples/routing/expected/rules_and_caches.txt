@@ -1,0 +1,21 @@
+a free mail address: from rule free_mail, $0.00000000
+  parsed: {'segment': 'consumer'}, calls to the provider so far: 0
+a company address: from model small, $0.00001360
+explain: rule free_mail would answer
+
+first time: from model small, $0.00000940
+the same request again: from the cache, $0.00000000
+one word changed: from model small, $0.00000940
+another tenant: from model small, $0.00000940
+an hour later: from model small, $0.00000940
+
+a task type that is cached by policy: from model small, $0.00000940
+again: from the cache, $0.00000000
+a tenant that allows no caching: from model small, $0.00000940
+again: from model small, $0.00000940
+
+first wording: from model small, $0.00001560
+close wording: from the cache, $0.00000000
+another question: from model small, $0.00001460
+
+calls to the provider: 10

@@ -1,0 +1,7 @@
+answered by small at alpha
+tokens: 17 in, 15 out
+cost: $0.00001540
+tried in this order: ['small', 'medium', 'large']
+scores: {'small': 0.968, 'medium': 0.9238, 'large': 0.53}
+
+for a batch call the order would be: ['medium', 'small', 'large']

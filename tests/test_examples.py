@@ -1,7 +1,7 @@
 """The example scripts run, and print exactly what the documentation shows.
 
-Each script in ``examples/quickstart``, ``examples/write-back`` and ``examples/memory`` has
-its output recorded in the ``expected`` folder next to it. The documentation includes those files, so this
+Each script in ``examples/quickstart``, ``examples/write-back``, ``examples/memory`` and
+``examples/routing`` has its output recorded in the ``expected`` folder next to it. The documentation includes those files, so this
 test is what keeps the documentation true. After changing an example on purpose, record
 its output again::
 
@@ -47,6 +47,20 @@ EXAMPLES: dict[str, list[object]] = {
         "precomputed_summaries",
         "episodes_and_erasure",
         "agent_with_memory",
+    ],
+    "routing": [
+        "first_route",
+        "when_models_fail",
+        "policies",
+        "budgets",
+        "structured",
+        "rules_and_caches",
+        "speed",
+        "quality",
+        "on_the_runtime",
+        "gateway_service",
+        "streaming_and_embeddings",
+        "real_providers",
     ],
 }
 

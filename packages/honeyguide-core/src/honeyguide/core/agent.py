@@ -2,8 +2,8 @@
 
 Every agent loop follows the same cycle: observe, reason, propose, execute what is
 permitted, evaluate the outcome, and decide whether the goal is reached. Every loop also
-carries a :class:`~honeyguide.core.budget.Budget`. When a limit is hit the loop ends in an
-explicit ``Stop`` or ``Escalate`` state.
+carries a :class:`~honeyguide.core.budget.Budget`. When a limit is hit, or the model
+declines the request, the loop ends in an explicit ``Stop`` or ``Escalate`` state.
 
 The agent only *proposes*. Tool calls are validated and journaled by the context,
 writes go through the action plane, and a handoff is a typed message whose tenant and
@@ -26,6 +26,7 @@ from .context import Context
 from .errors import CallFailedError, ConfigurationError, ValidationFailedError
 from .graph import Command, Escalate, NodeResult, Stop
 from .handoff import Handoff
+from .jsonschema import extract_json
 from .llm import Message, ModelRequest, ModelRequirements, ToolCall, ToolSpec
 from .memory import ContextQuery
 from .refs import ContextRef
@@ -82,21 +83,14 @@ ContextSpec = ContextQuery | Callable[[Context, Any], ContextQuery | None] | Non
 InstructionSpec = str | Prompt | Callable[[Context, Any], Awaitable["str | Prompt"]]
 
 
-def _extract_json(text: str) -> Any:
-    """Parse JSON from a model answer, tolerating code fences and surrounding prose."""
-    stripped = text.strip()
-    if stripped.startswith("```"):
-        stripped = stripped.strip("`")
-        if "\n" in stripped:
-            first, rest = stripped.split("\n", 1)
-            stripped = rest if first.strip().isalpha() or not first.strip() else stripped
-    try:
-        return json.loads(stripped)
-    except json.JSONDecodeError:
-        start, end = stripped.find("{"), stripped.rfind("}")
-        if start != -1 and end > start:
-            return json.loads(stripped[start : end + 1])
-        raise
+_CUT_OFF_TOOL_CALLS = (
+    "Your last answer was cut off at the output limit before it was complete, so the tool calls in it "
+    "were not run. Make them again. If a call is large, make one call at a time."
+)
+_CUT_OFF_OUTPUT = (
+    "Your answer was cut off at the output limit before the JSON was complete. "
+    "Reply again with the complete JSON only, and keep it short."
+)
 
 
 class Agent:
@@ -130,6 +124,7 @@ class Agent:
         requirements: ModelRequirements | None = None,
         budget: Budget | None = None,
         on_budget: Literal["stop", "escalate"] = "stop",
+        on_refusal: Literal["stop", "escalate"] = "stop",
         context: ContextSpec = None,
         input: Callable[[Any, Handoff | None], str] | None = None,
         temperature: float | None = None,
@@ -150,6 +145,7 @@ class Agent:
         self.model = model
         self.budget = budget or Budget()
         self.on_budget = on_budget
+        self.on_refusal = on_refusal
         self.context = context
         self.input = input
         self.temperature = temperature
@@ -250,6 +246,18 @@ class Agent:
             usage.model_calls += 1
             usage.tokens += response.usage.total
             usage.cost_usd += response.cost_usd
+
+            if response.finish_reason == "content_filter":
+                return await self._refused(ctx, usage)
+            cut_off = response.finish_reason == "length"
+            if cut_off and response.tool_calls:
+                # The answer ran into the output limit, so its last tool call may be
+                # incomplete, and arguments that parse are no proof that they are whole.
+                # None of the calls is run.
+                if response.content.strip():
+                    messages.append(Message.assistant(response.content))
+                messages.append(Message.user(_CUT_OFF_TOOL_CALLS))
+                continue
             messages.append(response.to_message())
 
             if response.tool_calls:
@@ -268,8 +276,12 @@ class Agent:
 
             if self.output_type is None:
                 return self._finish(response.content)
+            if cut_off:
+                # Half an answer can hold a whole object that fits the schema by accident.
+                messages.append(Message.user(_CUT_OFF_OUTPUT))
+                continue
             try:
-                raw = response.parsed if response.parsed is not None else _extract_json(response.content)
+                raw = response.parsed if response.parsed is not None else extract_json(response.content)
                 output = self.output_type.model_validate(raw)
             except Exception as exc:
                 messages.append(
@@ -364,6 +376,13 @@ class Agent:
         )
         reason = f"agent {self.name!r} exhausted its budget ({limit})"
         if self.on_budget == "escalate":
+            return Escalate(reason=reason)
+        return Stop(reason=reason)
+
+    async def _refused(self, ctx: Context, usage: BudgetUsage) -> NodeResult:
+        await ctx.emit("agent.refused", {"agent": self.name, "usage": usage.model_dump()})
+        reason = f"the model declined the request of agent {self.name!r}"
+        if self.on_refusal == "escalate":
             return Escalate(reason=reason)
         return Stop(reason=reason)
 

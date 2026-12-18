@@ -1,0 +1,31 @@
+a normal call: answered by small
+  small: ok
+
+a rate limit: answered by medium
+  small: rate_limited (slow down)
+  medium: ok
+ten seconds later: answered by medium
+  small: skipped (rate limited, 19s of cool-down left)
+  medium: ok
+after the cool-down: answered by small
+  small: ok
+
+one failure: answered by medium
+  small: error (502 from the provider)
+  medium: ok
+the next call: answered by medium
+  medium: ok
+small: 1 of 3 calls failed, reliability 0.75
+five minutes later: answered by small
+  small: ok
+
+five calls during the outage: 5 failed
+  the last one: no model is available: small: error (connection refused); medium: error (connection refused); large: error (connection refused)
+  attempts that reached a provider: 15
+  breakers: small open, medium open, large open
+the sixth call: small: circuit breaker open after repeated failures, next trial in 26s
+  attempts that reached a provider: 0
+  try again in 26 seconds
+after the outage: answered by small
+  small: ok
+  breakers: small closed, medium half_open, large half_open

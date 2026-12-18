@@ -42,8 +42,9 @@ The options of `Agent`:
 | `output_key` | The state field that receives the answer. Without it the answer is not stored. |
 | `budget` | Limits for the loop. See [Budgets](#budgets). |
 | `on_budget` | `"stop"` (the default) or `"escalate"` when the budget runs out. |
+| `on_refusal` | `"stop"` (the default) or `"escalate"` when the model declines the request. |
 | `input` | A function of the state and the handoff that builds the user message. |
-| `task_type`, `model`, `requirements` | What kind of work this is, and which model it needs. Used by model routing. |
+| `task_type`, `model`, `requirements` | What kind of work this is, and which model it needs. [Model routing](routing.md) chooses by them. |
 | `temperature`, `max_tokens` | Passed to the model. |
 | `actions` | Names of governed actions the agent may propose. See [Proposing changes](#proposing-changes). |
 | `context` | A memory query to run before the first turn. See [Memory](#memory). |
@@ -149,6 +150,21 @@ With `output_type`, the agent's final answer must be JSON that matches the model
 does not, the agent tells the model what was wrong and asks again. Each attempt counts
 against the budget, so a model that never produces valid output ends the loop.
 
+## When the model declines or is cut off
+
+Two kinds of answer are neither a tool call nor a usable answer, and the loop handles
+both.
+
+**The model declines the request.** The agent does not ask again. It ends its loop with
+`Stop`, or with `Escalate` when it was built with `on_refusal="escalate"`, and the reason
+says that the model declined. The journal gets an `agent.refused` event.
+
+**The answer was cut off at the output limit.** Tool calls in such an answer are not
+run, because the last one may be incomplete. The model is told so and makes them again. A
+typed answer that was cut off is never accepted: the model is asked for the complete
+JSON. A plain text answer that was cut off is returned as it is. Each of these turns
+counts against the budget.
+
 ## Handoffs between agents
 
 An agent hands work to another node with a typed message.
@@ -197,7 +213,19 @@ are listed in [Durable workflows](workflows.md#budgets).
 Honeyguide reaches models through one interface, `ModelGateway`. The runtime calls its
 `complete` method for every model call an agent makes.
 
-For tests and examples, `ScriptedModel` answers from a list:
+**For real models, use the router.** `honeyguide-routing` has adapters for the Claude
+API and for servers that speak the OpenAI chat format, and it chooses a model for every
+call from a catalog you own:
+
+```python
+--8<-- "examples/routing/on_the_runtime.py:runtime"
+```
+
+An agent's `task_type` and `requirements` travel with every request, and the router
+chooses by them. [Model routing](routing.md) covers the catalog, policies, fallbacks,
+budgets and the adapters.
+
+**For tests and examples**, `ScriptedModel` answers from a list:
 
 ```python
 from honeyguide.core import ModelResponse
@@ -215,8 +243,7 @@ runtime = await Runtime.open("sqlite://", model=model)
 A string in the list becomes the text of an answer and a dict becomes a structured
 answer. `model.calls` holds every request the model received.
 
-To use a real model before model routing is released, write a gateway for your provider
-and pass it as `model=`:
+**A gateway of your own** is any object with these three methods. Pass it as `model=`:
 
 ```python
 from collections.abc import AsyncIterator
@@ -259,10 +286,13 @@ class MyGateway:
 ```
 
 Return the token counts and the cost with each response. They are what budgets are
-charged with.
+charged with. If one provider is all you need and you still want the router's fallbacks
+and budgets, write a [provider adapter](routing.md#your-own-adapter) instead: it is one
+method.
 
 A run keeps each kind of task on the model it first used for it, even when the run is
-resumed later by another worker. Set `RuntimeSettings(pin_models=False)` to turn that off.
+resumed later by another worker. Set `RuntimeSettings(pin_models=False)` to turn that
+off. [Pins](routing.md#pins) has the details.
 
 ## Memory
 
@@ -279,11 +309,3 @@ its source and its trust level. The items also become the evidence of every acti
 agent proposes, and their labels decide with policy whether such a change needs a
 person. The runtime needs a memory for this: `Runtime(db, model=model, memory=memory)`.
 The [memory guide](memory.md#agents) shows what the model is sent.
-
-## What is not here yet
-
-One group of `Agent` options depends on a package that is still being built. It is
-listed on the [status page](../status.md).
-
-- `task_type` and `requirements` select a model. Selection needs model routing. Until
-  then every request goes to the gateway you pass in.

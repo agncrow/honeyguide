@@ -1,0 +1,65 @@
+# The model gateway of one deployment: its providers, its catalog and its routing policy.
+# gateway_from_config("gateway.toml") turns this file into a router.
+
+[providers.alpha]
+type = "mock" # a scripted stand-in; production.toml shows real providers
+
+[providers.beta]
+type = "mock"
+
+[[models]]
+id = "small"
+provider = "alpha"
+price = { input = 0.2, output = 0.8 }
+quality = 0.72
+latency_ms = 400
+regions = ["us", "eu"]
+
+[[models]]
+id = "medium"
+provider = "beta"
+price = { input = 1.0, output = 4.0 }
+quality = 0.82
+latency_ms = 1200
+regions = ["us"]
+
+[[models]]
+id = "large"
+provider = "alpha"
+price = { input = 4.0, output = 20.0 }
+quality = 0.93
+latency_ms = 2500
+regions = ["us", "eu"]
+
+[policy.default]
+max_attempts = 2
+
+[policy.tasks.contract_review]
+min_quality = 0.8
+
+[policy.tasks.contract_review.weights]
+quality = 1.0
+cost = 0.1
+latency = 0.0
+reliability = 0.3
+
+[policy.tenants.globex]
+data_residency = "eu"
+
+[policy.tenants.globex.budget]
+max_cost_usd = 25.0
+window_seconds = 86400
+
+[policy.tenants.initech.budget]
+max_tokens = 100
+
+[breaker]
+failure_threshold = 5
+cooldown_seconds = 30
+
+[health]
+window = 50
+seconds = 300
+
+[cache]
+max_entries = 5000

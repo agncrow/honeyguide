@@ -1,0 +1,21 @@
+before any eval run: ['medium', 'large']
+  not small: expected quality 0.72 is below the minimum 0.80
+  small: 188/200 passed, pass rate 0.94, lower bound 0.90
+  medium: 150/200 passed, pass rate 0.75, lower bound 0.69
+  large: 5/5 passed, pass rate 1.00, lower bound 0.57
+after the eval run: ['small', 'large']
+  not medium: measured quality 0.69 is below the minimum 0.80
+
+a task type nobody has measured: []
+  not small: not measured on this task type
+  not medium: not measured on this task type
+  not large: not measured on this task type
+after one model was measured: ['large']
+  not small: not measured on this task type
+  not medium: not measured on this task type
+
+acme: ['small', 'large']
+  not medium: measured quality 0.69 is below the minimum 0.80
+globex: ['large']
+  not small: measured quality 0.71 is below the minimum 0.80
+  not medium: measured quality 0.69 is below the minimum 0.80

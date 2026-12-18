@@ -57,13 +57,64 @@ from honeyguide.core import END, START, Agent, Budget, Context, Graph, Scope, st
 
 ## Models
 
+The contracts between a node and the model gateway. [Model routing](routing.md) is the
+gateway that ships with Honeyguide.
+
 ::: honeyguide.core.llm.ModelGateway
 
 ::: honeyguide.core.llm.ModelRequest
 
-::: honeyguide.core.llm.ModelResponse
+::: honeyguide.core.llm.ModelRequirements
 
 ::: honeyguide.core.llm.Message
+
+::: honeyguide.core.llm.ToolSpec
+
+::: honeyguide.core.llm.ToolCall
+
+::: honeyguide.core.llm.ModelResponse
+
+::: honeyguide.core.llm.TokenUsage
+
+::: honeyguide.core.llm.RouteInfo
+
+::: honeyguide.core.llm.RouteAttempt
+
+::: honeyguide.core.llm.ModelDelta
+
+::: honeyguide.core.llm.EmbeddingRequest
+
+::: honeyguide.core.llm.EmbeddingResponse
+
+::: honeyguide.core.llm.CallContext
+
+## Measured quality
+
+Where evaluation runs record pass rates, and where [routing](routing.md) reads them.
+
+::: honeyguide.core.quality.QualityStore
+
+::: honeyguide.core.quality.QualityScore
+
+::: honeyguide.core.quality.InMemoryQualityStore
+    options:
+      members: false
+
+::: honeyguide.core.quality.DbQualityStore
+    options:
+      members: false
+
+## JSON output
+
+::: honeyguide.core.jsonschema.schema_errors
+
+::: honeyguide.core.jsonschema.extract_json
+
+## Circuit breakers
+
+::: honeyguide.core.breaker.BreakerConfig
+
+::: honeyguide.core.breaker.BreakerState
 
 ## Runs and traces
 
@@ -164,6 +215,10 @@ The contracts between a node and [memory](context.md).
 ::: honeyguide.core.errors.TenantIsolationError
 
 ::: honeyguide.core.errors.ConfigurationError
+
+::: honeyguide.core.errors.BudgetExceededError
+
+::: honeyguide.core.errors.CallFailedError
 
 ## Test helpers
 

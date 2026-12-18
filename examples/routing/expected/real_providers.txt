@@ -1,0 +1,16 @@
+provider anthropic: AnthropicProvider
+provider inhouse: OpenAICompatibleProvider
+model claude-opus: claude-opus-5-5 at anthropic
+model claude-sonnet: claude-sonnet-5-5 at anthropic
+model inhouse-small: the-name-your-server-uses at inhouse
+
+a default call: ['inhouse-small', 'claude-sonnet', 'claude-opus']
+ticket tagging, a cascade: ['inhouse-small', 'claude-sonnet']
+a call that forces a tool: ['inhouse-small']
+  not claude-opus: cannot be forced to call a tool
+  not claude-sonnet: cannot be forced to call a tool
+
+built in code: ['anthropic', 'inhouse'] serve ['claude-opus', 'inhouse-small']
+
+your own adapter: keywords-v1 answered 'liability, clauses, limit'
+  tokens: 8, cost: $0.00000800

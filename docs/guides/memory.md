@@ -248,7 +248,8 @@ memory = Memory(db, embedder=GatewayEmbedder(gateway, model="my-embedding-model"
 ```
 
 `gateway` is a [model gateway](agents.md#the-model-gateway) whose `embed` method calls
-your provider. Every vector is stored with the name of its embedder, and a search only
+your provider. The [router](routing.md#embeddings) is one, with embedding models in its
+catalog. Every vector is stored with the name of its embedder, and a search only
 compares vectors of the same embedder. After changing the embedder, run
 `await memory.reindex(scope=scope)` for each tenant. Until then the old items are found
 by keyword only.
@@ -648,9 +649,10 @@ Erasing, forgetting and reading the erasure log need the role `memory_admin`.
 - **The default embedder compares wording, not meaning.** It is there so that retrieval
   works without a model, in development and in tests. Use `GatewayEmbedder` with an
   embedding model in production.
-- **No model provider ships yet.** `GatewayEmbedder` needs a model gateway with an
-  `embed` method, and until model routing lands you write that gateway yourself. The
-  [status page](../status.md) says where routing stands.
+- **Embedding models come through the router.** `GatewayEmbedder` needs a model gateway
+  with an `embed` method. [Model routing](routing.md#embeddings) provides one for servers
+  that speak the OpenAI embeddings format. For another API, write a
+  [provider adapter](routing.md#your-own-adapter).
 - **SQLite ranks in Python.** It reads the chunks the caller may see and scores them in
   the process. That is fine for development and tests and slow for a large memory.
 - **Vector search is exact by default.** The approximate index is optional and needs

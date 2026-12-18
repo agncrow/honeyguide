@@ -1,0 +1,11 @@
+4 pieces from small: 'small: Summarise the open questions on the Globex account.'
+  tokens: 32, cost: $0.00001540
+
+a failure before the first piece: [('small', 'error'), ('large', 'ok')]
+a failure after 2 pieces: StreamInterruptedError: large failed after part of the answer was delivered: connection reset
+
+2 vectors of 8 numbers from embed-a
+when embed-a is down: embed-b, the same vector space
+without a model name: the eligible embedding models produce vectors that cannot be compared (vector spaces: embed-other, embed-v1); name one model in the request or restrict the task policy to one space
+
+as an embedder for memory: embed-a-8, 8 numbers per text

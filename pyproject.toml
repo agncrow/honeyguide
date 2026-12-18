@@ -23,7 +23,7 @@ honeyguide-example-lead-assignment = { workspace = true }
 
 [dependency-groups]
 dev = [
-    "honeyguide[postgres,crypto,otel,http,cedar]",
+    "honeyguide[postgres,crypto,otel,http,cedar,anthropic]",
     "honeyguide-example-lead-assignment",
     "pytest>=8.3",
     "pytest-asyncio>=0.24",
@@ -114,6 +114,7 @@ mypy_path = [
     "examples/quickstart",
     "examples/write-back",
     "examples/memory",
+    "examples/routing",
     "examples/testing",
 ]
 plugins = ["pydantic.mypy"]
@@ -130,6 +131,7 @@ files = [
     "examples/quickstart",
     "examples/write-back",
     "examples/memory",
+    "examples/routing",
     "examples/testing",
 ]
 

@@ -92,7 +92,12 @@ class RuntimeSettings(BaseModel):
     """Sleeps, retry delays and backoffs up to this long are waited out in the worker.
     Longer waits park the run and free the worker."""
     model_retry: RetryPolicy = RetryPolicy(max_attempts=3, initial_delay=1.0)
-    model_timeout: float | None = 300.0
+    """How a model call that failed for a passing reason is retried. A gateway that names
+    a wait (a rate limit's ``retry_after``) is given at least that long."""
+    model_timeout: float | None = 400.0
+    """The longest one model call may take, the gateway's own fallbacks included. Keep it
+    above the router's worst case, which is ``timeout_seconds`` times ``max_attempts`` of the
+    routing policy (120 seconds times 3 by default). ``None`` sets no limit."""
     read_retry: RetryPolicy = RetryPolicy(max_attempts=3, initial_delay=0.5)
     read_timeout: float | None = 60.0
     max_call_restarts: int = Field(default=5, ge=1)
@@ -377,7 +382,11 @@ class VisitState:
 def describe_error(exc: BaseException) -> dict[str, Any]:
     """An exception as a journal payload."""
     details: dict[str, Any] = {}
+    name = type(exc).__name__
     if isinstance(exc, BudgetExceededError):
+        # A more specific budget error, such as the router's "the rest does not cover this
+        # call", is recorded as what it is: a budget that ran out. The message says which.
+        name = "BudgetExceededError"
         details = {"limit": exc.limit, "used": exc.used, "allowed": exc.allowed, "scope": exc.scope}
     elif isinstance(exc, CallFailedError):
         return {"type": exc.error_type, "message": exc.message, "details": to_jsonable(exc.details)}
@@ -389,7 +398,7 @@ def describe_error(exc: BaseException) -> dict[str, Any]:
         if isinstance(retry_after, int | float):
             details = {**details, "retry_after": float(retry_after)}
     message = str(exc) or type(exc).__name__
-    return {"type": type(exc).__name__, "message": message[:4000], "details": details}
+    return {"type": name, "message": message[:4000], "details": details}
 
 
 def error_to_exception(name: str, error: Mapping[str, Any]) -> Exception:
@@ -398,12 +407,16 @@ def error_to_exception(name: str, error: Mapping[str, Any]) -> Exception:
     message = str(error.get("message", ""))
     details = dict(error.get("details") or {})
     if error_type == "BudgetExceededError" and "limit" in details:
-        return BudgetExceededError(
+        budget_error = BudgetExceededError(
             str(details["limit"]),
             used=float(details.get("used", 0.0)),
             allowed=float(details.get("allowed", 0.0)),
             scope=str(details.get("scope", "run")),
         )
+        if message:
+            # Keep the words of the original, which may say more than the numbers do.
+            budget_error.args = (message,)
+        return budget_error
     return CallFailedError(name, error_type, message, details=details)
 
 

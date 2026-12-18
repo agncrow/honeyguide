@@ -6,8 +6,8 @@ API key.
 
 !!! note "What works today"
     Honeyguide is being built in the open and its first release is not out yet. This page
-    covers what is finished: durable workflows, agents, governed write-back and memory.
-    The [status page](status.md) lists every area and where it stands.
+    covers what is finished: durable workflows, agents, governed write-back, memory and
+    model routing. The [status page](status.md) lists every area and where it stands.
 
 ## Install
 
@@ -156,11 +156,9 @@ thing every time. Model calls and tool calls are journaled like steps, which mea
 that resumes after a crash does not pay for the same model call twice.
 
 !!! note "Connecting a real model"
-    Honeyguide reaches models through one small interface, the model gateway. The
-    adapters for model providers are part of model routing, which is
-    [not finished yet](status.md). Until then you can pass your own gateway to
-    `Runtime(model=...)`. The [agents guide](guides/agents.md#the-model-gateway) shows
-    what it has to implement.
+    Honeyguide reaches models through one small interface, the model gateway. For real
+    models the gateway is the router, described [further down](#choose-a-model-for-each-call):
+    `Runtime(db, model=router)`.
 
 ## Change a record in another system
 
@@ -228,6 +226,38 @@ The [memory guide](guides/memory.md) continues from here: who can read what, liv
 from a system of record, playbooks, writes to memory that are reviewed before they are
 used, and what outside text in memory does to the next write.
 
+## Choose a model for each call
+
+The examples so far used a scripted model. For real models, the runtime's gateway is a
+router. It chooses a model for every call from a catalog that you own:
+
+```python title="examples/routing/first_route.py"
+--8<-- "examples/routing/first_route.py:catalog"
+```
+
+A call says what kind of work it is, and the response says how it was routed:
+
+```python
+--8<-- "examples/routing/first_route.py:call"
+```
+
+```bash
+uv run python examples/routing/first_route.py
+```
+
+```text
+--8<-- "examples/routing/expected/first_route.txt"
+```
+
+The providers in this example are scripted too, so it still needs no key. The small model
+wins because it is much cheaper and faster, and the scores show by how much. A batch
+call, where speed does not count, would go to the medium model first.
+
+The [routing guide](guides/routing.md) continues from here: what the router does when a
+provider fails, rules per tenant such as data residency, budgets, answers that must fit a
+schema, measured quality, and the adapters for the Claude API and for servers that speak
+the OpenAI chat format.
+
 ## Next steps
 
 - [Durable workflows](guides/workflows.md) covers the whole workflow API: parallel
@@ -237,6 +267,8 @@ used, and what outside text in memory does to the next write.
   ledger, crashes during a write, and connectors.
 - [Memory and retrieval](guides/memory.md) covers storing and retrieving, access,
   governed memory writes, untrusted text, precomputed summaries and forgetting.
+- [Model routing](guides/routing.md) covers the catalog, policies, fallbacks, budgets,
+  cascades, caches, measured quality and the provider adapters.
 - [Testing](guides/testing.md) shows how to test a workflow, including its behaviour
   when a worker dies.
 - [Examples](examples.md) lists every runnable example in the repository.

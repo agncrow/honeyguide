@@ -1,0 +1,9 @@
+in-process: large answered, candidates ['large', 'medium']
+through the service: large answered, candidates ['large']
+  not medium: does not keep data in eu
+NoRouteError: the call is pinned to 'medium', which cannot be used (medium: does not keep data in eu)
+CallOverBudgetError: tenant initech budget does not cover this call: tokens used 0 of 100, and the call is estimated to go over what is left
+ProviderAccessError: the gateway refused the credentials: a valid bearer token is required
+a stream through the service: 4 pieces, 'large: Which clauses of this contract limit our liability?'
+health: {'status': 'ok', 'providers': {'alpha': None, 'beta': None}}
+a worker configured for remote mode gets a RemoteGateway for https://models.internal.example

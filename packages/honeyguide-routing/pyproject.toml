@@ -26,6 +26,8 @@ dependencies = [
 
 [project.optional-dependencies]
 postgres = ["honeyguide-core[postgres]==0.1.0"]
+anthropic = ["anthropic>=2.5,<3"]
+yaml = ["pyyaml>=6.0"]
 
 [project.urls]
 Homepage = "https://github.com/agncrow/honeyguide"

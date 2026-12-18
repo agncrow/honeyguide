@@ -1,0 +1,21 @@
+first call: large, 517 tokens, $0.010068
+second call: large, 517 tokens, $0.010068
+third call: small, 517 tokens, $0.000403
+  not large: estimated cost $0.0081 is over the remaining budget $0.0049
+spent on large: calls 2, tokens 1034, $0.020136
+spent on small: calls 1, tokens 517, $0.000403
+
+CallOverBudgetError: tenant acme budget does not cover this call: cost_usd used 0.0205394 of 0.025, and the call is estimated to go over what is left
+
+digest call 1: small, 517 tokens, $0.000403
+  not large: estimated cost $0.0081 is over the remaining budget $0.0045
+digest call 2: small, 517 tokens, $0.000403
+  not large: estimated cost $0.0081 is over the remaining budget $0.0041
+digest call 3: BudgetExceededError: workflow nightly_digest of tenant acme budget exceeded: tokens used 1034 of 1000
+  limit: tokens, used 1034 of 1000, scope: workflow nightly_digest of tenant acme
+an hour later: small, 517 tokens, $0.000403
+  not large: estimated cost $0.0081 is over the remaining budget $0.0037
+
+CallOverBudgetError: tenant acme budget does not cover this call: cost_usd used 0.0249768 of 0.025, and the call is estimated to go over what is left
+spent today: $0.024977
+the next day: large, 517 tokens, $0.010068

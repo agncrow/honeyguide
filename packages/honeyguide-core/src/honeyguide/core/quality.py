@@ -26,14 +26,21 @@ class QualityScore(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     model: str
+    """The model's id in the catalog."""
     task_type: str
+    """The task type the runs were for."""
     passes: int = 0
+    """How many evaluation runs passed."""
     runs: int = 0
+    """How many evaluation runs there were."""
     mean_cost_usd: float = 0.0
+    """Average cost of a run."""
     mean_latency_ms: float = 0.0
+    """Average time of a run."""
 
     @property
     def pass_rate(self) -> float:
+        """The share of runs that passed."""
         return self.passes / self.runs if self.runs else 0.0
 
     @property
@@ -45,6 +52,12 @@ class QualityScore(BaseModel):
 
 @runtime_checkable
 class QualityStore(Protocol):
+    """Where evaluation runs record how models did, and where routing reads it.
+
+    Observations recorded with a ``tenant_id`` count for that tenant only. Those recorded
+    without one count for every tenant.
+    """
+
     async def record(
         self,
         *,
@@ -63,7 +76,11 @@ class QualityStore(Protocol):
     async def scores(
         self, task_type: str, *, tenant_id: str | None = None, since: float | None = None
     ) -> dict[str, QualityScore]:
-        """Aggregated scores per model for a task type."""
+        """Aggregated scores per model for a task type.
+
+        With ``tenant_id``, the tenant's own observations are added to the shared ones.
+        ``since`` leaves out observations recorded before that time.
+        """
         ...
 
 
@@ -97,7 +114,7 @@ def _aggregate(task_type: str, rows: list[_Observation]) -> dict[str, QualitySco
 
 
 class InMemoryQualityStore:
-    """Keeps observations in memory. For tests and single-process use."""
+    """A :class:`QualityStore` that keeps observations in memory. For tests and for one process."""
 
     def __init__(self, clock: Clock | None = None) -> None:
         self._clock = clock or SystemClock()
@@ -146,7 +163,8 @@ class InMemoryQualityStore:
 
 
 class DbQualityStore:
-    """Keeps observations in the ``hg_quality_observations`` table."""
+    """A :class:`QualityStore` that keeps observations in the ``hg_quality_observations``
+    table, shared by every worker. The table is part of the core migrations."""
 
     def __init__(self, db: Database, clock: Clock | None = None) -> None:
         self._db = db

@@ -62,6 +62,7 @@ from .graph import END, START, Command, CompiledGraph, Escalate, Graph, Send, St
 from .handoff import Handoff, HandoffEnvelope
 from .ids import new_id, stable_id
 from .journal import CallKind, EventType, JournalEvent, RunRecord, RunStatus
+from .jsonschema import extract_json, schema_errors
 from .llm import (
     CallContext,
     DataBlock,
@@ -228,10 +229,12 @@ __all__ = [
     "content_hash",
     "control_keys",
     "crashpoint",
+    "extract_json",
     "from_json",
     "keep_last",
     "merge_dict",
     "new_id",
+    "schema_errors",
     "sequential",
     "stable_id",
     "step",

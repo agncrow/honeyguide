@@ -5,4 +5,5 @@ pytest_plugins = [
     "honeyguide.runtime.testing",
     "honeyguide.actions.testing",
     "honeyguide.context.testing",
+    "honeyguide.routing.testing",
 ]

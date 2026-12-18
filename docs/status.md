@@ -11,12 +11,13 @@ what is listed here as available.
 | Orchestration and durable execution | `honeyguide-core`, `honeyguide-runtime` | Available on `main` |
 | Governed write-back | `honeyguide-actions` | Available on `main` |
 | Memory and retrieval | `honeyguide-context` | Available on `main` |
+| Model routing | `honeyguide-routing` | Available on `main` |
 | Evaluation and trace debugging | `honeyguide-evals` | Planned for 0.1.0 |
-| Model routing | `honeyguide-routing` | Planned for 0.1.0 |
 
 ## Available today
 
-Everything in this list has tests that run on SQLite and on Postgres in CI.
+Everything in this list has tests that run in CI. Everything that touches the database
+is tested on SQLite and on Postgres.
 
 **Workflows.** Typed state with reducers, function nodes, agents and subgraphs as nodes,
 edges, joins, conditional routing, routing from inside a node, fan-out over a list,
@@ -95,17 +96,44 @@ next write.
 **Fresh and forgotten.** Precomputed summaries with a time to live and invalidation,
 finished runs as episodes, erasure of everything about one person, retention per layer.
 
-**Testing.** A scripted model, a fake clock, crash points that can kill a real process,
-a simulated CRM that fails on request, a memory fixture, and pytest fixtures for all of
-them.
+**Choosing a model.** A router as the runtime's model gateway, over a catalog that you
+own. Hard filters for tenant rules, data residency, privacy, capabilities, context size,
+a quality floor and the remaining budget, then a score of quality, cost, latency and
+reliability. Every response says how it was routed, and the same explanation is
+available without a call.
+
+**When providers fail.** Fallback to the next model, cool-downs after rate limits, a
+circuit breaker per model, timeouts, and hedging of slow interactive calls. Errors tell
+the runtime whether to retry, to park the run or to stop it. A run stays on the model it
+started with.
+
+**Cost of models.** Budgets per tenant and per workflow in money or tokens, a spend
+ledger in memory or in the database, cascades that ask a small model first, rules that
+answer without a model, an exact cache and a semantic cache.
+
+**Model output.** Answers checked against a JSON Schema and against checks of your own,
+with fallback to another model when an answer is not accepted. Measured pass rates per
+model and task type as a score and as a floor, used with their confidence interval.
+
+**Providers.** Adapters for the Claude API and for servers that speak the OpenAI chat
+format, a scripted provider, and a one-method interface for an adapter of your own.
+Streaming and embeddings. The gateway in-process or as an HTTP service, configured in
+Python or from a TOML, JSON or YAML file.
+
+**Testing.** A scripted model, a scripted model provider, a fake clock, crash points that
+can kill a real process, a simulated CRM that fails on request, a memory fixture, and
+pytest fixtures for all of them.
 
 ## Not available yet
 
-**Model providers.** Adapters for model providers are part of model routing. Until it
-lands you pass your own model gateway to the runtime. The
-[agents guide](guides/agents.md#the-model-gateway) shows how. The same goes for
-embedding models: memory ships with an embedder that needs no model and compares
-wording, and takes a gateway of yours for real embeddings.
+**More model providers.** There are adapters for the Claude API and for servers that
+speak the OpenAI chat format. Both are tested against recorded HTTP exchanges, not
+against the live services. Another API needs an
+[adapter of your own](guides/routing.md#your-own-adapter).
+
+**A gateway service in Go.** The [gateway service](guides/routing.md#the-gateway-service)
+in the repository is written in Python. A Go service for deployments with many workers is
+planned for a later release.
 
 **Connectors to real systems.** Governed write-back works against any connector, and
 the simulated CRM is the only one in the repository. A Salesforce connector is planned
@@ -115,8 +143,9 @@ for the first release. Until then you implement the
 **A screen for approvals and reviews.** Approvals of writes and reviews of memory are
 APIs. An application builds its own inbox on them.
 
-**Evaluation and model routing.** Planned for the first release and not started on
-`main`.
+**Evaluation.** Planned for the first release and not started on `main`. Until it lands,
+the quality scores that routing uses are recorded by your own code, as shown in
+[Measured quality](guides/routing.md#measured-quality).
 
 **The command line tool.** The `honeyguide` command exists only as a placeholder.
 Workers are started from Python for now, as shown in

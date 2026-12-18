@@ -257,3 +257,116 @@ def test_fingerprint_tracks_the_prompt() -> None:
     b = Agent("q", instructions=Prompt(name="p", version="2", text="one"))
     assert a.fingerprint() != b.fingerprint()
     assert a.fingerprint() == Agent("q", instructions=Prompt(name="p", version="1", text="one")).fingerprint()
+
+
+# -- answers that were cut off or declined ---------------------------------------------------------
+
+LOOKUPS: list[str] = []
+
+
+@tool
+async def headcount(domain: str) -> str:
+    """Look up how many people work at a company."""
+    LOOKUPS.append(domain)
+    return "1200 employees"
+
+
+async def test_tool_calls_in_a_cut_off_answer_are_not_run() -> None:
+    LOOKUPS.clear()
+    model = ScriptedModel(
+        [
+            ModelResponse(
+                content="Looking it up.",
+                tool_calls=[tool_call("headcount", {"domain": "acm"})],
+                finish_reason="length",
+                native={"format": "test", "content": ["half a turn"]},
+            ),
+            ModelResponse(
+                tool_calls=[tool_call("headcount", {"domain": "acme.com"})], finish_reason="length"
+            ),
+            ModelResponse(tool_calls=[tool_call("headcount", {"domain": "acme.com"})]),
+            "It has 1200 employees.",
+        ]
+    )
+    agent = Agent("q", instructions="x", tools=[headcount], output_key="answer")
+    assert await agent.run_node(LocalContext(model=model), State()) == {"answer": "It has 1200 employees."}
+    assert LOOKUPS == ["acme.com"], "only the call from the complete answer ran"
+
+    second, third = model.calls[1].messages, model.calls[2].messages
+    # what the model had written is kept as plain text, without the calls
+    assert (second[-2].role, second[-2].content) == ("assistant", "Looking it up.")
+    assert second[-2].tool_calls == []
+    assert second[-2].native is None
+    assert second[-1].role == "user"
+    assert "cut off at the output limit" in second[-1].content
+    assert "were not run" in second[-1].content
+    # a cut-off answer with nothing but calls leaves only the note
+    assert [message.role for message in third[-3:]] == ["assistant", "user", "user"]
+    assert not any(message.role == "tool" for message in third)
+
+
+async def test_a_cut_off_structured_answer_is_asked_for_again() -> None:
+    model = ScriptedModel(
+        [
+            # the first object fits the schema, but it is a piece of a longer answer
+            ModelResponse(
+                content='[{"segment": "smb", "score": 1}, {"segment": "ent', finish_reason="length"
+            ),
+            ModelResponse(content='{"segment": "smb", "score": 40}', finish_reason="length"),
+            {"segment": "enterprise", "score": 90},
+        ]
+    )
+    agent = Agent("q", instructions="x", output_type=Verdict, output_key="verdict")
+    result = await agent.run_node(LocalContext(model=model), State())
+    assert result == {"verdict": {"segment": "enterprise", "score": 90}}
+    assert len(model.calls) == 3
+    for request in model.calls[1:]:
+        assert "cut off at the output limit before the JSON was complete" in request.messages[-1].content
+
+
+async def test_a_cut_off_plain_answer_is_returned_as_it_is() -> None:
+    model = ScriptedModel([ModelResponse(content="The first half of", finish_reason="length")])
+    agent = Agent("q", instructions="x", output_key="answer", max_tokens=5)
+    assert await agent.run_node(LocalContext(model=model), State()) == {"answer": "The first half of"}
+    assert model.calls[0].max_tokens == 5
+
+
+@pytest.mark.parametrize("output_type", [None, Verdict])
+async def test_a_declined_request_ends_the_loop(output_type: type[BaseModel] | None) -> None:
+    declined = ModelResponse(finish_reason="content_filter")
+    model = ScriptedModel([declined, declined])
+    agent = Agent("q", instructions="x", tools=[headcount], output_type=output_type, output_key="answer")
+    ctx = LocalContext(model=model)
+    result = await agent.run_node(ctx, State())
+    assert isinstance(result, Stop)
+    assert result.reason == "the model declined the request of agent 'q'"
+    assert len(model.calls) == 1, "the model is not asked again"
+    assert ctx.events[0][0] == "agent.refused"
+    assert ctx.events[0][1]["usage"]["model_calls"] == 1
+
+    careful = Agent("q", instructions="x", on_refusal="escalate")
+    handed_over = await careful.run_node(LocalContext(model=model), State())
+    assert isinstance(handed_over, Escalate)
+    assert handed_over.reason == "the model declined the request of agent 'q'"
+
+
+async def test_what_a_provider_needs_to_continue_a_turn_is_sent_back_with_it() -> None:
+    native = {"format": "test", "content": [{"type": "reasoning", "signature": "abc"}]}
+    model = ScriptedModel(
+        [
+            ModelResponse(
+                content="Checking.",
+                tool_calls=[tool_call("headcount", {"domain": "acme.com"})],
+                native=native,
+            ),
+            "Done.",
+        ]
+    )
+    agent = Agent("q", instructions="x", tools=[headcount], output_key="answer")
+    assert await agent.run_node(LocalContext(model=model), State()) == {"answer": "Done."}
+    assistant = model.calls[1].messages[-2]
+    assert (assistant.role, assistant.content) == ("assistant", "Checking.")
+    assert assistant.native == native
+    assert assistant.tool_calls[0].name == "headcount"
+    # and it survives being written to the journal and read back
+    assert ModelRequest.model_validate(model.calls[1].model_dump(mode="json")).messages[-2].native == native

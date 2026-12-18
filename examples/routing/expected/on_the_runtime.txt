@@ -1,0 +1,16 @@
+first run: waiting, pins: {'model:brief': 'small'}
+first run: completed
+  draft: small, pinned: False, candidates: ['small', 'large'], $0.00001060
+  polish: small, pinned: True, candidates: ['small'], $0.00001740
+a run started after the eval: pins: {'model:brief': 'large'}
+  draft: large, pinned: False, candidates: ['large', 'small'], $0.00024800
+
+initech: waiting after the draft
+initech: stopped after the review
+  reason: budget exhausted in 'polish': tenant initech budget exceeded: tokens used 123 of 100
+  the draft is kept: 440 characters
+
+every model is rate limited: waiting, pins: {}
+  the run wakes up in 45 seconds
+45 seconds later: waiting for ['reviewed'], pins: {'model:brief': 'large'}
+  the call was retried after a ModelsRateLimitedError
