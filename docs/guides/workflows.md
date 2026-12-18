@@ -596,3 +596,24 @@ runtime = await Runtime.open(url, settings=RuntimeSettings(lease_seconds=60, hea
 | `journal_inputs` | `True` | Store call inputs in the journal. Turn off to keep only their hashes. |
 | `default_budget` | none | The run budget when neither the run nor the graph sets one. |
 | `on_code_change` | `"warn"` | What to do when a registered version has different code than the database remembers. |
+
+## Limits
+
+- **A step runs at least once.** A step that was in flight when its worker died is
+  executed again. Only a write through [governed write-back](write-back.md) is made
+  once. [What happens after a crash](#what-happens-after-a-crash) has the cases.
+- **Workers look at the queue; nothing calls them.** A run that becomes runnable is
+  picked up at a worker's next look, half a second apart by default (`poll_interval`).
+  That is the delay to expect after a signal, a timer or an approval.
+- **Side by side means single calls.** A chain of calls beside another call in one node
+  is refused when the node is executed again. Give each chain a node of its own. See
+  [Calls side by side](#calls-side-by-side).
+- **A renamed node starts over.** [Moving a run](#versions) to a version that renames the
+  node it waits in executes that node from its first call.
+- **The journal is kept.** It is append-only, and nothing in this release removes the
+  journal of runs that ended long ago. Plan for its growth.
+- **Postgres and SQLite are the two stores.** There is no backend on another durable
+  execution engine. SQLite is for development, tests and examples.
+- **The runtime does not stream.** A node gets a model's complete answer.
+- **There is no HTTP API for runs.** Runs are started, signalled and read from Python or
+  with the [command line](commands.md).

@@ -7,10 +7,10 @@ and model routing, all on one journal.
 [Get started](getting-started.md){ .md-button .md-button--primary }
 [Examples](examples.md){ .md-button }
 
-!!! note "The first release is being built"
-    All five areas work today and are documented here: durable workflows and agents,
-    governed write-back, memory, model routing and evaluation. The
-    [status page](status.md) says exactly what is available and what is not.
+!!! note "The first release is 0.1.0"
+    All five areas work and are documented here: durable workflows and agents, governed
+    write-back, memory, model routing and evaluation. The [status page](status.md) says
+    exactly what is available, what is not, and what the known limits are.
 
 ## What it looks like
 

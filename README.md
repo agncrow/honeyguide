@@ -7,9 +7,9 @@ write-back, evaluation, memory and model routing, all on one journal.
 
 A honeyguide is a bird that leads others to honey.
 
-The first release is being built. All five areas work today, and the
+The first release is 0.1.0. All five areas work, and the
 [status page](https://agncrow.github.io/honeyguide/status/) says exactly what is
-available and what is not.
+available, what is not, and what the known limits are.
 
 - [Documentation](https://agncrow.github.io/honeyguide/)
 - [Getting started](https://agncrow.github.io/honeyguide/getting-started/)

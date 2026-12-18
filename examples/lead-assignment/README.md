@@ -31,14 +31,22 @@ uv run python -m lead_assignment            # five leads, one of them hostile
 uv run pytest examples/lead-assignment      # the tests
 ```
 
-The evaluation suite, against the baseline in this folder:
+The three evaluation suites, the way the repository's CI runs them:
 
 ```bash
 cd examples/lead-assignment
 uv run honeyguide eval run evals/lead-assignment.yaml --baseline evals/baseline.json --gate
+uv run honeyguide eval run evals/recorded-runs.yaml --gate
+uv run honeyguide eval run evals/attacks.yaml --runs 3 --gate
 ```
 
-The models are scripted (`models.py`), so nothing here needs a key.
+The first compares the routing cases with the baseline in this folder. The second
+replays three recorded runs on today's code. The third plants instructions in what a
+run reads and replaces the models by one that obeys every one of them.
+
+The models are scripted (`models.py`), so nothing here needs a key. The
+[examples page](https://agncrow.github.io/honeyguide/examples/#reference-application) of
+the documentation walks through the application.
 
 ## The files
 
@@ -50,8 +58,11 @@ The models are scripted (`models.py`), so nothing here needs a key.
 | `src/lead_assignment/app.py` | `build_app`: the runtime, the action plane, memory and the router on one database |
 | `src/lead_assignment/data.py` | The demonstration data |
 | `src/lead_assignment/evals.py` | The target and a check of the evaluation suite |
-| `evals/lead-assignment.yaml` | The evaluation suite |
-| `evals/baseline.json` | The result later runs are compared with |
+| `evals/lead-assignment.yaml` | The evaluation suite of routing cases |
+| `evals/baseline.json` | The result later runs of that suite are compared with |
+| `evals/recorded-runs.yaml`, `evals/traces/` | Three recorded runs of the demonstration as cases |
+| `evals/attacks.yaml` | Cases with planted instructions |
+| `expected/demonstration.txt` | What `python -m lead_assignment` prints, compared by the repository's tests |
 | `tests/test_lead_assignment.py` | The tests |
 
 ## License

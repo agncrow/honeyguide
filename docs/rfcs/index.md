@@ -29,8 +29,7 @@ the example suite each time the tests run.
 
 ## Stability
 
-Before the first release, 0.1.0, any of these contracts may still change. From 0.1.0 on,
-these rules hold for every versioned record:
+From the first release, 0.1.0, on, these rules hold for every versioned record:
 
 1. A record names its schema version. A reader rejects a version it does not know.
 2. Within a version, a field can be added if it has a default. A field is never removed,

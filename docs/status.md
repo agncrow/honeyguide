@@ -1,20 +1,20 @@
 # Status
 
-Honeyguide is being built in the open, and its first release, 0.1.0, is not out yet. This
-page says what is in the repository today. The rest of the documentation describes only
-what is listed here as available.
+This page describes Honeyguide 0.1.0, the first release: what is in it, what is not,
+and the limits to know before you build on it. The rest of the documentation describes
+only what is listed here as available.
 
 ## The five areas
 
 | Area | Package | Status |
 |---|---|---|
-| Orchestration and durable execution | `honeyguide-core`, `honeyguide-runtime` | Available on `main` |
-| Governed write-back | `honeyguide-actions` | Available on `main` |
-| Memory and retrieval | `honeyguide-context` | Available on `main` |
-| Model routing | `honeyguide-routing` | Available on `main` |
-| Evaluation and trace debugging | `honeyguide-evals` | Available on `main` |
+| Orchestration and durable execution | `honeyguide-core`, `honeyguide-runtime` | In 0.1.0 |
+| Governed write-back | `honeyguide-actions` | In 0.1.0 |
+| Memory and retrieval | `honeyguide-context` | In 0.1.0 |
+| Model routing | `honeyguide-routing` | In 0.1.0 |
+| Evaluation and trace debugging | `honeyguide-evals` | In 0.1.0 |
 
-## Available today
+## In this release
 
 Everything in this list has tests that run in CI. Everything that touches the database
 is tested on SQLite and on Postgres.
@@ -26,7 +26,7 @@ typed handoffs, and ready-made sequential, parallel and supervisor shapes.
 **Durable execution.** A journal in Postgres or SQLite, a checkpoint after every step,
 and resume after a worker dies. Completed calls are not repeated. Workers with leases
 and heartbeats. A worker that lost its lease cannot write. Retries with backoff for
-transient failures.
+transient failures. A node may start several calls side by side, and each is made once.
 
 **Waiting.** Timers and signals that park a run without holding a worker, with deadlines
 that survive restarts. Signals can be de-duplicated.
@@ -47,6 +47,10 @@ changed without a new version number.
 **Agents.** A bounded model loop with validated tool calls, typed answers, typed
 handoffs between agents, versioned prompts, and trust labels on every piece of data that
 enters a model's context.
+
+**Text from outside.** Labels follow data from a tool, a lookup or memory through the
+state into every proposal. A quarantine block and a constrained handoff let such text
+inform a change without reaching it: only values of a fixed shape get out.
 
 **Traces and replay.** The journal as a trace with calls, visits, usage and
 OpenTelemetry spans. Recorded replay, partial replay, forking a run at one call, and
@@ -152,8 +156,12 @@ pytest fixtures for all of them.
 `examples/lead-assignment`: two agents and the code between them qualify an inbound lead
 and give it an owner, with governed writes, memory, model routing, an evaluation suite
 with a baseline, and tests that crash a run at six points and resume it. Its models are
-scripted, so it runs without a key. The [examples page](examples.md#reference-application) says how to
-run it. A full walkthrough is being written.
+scripted, so it runs without a key. The [examples page](examples.md#reference-application)
+walks through it.
+
+**Contracts.** Five [RFCs](rfcs/index.md) fix the records that other code and stored
+data depend on: actions, handoffs, workflow state, the trace and the evaluation records.
+Each has example files that the tests check against the code.
 
 ## Not available yet
 
@@ -174,14 +182,68 @@ describes, not against a live org. For another system you implement the
 [connector interface](guides/write-back.md#connectors).
 
 **A screen for approvals and reviews.** Approvals of writes and reviews of memory are
-APIs. An application builds its own inbox on them.
+APIs, and the command line lists and decides approvals. An application builds its own
+inbox on them.
 
-**Packages on PyPI.** Until 0.1.0 is released, install from the repository as described
-in [Getting started](getting-started.md#install).
+**An HTTP API for runs.** Runs are started, signalled and read from Python or with the
+[command line](guides/commands.md). There is no server for runs, no event stream and no
+development server.
+
+**Adapters for other agent frameworks.** Governed write-back and evaluation can be called
+from code outside a Honeyguide workflow. Ready-made adapters for LangGraph, Pydantic AI
+and the OpenAI Agents SDK are planned and are not in this release.
+
+**Other stores for the journal.** The journal lives in Postgres or SQLite. There is no
+backend on another durable execution engine such as Temporal or DBOS.
+
+**Tools from MCP servers.** An agent's tools are Python functions.
+
+**Deletes, and writes that span records.** An action updates or creates one record.
+
+**Images and streaming in a workflow.** A model request carries text and data, and a
+node gets a complete answer. The router can stream to code that calls it directly.
+
+**Evaluation on live traffic.** Suites run before a release. A recorded run can become
+a case, and nothing compares two versions on production traffic.
+
+**Pruning the journal.** The journal is append-only, and no job removes the journal of
+runs that ended long ago.
+
+**Packages on PyPI.** Install from the repository as described in
+[Getting started](getting-started.md#install). Each release on GitHub has the wheels and
+the source archives of the seven packages attached.
+
+## Known limits
+
+0.1.0 is a first release. Its tests check correctness on SQLite and Postgres, with killed
+workers, injected failures and planted instructions. It has not been load-tested, and it
+has not run in production yet. Each guide ends with the limits of its area. The ones
+that matter most:
+
+| Area | Limit | More |
+|---|---|---|
+| Durable execution | A step that was in flight when its worker died runs again. Only a governed write is made once. | [Workflows](guides/workflows.md#limits) |
+| Durable execution | Workers look at the queue every half second by default. Nothing wakes them. | [Workflows](guides/workflows.md#limits) |
+| Durable execution | Only single calls may run side by side in a node. Chains of calls belong in nodes of their own. | [Workflows](guides/workflows.md#calls-side-by-side) |
+| Agents | Trust labels are kept per node visit, not per value. That errs on the side of asking a person. | [Agents](guides/agents.md#limits) |
+| Agents | What leaves a quarantine block or crosses a constrained handoff is checked for its shape, not for its truth. | [Write-back](guides/write-back.md#constrained-values) |
+| Write-back | The Salesforce connector is tested against a mocked org, not a live one. | [Write-back](guides/write-back.md#limits) |
+| Write-back | On a target without idempotency keys, a program cannot find out every outcome of a write. Such an action ends as `needs_human`. | [Write-back](guides/write-back.md#limits) |
+| Write-back | The write rate limit and the circuit breaker are per process. Kill switches and blast-radius caps hold across processes. | [Write-back](guides/write-back.md#limits) |
+| Memory | The default embedder compares wording, not meaning. Use an embedding model in production. | [Memory](guides/memory.md#limits) |
+| Memory | Row-level security in Postgres covers the memory tables. The other tables rely on the tenant filter that every query carries. | [Memory](guides/memory.md#who-can-read-what) |
+| Model routing | Health, cool-downs and caches live in one process. The gateway service is the way to share them. | [Routing](guides/routing.md#limits) |
+| Model routing | The adapters for model APIs are tested against recorded exchanges, not the live services. | [Routing](guides/routing.md#limits) |
+| Evaluation | The gate can only see what the number of attempts allows. A small fall in a pass rate needs many attempts to show. | [Evaluation](guides/evals.md#limits) |
 
 ## Compatibility
 
-Honeyguide needs Python 3.11 or newer. It is tested on Python 3.11 and 3.13, on SQLite
-and on Postgres 16 with pgvector.
+Honeyguide needs Python 3.11 or newer. It is tested on Linux, on Python 3.11 and 3.13, on
+SQLite and on Postgres 16 with pgvector.
 
-Before 0.1.0, anything may change without notice, including the database schema.
+Honeyguide follows [semantic versioning](https://semver.org/). Before 1.0, a minor
+version may change a public interface, and the
+[changelog](https://github.com/agncrow/honeyguide/blob/main/CHANGELOG.md) says so when
+one does. The records described in the [RFCs](rfcs/index.md) follow the stability rules
+given there. `honeyguide db migrate` creates the tables and upgrades them from an
+earlier version.

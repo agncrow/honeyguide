@@ -5,16 +5,15 @@ the process that runs it. It takes about ten minutes and needs no database serve
 API key.
 
 !!! note "What works today"
-    Honeyguide is being built in the open and its first release is not out yet. This page
-    covers what is finished: durable workflows, agents, governed write-back, memory and
-    model routing. The [status page](status.md) lists every area and where it stands.
+    This page shows durable workflows, agents, governed write-back, memory and model
+    routing in the first release, 0.1.0. The [status page](status.md) lists every area,
+    what is not available yet, and the known limits.
 
 ## Install
 
 You need Python 3.11 or newer, [uv](https://docs.astral.sh/uv/) and git.
 
-The packages are not on PyPI yet. Until the first release, install Honeyguide from the
-repository:
+The packages are not on PyPI yet. Install Honeyguide from the repository:
 
 ```bash
 git clone https://github.com/agncrow/honeyguide.git

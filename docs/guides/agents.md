@@ -353,3 +353,21 @@ its source and its trust level. The items also become the evidence of every acti
 agent proposes, and their labels decide with policy whether such a change needs a
 person. The runtime needs a memory for this: `Runtime(db, model=model, memory=memory)`.
 The [memory guide](memory.md#agents) shows what the model is sent.
+
+## Limits
+
+- **Tool calls of one turn run one after the other**, in the order the model gave them.
+- **Tools are Python functions.** Tools from MCP servers are not supported.
+- **Text only.** A message carries text and data blocks. Images are not part of a
+  request yet.
+- **No streaming.** The loop works on complete answers, and so does the node after it.
+- **Trust labels are per node visit, not per value.** An agent that has read one
+  external passage carries that label into everything it proposes in the same visit. A
+  [quarantine block](write-back.md#constrained-values) or a
+  [constrained handoff](#constrained-handoffs) is the way to keep a label from
+  spreading.
+- **A constrained handoff is checked for its shape.** A field with a pattern that
+  accepts any text passes the check. The types of the fields are the protection, so
+  choose them narrow.
+- **Memory is read once.** The `context` query runs before the first model call, not
+  again during the loop.
