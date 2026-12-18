@@ -1,5 +1,87 @@
-"""Honeyguide actions."""
+"""Governed write-back: the only path from an agent's decision to a live system.
 
-from __future__ import annotations
+An agent proposes a typed action. The :class:`ActionPlane` validates it, previews the
+exact field-level diff, asks policy, obtains a person's approval of that diff when policy
+requires one, reserves an idempotent ledger entry, sends a conditional write, reads it
+back and reconciles anything whose outcome is unknown.
+"""
+
+from .approvals import (
+    ApprovalError,
+    ApprovalListener,
+    ApprovalRequest,
+    ApprovalStatus,
+    ApprovalStore,
+    ApprovalVote,
+    Delegation,
+)
+from .credentials import (
+    CallableCredentials,
+    Credential,
+    CredentialBroker,
+    CredentialSource,
+    EnvCredentials,
+    StaticCredentials,
+)
+from .ledger import ActionEvent, ActionRecord, ActionState, Ledger, proposal_fingerprint
+from .plane import ActionPlane, BlastRadius, PlaneSettings, RunSignaller
+from .policy import (
+    CedarPolicy,
+    CompositePolicy,
+    OpaPolicy,
+    PolicyEngine,
+    PolicyInput,
+    Rule,
+    RulePolicy,
+    default_policy,
+)
+from .registry import ActionRegistry, ActionSpec, Check, Invariant, Write
+from .schema import ACTION_MIGRATIONS
+from .simcrm import DEFAULT_OBJECTS, SIMCRM_MIGRATIONS, Fault, FaultKind, SimulatedCrm, SimWrite
 
 __version__ = "0.1.0"
+
+__all__ = [
+    "ACTION_MIGRATIONS",
+    "DEFAULT_OBJECTS",
+    "SIMCRM_MIGRATIONS",
+    "ActionEvent",
+    "ActionPlane",
+    "ActionRecord",
+    "ActionRegistry",
+    "ActionSpec",
+    "ActionState",
+    "ApprovalError",
+    "ApprovalListener",
+    "ApprovalRequest",
+    "ApprovalStatus",
+    "ApprovalStore",
+    "ApprovalVote",
+    "BlastRadius",
+    "CallableCredentials",
+    "CedarPolicy",
+    "Check",
+    "CompositePolicy",
+    "Credential",
+    "CredentialBroker",
+    "CredentialSource",
+    "Delegation",
+    "EnvCredentials",
+    "Fault",
+    "FaultKind",
+    "Invariant",
+    "Ledger",
+    "OpaPolicy",
+    "PlaneSettings",
+    "PolicyEngine",
+    "PolicyInput",
+    "Rule",
+    "RulePolicy",
+    "RunSignaller",
+    "SimWrite",
+    "SimulatedCrm",
+    "StaticCredentials",
+    "Write",
+    "default_policy",
+    "proposal_fingerprint",
+]

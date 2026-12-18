@@ -969,7 +969,7 @@ source = { virtual = "." }
 [package.dev-dependencies]
 dev = [
     { name = "asyncpg-stubs" },
-    { name = "honeyguide", extra = ["crypto", "otel", "postgres"] },
+    { name = "honeyguide", extra = ["cedar", "crypto", "http", "otel", "postgres"] },
     { name = "honeyguide-example-lead-assignment" },
     { name = "hypothesis" },
     { name = "mypy" },
@@ -991,7 +991,7 @@ docs = [
 [package.metadata.requires-dev]
 dev = [
     { name = "asyncpg-stubs", specifier = ">=0.30" },
-    { name = "honeyguide", extras = ["postgres", "crypto", "otel"], editable = "packages/honeyguide" },
+    { name = "honeyguide", extras = ["postgres", "crypto", "otel", "http", "cedar"], editable = "packages/honeyguide" },
     { name = "honeyguide-example-lead-assignment", editable = "examples/lead-assignment" },
     { name = "hypothesis", specifier = ">=6.112" },
     { name = "mypy", specifier = ">=1.13" },

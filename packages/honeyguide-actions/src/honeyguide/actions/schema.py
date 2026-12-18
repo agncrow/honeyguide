@@ -1,0 +1,168 @@
+"""Database schema for the action plane: the ledger, approvals and throttles."""
+
+from __future__ import annotations
+
+from honeyguide.core.db import Migration, MigrationSet
+
+__all__ = ["ACTION_MIGRATIONS"]
+
+ACTION_MIGRATIONS = MigrationSet(
+    package="actions",
+    migrations=(
+        Migration(
+            version=1,
+            name="ledger_and_approvals",
+            statements=(
+                """
+                CREATE TABLE IF NOT EXISTS hg_actions (
+                    action_id TEXT PRIMARY KEY,
+                    tenant_id TEXT NOT NULL,
+                    principal {JSON} NOT NULL,
+                    account_id TEXT,
+                    action TEXT NOT NULL,
+                    connector TEXT NOT NULL DEFAULT '',
+                    object_type TEXT NOT NULL DEFAULT '',
+                    record_id TEXT,
+                    operation TEXT NOT NULL DEFAULT 'update',
+                    state TEXT NOT NULL,
+                    proposal {JSON} NOT NULL,
+                    proposal_hash TEXT NOT NULL,
+                    origin {JSON} NOT NULL,
+                    run_id TEXT,
+                    workflow TEXT,
+                    mode TEXT NOT NULL DEFAULT 'live',
+                    risk INTEGER NOT NULL DEFAULT 1,
+                    diff {JSON},
+                    diff_hash TEXT,
+                    decision {JSON},
+                    approval_id TEXT,
+                    idempotency_key TEXT,
+                    receipt {JSON},
+                    reasons {JSON} NOT NULL,
+                    attempts INTEGER NOT NULL DEFAULT 0,
+                    conflicts INTEGER NOT NULL DEFAULT 0,
+                    retry_after DOUBLE PRECISION,
+                    claim_owner TEXT,
+                    claim_expires_at DOUBLE PRECISION,
+                    previewed_at DOUBLE PRECISION,
+                    ready_at DOUBLE PRECISION,
+                    reserved_at DOUBLE PRECISION,
+                    wrote_at DOUBLE PRECISION,
+                    compensates TEXT,
+                    compensated_by TEXT,
+                    resolution {JSON},
+                    created_at DOUBLE PRECISION NOT NULL,
+                    updated_at DOUBLE PRECISION NOT NULL,
+                    completed_at DOUBLE PRECISION
+                )
+                """,
+                "CREATE INDEX IF NOT EXISTS hg_actions_tenant ON hg_actions (tenant_id, created_at)",
+                "CREATE INDEX IF NOT EXISTS hg_actions_tenant_reserved ON hg_actions (tenant_id, reserved_at)",
+                "CREATE INDEX IF NOT EXISTS hg_actions_run ON hg_actions (run_id)",
+                "CREATE INDEX IF NOT EXISTS hg_actions_state ON hg_actions (state, updated_at)",
+                "CREATE INDEX IF NOT EXISTS hg_actions_record ON hg_actions (tenant_id, connector, object_type, record_id)",
+                "CREATE INDEX IF NOT EXISTS hg_actions_compensates ON hg_actions (compensates)",
+                """
+                CREATE TABLE IF NOT EXISTS hg_action_events (
+                    id {SERIAL},
+                    action_id TEXT NOT NULL,
+                    ts DOUBLE PRECISION NOT NULL,
+                    stage TEXT NOT NULL,
+                    data {JSON} NOT NULL
+                )
+                """,
+                "CREATE INDEX IF NOT EXISTS hg_action_events_action ON hg_action_events (action_id, id)",
+                """
+                CREATE TABLE IF NOT EXISTS hg_approvals (
+                    approval_id TEXT PRIMARY KEY,
+                    action_id TEXT NOT NULL,
+                    tenant_id TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    action TEXT NOT NULL,
+                    summary TEXT NOT NULL DEFAULT '',
+                    rationale TEXT NOT NULL DEFAULT '',
+                    risk INTEGER NOT NULL DEFAULT 1,
+                    diff {JSON} NOT NULL,
+                    diff_hash TEXT NOT NULL,
+                    record_version TEXT,
+                    reasons {JSON} NOT NULL,
+                    provenance {JSON} NOT NULL,
+                    approvers {JSON} NOT NULL,
+                    required INTEGER NOT NULL DEFAULT 1,
+                    decisions {JSON} NOT NULL,
+                    batch_key TEXT,
+                    requested_by TEXT NOT NULL DEFAULT '',
+                    run_id TEXT,
+                    requested_at DOUBLE PRECISION NOT NULL,
+                    timeout_seconds DOUBLE PRECISION,
+                    expires_at DOUBLE PRECISION,
+                    decided_at DOUBLE PRECISION,
+                    on_timeout TEXT NOT NULL DEFAULT 'expire',
+                    escalate_to {JSON} NOT NULL,
+                    escalated INTEGER NOT NULL DEFAULT 0,
+                    revision INTEGER NOT NULL DEFAULT 0
+                )
+                """,
+                "CREATE INDEX IF NOT EXISTS hg_approvals_inbox ON hg_approvals (tenant_id, status, requested_at)",
+                "CREATE INDEX IF NOT EXISTS hg_approvals_action ON hg_approvals (action_id)",
+                "CREATE INDEX IF NOT EXISTS hg_approvals_due ON hg_approvals (status, expires_at)",
+                "CREATE INDEX IF NOT EXISTS hg_approvals_batch ON hg_approvals (tenant_id, batch_key, status)",
+                """
+                CREATE TABLE IF NOT EXISTS hg_approval_delegations (
+                    id {SERIAL},
+                    tenant_id TEXT NOT NULL,
+                    from_identity TEXT NOT NULL,
+                    to_identity TEXT NOT NULL,
+                    expires_at DOUBLE PRECISION,
+                    revoked INTEGER NOT NULL DEFAULT 0,
+                    created_by TEXT NOT NULL DEFAULT '',
+                    created_at DOUBLE PRECISION NOT NULL
+                )
+                """,
+                """
+                CREATE INDEX IF NOT EXISTS hg_approval_delegations_lookup
+                ON hg_approval_delegations (tenant_id, to_identity)
+                """,
+                """
+                CREATE TABLE IF NOT EXISTS hg_action_throttles (
+                    throttle_key TEXT PRIMARY KEY,
+                    until_ts DOUBLE PRECISION NOT NULL,
+                    reason TEXT NOT NULL DEFAULT ''
+                )
+                """,
+            ),
+            postgres=(
+                # The stage log of an action is append-only, like the run journal.
+                """
+                CREATE OR REPLACE FUNCTION hg_action_events_append_only() RETURNS trigger AS $$
+                BEGIN
+                    RAISE EXCEPTION 'hg_action_events is append-only (% is not allowed)', TG_OP;
+                END;
+                $$ LANGUAGE plpgsql
+                """,
+                "DROP TRIGGER IF EXISTS hg_action_events_no_update ON hg_action_events",
+                """
+                CREATE TRIGGER hg_action_events_no_update
+                BEFORE UPDATE OR DELETE ON hg_action_events
+                FOR EACH ROW EXECUTE FUNCTION hg_action_events_append_only()
+                """,
+            ),
+            sqlite=(
+                """
+                CREATE TRIGGER IF NOT EXISTS hg_action_events_no_update
+                BEFORE UPDATE ON hg_action_events
+                BEGIN
+                    SELECT RAISE(ABORT, 'hg_action_events is append-only (UPDATE is not allowed)');
+                END
+                """,
+                """
+                CREATE TRIGGER IF NOT EXISTS hg_action_events_no_delete
+                BEFORE DELETE ON hg_action_events
+                BEGIN
+                    SELECT RAISE(ABORT, 'hg_action_events is append-only (DELETE is not allowed)');
+                END
+                """,
+            ),
+        ),
+    ),
+)

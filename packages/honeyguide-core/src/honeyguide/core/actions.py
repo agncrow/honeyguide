@@ -172,6 +172,9 @@ class ActionStatus(enum.StrEnum):
     """The target rejected the write."""
     NEEDS_HUMAN = "needs_human"
     """The outcome is uncertain and could not be resolved by reading state."""
+    CANCELLED = "cancelled"
+    """The run that proposed it ended before anything was written. A node never sees this
+    status: if the run is retried, the action starts over."""
 
     @property
     def terminal(self) -> bool:

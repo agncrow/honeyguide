@@ -23,7 +23,7 @@ honeyguide-example-lead-assignment = { workspace = true }
 
 [dependency-groups]
 dev = [
-    "honeyguide[postgres,crypto,otel]",
+    "honeyguide[postgres,crypto,otel,http,cedar]",
     "honeyguide-example-lead-assignment",
     "pytest>=8.3",
     "pytest-asyncio>=0.24",
