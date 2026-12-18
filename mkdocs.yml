@@ -1,5 +1,5 @@
 site_name: Honeyguide
-site_description: An open-source framework for AI agents you can trust with live systems. Durable workflows, safe actions, memory, evaluation and model routing in one runtime, on one journal.
+site_description: An open-source Python framework for reliable AI agents. Durable workflows, safe actions, memory, evaluation and model routing on one runtime and one execution journal.
 site_url: https://agncrow.github.io/honeyguide/
 repo_url: https://github.com/agncrow/honeyguide
 repo_name: agncrow/honeyguide
@@ -49,6 +49,15 @@ theme:
         name: Switch to light mode
   icon:
     repo: fontawesome/brands/github
+
+extra:
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/agncrow/honeyguide
+      name: Honeyguide on GitHub
+    - icon: fontawesome/brands/python
+      link: https://pypi.org/project/honeyguide/
+      name: Honeyguide on PyPI
 
 extra_css:
   - stylesheets/extra.css

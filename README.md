@@ -13,7 +13,20 @@ is not, and the known limits.
 [Documentation](https://agncrow.github.io/honeyguide/) ·
 [Getting started](https://agncrow.github.io/honeyguide/getting-started/) ·
 [Examples](https://agncrow.github.io/honeyguide/examples/) ·
-[Status](https://agncrow.github.io/honeyguide/status/)
+[Status](https://agncrow.github.io/honeyguide/status/) ·
+[PyPI](https://pypi.org/project/honeyguide/)
+
+## Install
+
+```bash
+pip install honeyguide
+```
+
+Honeyguide needs Python 3.11 or newer. Extras add the Postgres driver
+(`honeyguide[postgres]`), the Claude SDK (`honeyguide[anthropic]`), the Cedar policy engine
+(`honeyguide[cedar]`) or all three (`honeyguide[all]`).
+[Installation](https://agncrow.github.io/honeyguide/getting-started/installation/) also
+shows how to run the examples from a clone.
 
 ## A quick look
 
@@ -72,7 +85,7 @@ class Ticket(BaseModel):
 async def refund(ctx: Context, state: Ticket) -> dict[str, Any]:
     if not (state.triage and state.triage["refund"]):
         return {}
-    # The run parks until a person decides. No worker is held while it waits.
+    # The run pauses until a person decides. No worker is held while it waits.
     decision = await ctx.wait_signal("approval", timeout=7 * 86_400)
     return {"refunded": bool(decision and decision["approved"])}
 

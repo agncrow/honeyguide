@@ -76,8 +76,9 @@ them.
 
 ## How do I install it?
 
-From the repository, or from the wheels attached to a GitHub release.
-[Installation](../getting-started/installation.md) shows both. It is not on PyPI yet.
+From PyPI: `pip install honeyguide`. To run the examples and tutorials, clone the
+repository and run `uv sync`. [Installation](../getting-started/installation.md) shows
+both, and the extras for Postgres, Cedar and Claude.
 
 ## Can I contribute?
 

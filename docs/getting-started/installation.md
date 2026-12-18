@@ -1,19 +1,43 @@
 # Installation
 
-**Goal:** Honeyguide installed in a virtual environment, with the examples next to it.
+**Goal:** Honeyguide installed in a virtual environment, from PyPI or from the repository
+with the examples next to it.
 **Target time:** 2 minutes.
 
 ## What you need
 
 - Python 3.11 or newer
-- [uv](https://docs.astral.sh/uv/)
-- git
+- pip, or [uv](https://docs.astral.sh/uv/)
+- git, to run the examples and tutorials
 
 Honeyguide is tested on Linux, on Python 3.11 and 3.13.
 
+## Install from PyPI { #pypi }
+
+Honeyguide is on [PyPI](https://pypi.org/project/honeyguide/):
+
+```bash
+pip install honeyguide
+```
+
+That installs every Honeyguide package and the `honeyguide` command. Add an
+[extra](#extras) for Postgres, Cedar or Claude, for example
+`pip install "honeyguide[postgres]"`. With uv, `uv add honeyguide` adds it to a project.
+
+Check it:
+
+```bash
+honeyguide --version
+```
+
+```text
+honeyguide, version 0.1.0
+```
+
 ## Install from the repository { #install }
 
-The packages are not on PyPI yet. Install Honeyguide from the repository:
+The examples, the tutorials and the commands on these pages run from a clone of the
+repository:
 
 ```bash
 git clone https://github.com/agncrow/honeyguide.git
@@ -24,51 +48,40 @@ uv sync
 `uv sync` creates a virtual environment in `.venv` and installs every Honeyguide package
 into it in editable mode, together with the Postgres driver, the Cedar policy engine and
 the client library for the Claude API. Run the commands of this documentation from the
-repository root.
-
-## Check it
+repository root, with `uv run` in front:
 
 ```bash
 uv run honeyguide --version
 ```
 
-```text
-honeyguide, version 0.1.0
-```
-
 ## What was installed
 
-Honeyguide is seven packages that share the namespace `honeyguide`:
+Honeyguide is seven packages that share the namespace `honeyguide`. Each is on PyPI, so a
+project can also depend on only the parts it uses:
 
 | Package | Import | What it holds |
 |---|---|---|
-| `honeyguide-core` | `honeyguide.core` | Graphs, state, agents, tools, steps and the journal's records |
-| `honeyguide-runtime` | `honeyguide.runtime` | Durable execution, workers, schedules, traces and replay |
-| `honeyguide-actions` | `honeyguide.actions` | Governed writes to systems of record |
-| `honeyguide-context` | `honeyguide.context` | Memory and retrieval |
-| `honeyguide-routing` | `honeyguide.routing` | The model router and the provider adapters |
-| `honeyguide-evals` | `honeyguide.evals` | Eval suites, gates and the pages that show traces |
-| `honeyguide` | `honeyguide.cli` | All of the above, and the `honeyguide` command |
+| [`honeyguide-core`](https://pypi.org/project/honeyguide-core/) | `honeyguide.core` | Graphs, state, agents, tools, steps and the journal's records |
+| [`honeyguide-runtime`](https://pypi.org/project/honeyguide-runtime/) | `honeyguide.runtime` | Durable execution, workers, schedules, traces and replay |
+| [`honeyguide-actions`](https://pypi.org/project/honeyguide-actions/) | `honeyguide.actions` | Safe actions: governed writes to systems of record |
+| [`honeyguide-context`](https://pypi.org/project/honeyguide-context/) | `honeyguide.context` | Memory and retrieval |
+| [`honeyguide-routing`](https://pypi.org/project/honeyguide-routing/) | `honeyguide.routing` | The model router and the provider adapters |
+| [`honeyguide-evals`](https://pypi.org/project/honeyguide-evals/) | `honeyguide.evals` | Eval suites, gates and the pages that show traces |
+| [`honeyguide`](https://pypi.org/project/honeyguide/) | `honeyguide.cli` | All of the above, and the `honeyguide` command |
 
-## Install into a project of your own { #own-project }
+## In a project of your own { #own-project }
 
-Honeyguide is not on PyPI yet, so `pip install honeyguide` on its own finds nothing.
-Build the wheels from the clone, then install from the folder they are in:
+Add Honeyguide to your project's dependencies like any package from PyPI, with the
+extras you need:
 
 ```bash
-uv build --all-packages --out-dir dist
-pip install --find-links dist "honeyguide[postgres]==0.1.0"
+pip install "honeyguide[postgres]"
 ```
 
-`--find-links` lets pip take the Honeyguide packages from `dist`. Their own
-dependencies, such as pydantic and httpx, still come from PyPI. The build also writes
-the wheel of the reference application, which you can leave out. The release workflow
-attaches the same wheels to each release on the
-[releases page](https://github.com/agncrow/honeyguide/releases); downloaded into a
-folder, they install the same way.
-
-Every `pip install` on these pages assumes this: add `--find-links` with your folder
-until the packages are on PyPI.
+Before 1.0, a minor version may change public interfaces, so pin the version you
+tested with, for example `honeyguide[postgres]==0.1.0`. Each
+[release on GitHub](https://github.com/agncrow/honeyguide/releases) also has the wheels
+and the source archives attached.
 
 ## Extras { #extras }
 

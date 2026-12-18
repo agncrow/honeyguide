@@ -39,7 +39,7 @@ evaluation and trace debugging in `honeyguide-evals`.
 | Evaluation | Recorded runs as cases, replay, judges, reviews | Yes | Scripted models and judges |
 | Evaluation | Comparison on live traffic | No | |
 | Operations | The `honeyguide` command line | Yes | Tests that drive the commands, on SQLite and Postgres |
-| Operations | Packages on PyPI | No | Wheels are attached to each GitHub release |
+| Operations | Packages on PyPI | Yes | `pip install honeyguide`; the release workflow uploads all seven with trusted publishing |
 | Operations | Load tests and use in production | No | |
 
 "Scripted" means the test decides what a model or a provider answers. Nothing in the test
@@ -241,10 +241,6 @@ a case, and nothing compares two versions on production traffic.
 
 **Pruning the journal.** The journal is append-only, and no job removes the journal of
 runs that ended long ago.
-
-**Packages on PyPI.** Install from the repository as described in
-[Installation](getting-started/installation.md#install). Each release on GitHub has the wheels and
-the source archives of the seven packages attached.
 
 ## Known limits
 

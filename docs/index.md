@@ -24,7 +24,7 @@ leave an auditable record of their decisions.
 [Get started](getting-started/index.md){ .md-button .md-button--primary }
 [View on GitHub](https://github.com/agncrow/honeyguide){ .md-button }
 
-Python 3.11 or newer · MIT or Apache-2.0 · Version 0.1.0, an early release ([status](status.md))
+`pip install honeyguide` · [PyPI](https://pypi.org/project/honeyguide/) · Python 3.11 or newer · MIT or Apache-2.0 · Version 0.1.0, an early release ([status](status.md))
 { .hg-facts }
 
 </div>
