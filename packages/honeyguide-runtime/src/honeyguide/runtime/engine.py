@@ -182,6 +182,20 @@ def _pick_terminal(outcomes: Sequence[VisitOutcome]) -> dict[str, Any] | None:
     return terminals[0]
 
 
+def _is_park(exc: BaseException) -> bool:
+    """True for a request to park, also when a ``TaskGroup`` in node code has wrapped it.
+
+    A task group cancels its other tasks when one of them asks to park, and raises a group
+    of what the tasks ended with. Such a group is a request to park when every task in it
+    asked to park or was cancelled.
+    """
+    if isinstance(exc, ParkRequest):
+        return True
+    if isinstance(exc, BaseExceptionGroup):
+        return all(isinstance(inner, asyncio.CancelledError) or _is_park(inner) for inner in exc.exceptions)
+    return False
+
+
 def _sum_usage(outcomes: Sequence[VisitOutcome]) -> BudgetUsage:
     total = BudgetUsage()
     for outcome in outcomes:
@@ -603,7 +617,36 @@ class Engine:
         else:
             assert spec.fn is not None
             call = spec.fn(ctx, state_obj)
-        result = await asyncio.wait_for(call, spec.timeout) if spec.timeout is not None else await call
+
+        async def attempt() -> NodeResult:
+            try:
+                return await call
+            except (asyncio.CancelledError, LeaseLostError, RunCancelledError):
+                raise  # the run is not this worker's any more: do not wait for anything
+            except BaseException as exc:
+                parked = bool(visit.parks) and _is_park(exc)
+                if not parked and not isinstance(exc, Exception):
+                    raise
+                # The node asked to park, or failed. If it had started other calls beside
+                # the one that ended it, with asyncio.gather, they are still running. Let
+                # them finish and reach the journal first: a call that is left in flight
+                # here would go on behind a run that is parked or has failed, and would be
+                # made a second time when the node is executed again.
+                await visit.drain()
+                if parked:
+                    raise ParkRequest.merged(visit.parks) from None
+                raise
+
+        try:
+            if spec.timeout is not None:
+                result = await asyncio.wait_for(attempt(), spec.timeout)
+            else:
+                result = await attempt()
+        finally:
+            # Whatever is in flight now belongs to an attempt that is over: the node ran out
+            # of time while it waited for its calls, the worker lost the run, or the node
+            # started a call and never waited for it.
+            visit.abandon()
 
         outcome = VisitOutcome(task.visit, task.node, "completed", taint=ctx.taint, usage=ctx.usage)
         goto: Any = None

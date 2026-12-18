@@ -144,6 +144,13 @@ class ParkRequest(BaseException):
         self.signals = tuple(signals)
         self.reason = reason
 
+    @classmethod
+    def merged(cls, requests: Sequence[ParkRequest]) -> ParkRequest:
+        """One request for several waits of the same visit: wake when the first of them can go on."""
+        times = [request.wake_at for request in requests if request.wake_at is not None]
+        signals = tuple(dict.fromkeys(name for request in requests for name in request.signals))
+        return cls(wake_at=min(times) if times else None, signals=signals, reason=requests[0].reason)
+
 
 # -- memo: what the journal already knows about the superstep in flight -----------------------
 
@@ -373,10 +380,44 @@ class VisitState:
         self.waited = 0.0
         """Seconds this visit spent parked on timers, signals and approvals."""
         self.rng = random.Random(stable_id("seed", run_id, visit_id))
+        self.parks: list[ParkRequest] = []
+        """What calls of this visit have asked to park the run for. Node code can start
+        several calls at once with ``asyncio.gather``, so there can be more than one."""
+        self._in_flight: dict[asyncio.Task[Any] | None, int] = {}
+        self._idle = asyncio.Event()
+        self._idle.set()
 
     def next_call(self) -> int:
         self.calls += 1
         return self.calls
+
+    def enter(self) -> None:
+        """A call starts to execute."""
+        task = asyncio.current_task()
+        self._in_flight[task] = self._in_flight.get(task, 0) + 1
+        self._idle.clear()
+
+    def leave(self) -> None:
+        """A call has been journaled as completed or failed, or has given up."""
+        task = asyncio.current_task()
+        left = self._in_flight.get(task, 0) - 1
+        if left > 0:
+            self._in_flight[task] = left
+        else:
+            self._in_flight.pop(task, None)
+        if not self._in_flight:
+            self._idle.set()
+
+    async def drain(self) -> None:
+        """Wait until no call of this visit is executing."""
+        await self._idle.wait()
+
+    def abandon(self) -> None:
+        """Cancel the calls that are still executing. The attempt of the node is over."""
+        current = asyncio.current_task()
+        for task in list(self._in_flight):
+            if task is not None and task is not current and not task.done():
+                task.cancel()
 
 
 def describe_error(exc: BaseException) -> dict[str, Any]:
@@ -461,6 +502,12 @@ class RunContext(Context):
 
     # -- the call protocol ----------------------------------------------------------------
 
+    def _park(self, *, wake_at: float | None, signals: Sequence[str] = (), reason: str = "") -> ParkRequest:
+        """The request to raise when a call wants to release the worker until later."""
+        request = ParkRequest(wake_at=wake_at, signals=signals, reason=reason)
+        self._v.parks.append(request)
+        return request
+
     async def _begin(
         self,
         seq: int,
@@ -484,7 +531,9 @@ class RunContext(Context):
                     f"run {self.run_id}, visit {self.visit_id}, call {seq}: the journal recorded "
                     f"{memo.kind}:{memo.name} (input {memo.input_hash[:12]}) but the code now asks for "
                     f"{kind.value}:{name} (input {input_hash[:12]}). Workflow code changed under an "
-                    "in-flight run, or it depends on something outside ctx (time, randomness, ordering)."
+                    "in-flight run, or it depends on something outside ctx (time, randomness, ordering), "
+                    "or it runs chains of calls side by side: only single calls on ctx may be started "
+                    "together with asyncio.gather."
                 )
             if memo.status == "completed":
                 visit.last_ts = max(visit.last_ts, memo.ts)
@@ -495,6 +544,15 @@ class RunContext(Context):
             if memo.status == "failed":
                 visit.last_ts = max(visit.last_ts, memo.ts)
                 raise error_to_exception(name, memo.error or {})
+
+        if visit.parks and kind not in (CallKind.TIMER, CallKind.SIGNAL):
+            # A call that was started beside this one, with asyncio.gather, has asked to park
+            # the run. Nothing new is started, because it would run while the run is parked.
+            # The visit is executed again when the run wakes, and this call is made then.
+            # A timer or a wait for a signal does begin: it does nothing but say what it
+            # waits for, and the run should wake for that too.
+            first = visit.parks[0]
+            raise ParkRequest(wake_at=first.wake_at, signals=first.signals, reason=first.reason)
 
         env.check_live()
         if env.replay is not None:
@@ -598,44 +656,50 @@ class RunContext(Context):
     ) -> Any:
         """Run one journaled call and return its result as JSON types."""
         env = self._env
-        call = await self._begin(seq, kind, name, payload, idempotent=idempotent)
-        if call.done:
-            return call.output
-        if charge:
-            env.check_budget()
-        failures = call.memo.failures if call.memo is not None else 0
-        while True:
-            try:
-                if timeout is not None:
-                    raw = await asyncio.wait_for(execute(), timeout)
-                else:
-                    raw = await execute()
-                break
-            except (LeaseLostError, RunCancelledError):
-                raise
-            except Exception as exc:
-                failures += 1
-                error = describe_error(exc)
-                if retry is not None and failures < retry.max_attempts and RetryPolicy.is_retryable(exc):
-                    delay = retry.delay(failures, random.random())
-                    retry_after = getattr(exc, "retry_after", None)
-                    if isinstance(retry_after, int | float):
-                        delay = max(delay, float(retry_after))
-                    await env.append(
-                        EventType.CALL_RETRY,
-                        self.visit_id,
-                        {"call": seq, "attempt": failures, "error": error, "delay": delay},
-                    )
-                    if delay > env.settings.inline_wait_seconds:
-                        raise ParkRequest(
-                            wake_at=env.clock.now() + delay, reason=f"retry of {kind.value} {name}"
-                        ) from None
-                    await env.clock.sleep(delay)
-                    continue
-                await env.append(EventType.CALL_FAILED, self.visit_id, {"call": seq, "error": error})
-                raise error_to_exception(name, error) from exc
-        crashpoint("runtime.after_call_executed")
-        return await self._complete(call, raw, {"attempts": failures + 1})
+        # From here until the outcome is in the journal the call is in flight. A visit that
+        # parks waits for its calls in flight first, so that none of them is made again.
+        self._v.enter()
+        try:
+            call = await self._begin(seq, kind, name, payload, idempotent=idempotent)
+            if call.done:
+                return call.output
+            if charge:
+                env.check_budget()
+            failures = call.memo.failures if call.memo is not None else 0
+            while True:
+                try:
+                    if timeout is not None:
+                        raw = await asyncio.wait_for(execute(), timeout)
+                    else:
+                        raw = await execute()
+                    break
+                except (LeaseLostError, RunCancelledError):
+                    raise
+                except Exception as exc:
+                    failures += 1
+                    error = describe_error(exc)
+                    if retry is not None and failures < retry.max_attempts and RetryPolicy.is_retryable(exc):
+                        delay = retry.delay(failures, random.random())
+                        retry_after = getattr(exc, "retry_after", None)
+                        if isinstance(retry_after, int | float):
+                            delay = max(delay, float(retry_after))
+                        await env.append(
+                            EventType.CALL_RETRY,
+                            self.visit_id,
+                            {"call": seq, "attempt": failures, "error": error, "delay": delay},
+                        )
+                        if delay > env.settings.inline_wait_seconds:
+                            raise self._park(
+                                wake_at=env.clock.now() + delay, reason=f"retry of {kind.value} {name}"
+                            ) from None
+                        await env.clock.sleep(delay)
+                        continue
+                    await env.append(EventType.CALL_FAILED, self.visit_id, {"call": seq, "error": error})
+                    raise error_to_exception(name, error) from exc
+            crashpoint("runtime.after_call_executed")
+            return await self._complete(call, raw, {"attempts": failures + 1})
+        finally:
+            self._v.leave()
 
     def _charge(self, usage: BudgetUsage) -> None:
         mine = self._v.usage
@@ -771,17 +835,6 @@ class RunContext(Context):
             "evidence": to_jsonable(list(evidence)),
         }
         action_id = stable_id("act", self.run_id, self.visit_id, str(seq))
-        call = await self._begin(
-            seq,
-            CallKind.ACTION,
-            action,
-            payload,
-            reentrant=True,
-            extra={"action_id": action_id, "provenance": proposal.provenance.summary()},
-        )
-        if call.done:
-            return ActionResult.model_validate(call.output)
-
         origin = ActionOrigin(
             run_id=self.run_id,
             workflow=self.workflow,
@@ -799,34 +852,48 @@ class RunContext(Context):
                 {"call": seq, "action_id": action_id, "stage": stage, **to_jsonable(dict(data))},
             )
 
-        while True:
-            env.check_live()
-            result = await gateway.submit(
-                proposal, scope=self.scope, action_id=action_id, origin=origin, emit=emit
+        self._v.enter()
+        try:
+            call = await self._begin(
+                seq,
+                CallKind.ACTION,
+                action,
+                payload,
+                reentrant=True,
+                extra={"action_id": action_id, "provenance": proposal.provenance.summary()},
             )
-            crashpoint("runtime.after_action_submitted")
-            now = env.clock.now()
-            if result.status == ActionStatus.AWAITING_APPROVAL:
-                signal = f"approval:{action_id}"
-                found, _ = await env.store.take_signal(self.run_id, signal)
-                if found:
-                    continue
-                raise ParkRequest(
-                    wake_at=result.retry_after, signals=(signal,), reason=f"approval of {action}"
+            if call.done:
+                return ActionResult.model_validate(call.output)
+            while True:
+                env.check_live()
+                result = await gateway.submit(
+                    proposal, scope=self.scope, action_id=action_id, origin=origin, emit=emit
                 )
-            if result.status == ActionStatus.PENDING_RETRY:
-                wake_at = (
-                    result.retry_after
-                    if result.retry_after is not None
-                    else now + env.settings.action_retry_seconds
-                )
-                if wake_at - now <= env.settings.inline_wait_seconds:
-                    await env.clock.sleep(max(0.0, wake_at - now))
-                    continue
-                raise ParkRequest(wake_at=wake_at, reason=f"retry of {action}")
-            break
+                crashpoint("runtime.after_action_submitted")
+                now = env.clock.now()
+                if result.status == ActionStatus.AWAITING_APPROVAL:
+                    signal = f"approval:{action_id}"
+                    found, _ = await env.store.take_signal(self.run_id, signal)
+                    if found:
+                        continue
+                    raise self._park(
+                        wake_at=result.retry_after, signals=(signal,), reason=f"approval of {action}"
+                    )
+                if result.status == ActionStatus.PENDING_RETRY:
+                    wake_at = (
+                        result.retry_after
+                        if result.retry_after is not None
+                        else now + env.settings.action_retry_seconds
+                    )
+                    if wake_at - now <= env.settings.inline_wait_seconds:
+                        await env.clock.sleep(max(0.0, wake_at - now))
+                        continue
+                    raise self._park(wake_at=wake_at, reason=f"retry of {action}")
+                break
 
-        output = await self._complete(call, result, {"action_id": action_id})
+            output = await self._complete(call, result, {"action_id": action_id})
+        finally:
+            self._v.leave()
         return ActionResult.model_validate(output)
 
     # -- reads ------------------------------------------------------------------------------
@@ -964,65 +1031,76 @@ class RunContext(Context):
         env = self._env
         seconds = max(0.0, float(seconds))
         proposed_wake = env.clock.now() + seconds
-        call = await self._begin(
-            seq,
-            CallKind.TIMER,
-            "sleep",
-            {"seconds": seconds},
-            reentrant=True,
-            extra={"wake_at": proposed_wake},
-        )
-        if call.done:
-            return
-        wake_at = (
-            float(call.memo.extra.get("wake_at", proposed_wake)) if call.memo is not None else proposed_wake
-        )
-        remaining = wake_at - env.clock.now()
-        if remaining > env.settings.inline_wait_seconds:
-            raise ParkRequest(wake_at=wake_at, reason="sleep")
-        if remaining > 0:
-            await env.clock.sleep(remaining)
-        await self._complete(call, None)
+        self._v.enter()
+        try:
+            call = await self._begin(
+                seq,
+                CallKind.TIMER,
+                "sleep",
+                {"seconds": seconds},
+                reentrant=True,
+                extra={"wake_at": proposed_wake},
+            )
+            if call.done:
+                return
+            wake_at = (
+                float(call.memo.extra.get("wake_at", proposed_wake))
+                if call.memo is not None
+                else proposed_wake
+            )
+            remaining = wake_at - env.clock.now()
+            if remaining > env.settings.inline_wait_seconds:
+                raise self._park(wake_at=wake_at, reason="sleep")
+            if remaining > 0:
+                await env.clock.sleep(remaining)
+            await self._complete(call, None)
+        finally:
+            self._v.leave()
 
     async def wait_signal(self, name: str, *, timeout: float | None = None) -> Any:
         seq = self._v.next_call()
         env = self._env
         proposed_deadline = env.clock.now() + timeout if timeout is not None else None
-        call = await self._begin(
-            seq,
-            CallKind.SIGNAL,
-            name,
-            {"name": name, "timeout": timeout},
-            reentrant=True,
-            extra={"deadline": proposed_deadline},
-        )
-        if call.done:
-            output = call.output or {}
-            return output.get("payload") if output.get("received") else None
-        deadline = (
-            call.memo.extra.get("deadline", proposed_deadline) if call.memo is not None else proposed_deadline
-        )
-
-        while True:
-            async with env.store.db.transaction():
-                found, payload = await env.store.take_signal(self.run_id, name)
-                if found:
-                    await self._complete(call, {"received": True, "payload": payload})
-            if found:
-                return payload
-            if deadline is not None:
-                remaining = float(deadline) - env.clock.now()
-                if remaining <= 0:
-                    await self._complete(call, {"received": False, "payload": None})
-                    return None
-                if remaining <= env.settings.inline_wait_seconds:
-                    await env.clock.sleep(remaining)
-                    continue
-            raise ParkRequest(
-                wake_at=float(deadline) if deadline is not None else None,
-                signals=(name,),
-                reason=f"signal {name}",
+        self._v.enter()
+        try:
+            call = await self._begin(
+                seq,
+                CallKind.SIGNAL,
+                name,
+                {"name": name, "timeout": timeout},
+                reentrant=True,
+                extra={"deadline": proposed_deadline},
             )
+            if call.done:
+                output = call.output or {}
+                return output.get("payload") if output.get("received") else None
+            deadline = (
+                call.memo.extra.get("deadline", proposed_deadline)
+                if call.memo is not None
+                else proposed_deadline
+            )
+            while True:
+                async with env.store.db.transaction():
+                    found, payload = await env.store.take_signal(self.run_id, name)
+                    if found:
+                        await self._complete(call, {"received": True, "payload": payload})
+                if found:
+                    return payload
+                if deadline is not None:
+                    remaining = float(deadline) - env.clock.now()
+                    if remaining <= 0:
+                        await self._complete(call, {"received": False, "payload": None})
+                        return None
+                    if remaining <= env.settings.inline_wait_seconds:
+                        await env.clock.sleep(remaining)
+                        continue
+                raise self._park(
+                    wake_at=float(deadline) if deadline is not None else None,
+                    signals=(name,),
+                    reason=f"signal {name}",
+                )
+        finally:
+            self._v.leave()
 
     async def now(self) -> float:
         seq = self._v.next_call()

@@ -744,3 +744,36 @@ async def test_a_failed_run_that_is_retried_picks_its_action_up_again(
     assert await stack.crm.write_count("tenant-a", "Lead", "L1") == 1
     assert len(await stack.plane.approvals.for_action(request.action_id)) == 1
     assert len(await stack.plane.list_actions(scope=A)) == 1
+
+
+async def test_a_run_moved_to_a_version_that_renames_its_node_asks_again_and_writes_once(
+    stack: Stack, fake_clock: FakeClock
+) -> None:
+    renamed = Graph("move", State, version="2")
+    renamed.add_node("move_region", move)
+    renamed.add_edge(START, "move_region")
+    renamed.add_edge("move_region", END)
+    stack.runtime.register(renamed)
+    parked = await stack.runtime.run("move", {"lead_id": "L1"}, scope=A, version="1")
+    (first,) = await stack.plane.approvals.inbox(approver())
+
+    await stack.runtime.migrate_run(parked.run_id, "2", node_map={"work": "move_region"})
+    await stack.plane.approvals.approve(first.approval_id, scope=approver())
+    waiting = await stack.runtime.drive(parked.run_id)
+
+    # The calls of a node are filed under its name, so under a new name it proposes again.
+    (second,) = await stack.plane.approvals.inbox(approver())
+    assert waiting.status is RunStatus.WAITING and second.action_id != first.action_id
+    assert await stack.crm.write_count() == 0
+
+    await stack.plane.approvals.approve(second.approval_id, scope=approver())
+    final = await stack.runtime.drive(parked.run_id)
+    assert final.status is RunStatus.COMPLETED and await stack.crm.write_count() == 1
+
+    # The first action has a yes, but no run comes back for it. It is set aside, not written.
+    fake_clock.advance(301)
+    assert (await stack.plane.tick())["actions_cancelled"] == 1
+    ledger = await stack.plane.get(first.action_id)
+    assert ledger.state is ActionState.CANCELLED
+    assert ledger.reasons == ["the run that proposed this action ended (completed); nothing was written"]
+    assert await stack.crm.write_count() == 1

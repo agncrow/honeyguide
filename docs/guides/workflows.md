@@ -255,6 +255,43 @@ the context, which records the first answer and gives it back afterwards:
 If the journal says the node called one thing and the code now calls another, the
 runtime raises `NonDeterminismError` and names the call. It never guesses.
 
+### Calls side by side
+
+A node may start several calls at once:
+
+```python
+profile, history = await asyncio.gather(
+    ctx.step(fetch_profile, state.lead_id),
+    ctx.step(fetch_history, state.lead_id),
+)
+```
+
+Calls are numbered in the order in which they start, and the journal is read by those
+numbers. That gives one rule: **what runs side by side must be single calls on `ctx`.**
+A chain of calls, such as a function of your own that makes two calls one after the
+other, starts its second call at a moment that depends on timing, so that call can get
+another number when the node is executed again, after a wait or a crash. When it does,
+the runtime notices that the call does not match the journal and fails the run with
+`NonDeterminismError`. Chains that should run in parallel belong in nodes of their
+own, as [parallel branches](#parallel-branches-and-joins) or a
+[fan-out](#fan-out-over-a-list). Each of those is a visit with its own numbering.
+
+When one of the calls has to wait, the run parks: for a timer, a signal, an approval,
+or a model that asks to be left alone for a minute. The calls beside it that are in
+flight are finished and recorded first, so none of them is made again when the run
+wakes. A call that had not begun is made then. Two waits side by side wake the run for
+whichever comes first.
+
+The same holds when one of the calls fails. The node fails once the calls beside it
+are finished and recorded, and a [retry](#starting-and-steering-runs) of the run does
+not make them again. A time limit on the node, `add_node("work", work, timeout=30)`,
+covers this wait as well: a call that is still in flight when the time is up is
+cancelled. So is a call that the node started and never waited for.
+
+Use `asyncio.gather` for this, not `asyncio.TaskGroup`. A task group cancels the calls
+that are still in flight when one of them has to wait, and a cancelled call is made
+again when the run wakes.
+
 ## Timers and signals
 
 ```python
@@ -455,6 +492,13 @@ await runtime.migrate_run(
     node_map={"wait": "hold"},
 )
 ```
+
+A node that is renamed runs again from its first call when the run wakes, because its
+calls are filed under the node's name. Keep the name of a node in which a run waits for
+an approval: under a new name the node proposes the change again as a new action, and a
+person is asked a second time. The change is still written once. The first action is
+never carried out, even if someone approves it: once the run has ended, housekeeping
+cancels it.
 
 If the code of a registered version changes without a new version number, the runtime
 notices. `RuntimeSettings.on_code_change` decides whether that is a warning (the
