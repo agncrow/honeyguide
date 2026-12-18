@@ -69,6 +69,13 @@ class HandoffTarget:
 
     def tool_spec(self) -> ToolSpec:
         schema = _clean_schema(self.payload.model_json_schema())
+        if self.payload.constrained:
+            # A constrained handoff has no room for text: the model is not offered any.
+            properties = schema.get("properties", {})
+            for name in ("reason", "context_refs"):
+                properties.pop(name, None)
+            if "$ref" not in json.dumps(properties):
+                schema.pop("$defs", None)
         return ToolSpec(
             name=self.tool_name,
             description=(

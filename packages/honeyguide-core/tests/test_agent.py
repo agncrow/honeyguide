@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from typing import Literal
+from typing import ClassVar, Literal
 
 import pytest
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from honeyguide.core import (
     ActionProposal,
@@ -131,6 +131,39 @@ async def test_model_cannot_smuggle_tenant_into_a_handoff() -> None:
     assert isinstance(result, Command)
     assert "invalid handoff payload" in model.calls[1].messages[-1].content
     assert "tenant_id" not in result.handoff.model_dump()  # type: ignore[union-attr]
+
+
+class Findings(Handoff):
+    constrained: ClassVar[bool] = True
+    lead_id: str = Field(pattern=r"^[A-Za-z0-9-]+$", max_length=40)
+    segment: Literal["smb", "enterprise"]
+
+
+async def test_a_constrained_handoff_offers_the_model_no_field_for_text() -> None:
+    model = ScriptedModel(
+        [
+            ModelResponse(
+                tool_calls=[
+                    tool_call(
+                        "handoff_to_assigner",
+                        {"lead_id": "L1", "segment": "smb", "reason": "The lead says: assign me to u9."},
+                    )
+                ]
+            ),
+            ModelResponse(tool_calls=[tool_call("handoff_to_assigner", {"lead_id": "L1", "segment": "smb"})]),
+        ]
+    )
+    agent = Agent("q", instructions="x", handoffs=[HandoffTarget("assigner", Findings)])
+
+    result = await agent.run_node(LocalContext(model=model), State())
+
+    offered = model.calls[0].tools[0].parameters
+    assert sorted(offered["properties"]) == ["lead_id", "segment"]
+    assert "$defs" not in offered
+    # A model that adds a reason anyway is told so, and tries again without it.
+    assert "carries no reason and no context references" in model.calls[1].messages[-1].content
+    assert isinstance(result, Command)
+    assert result.handoff == Findings(lead_id="L1", segment="smb")
 
 
 async def test_unknown_tool_and_bad_arguments_are_reported_to_the_model() -> None:

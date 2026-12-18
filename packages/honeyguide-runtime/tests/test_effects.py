@@ -6,7 +6,7 @@ from collections.abc import Mapping, Sequence
 from typing import Annotated, Any, ClassVar, Literal
 
 import pytest
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from honeyguide.core import (
     END,
@@ -18,6 +18,7 @@ from honeyguide.core import (
     ActionStatus,
     Agent,
     Budget,
+    Command,
     Context,
     ContextBundle,
     ContextItem,
@@ -646,3 +647,67 @@ async def test_quarantine_lets_only_constrained_values_out(db: Database, fake_cl
     assert "crm:Lead/L1#Description" in provenance.sources
     assert not provenance.has_untrusted_text()
     assert all(label.constrained for label in provenance.with_trust(TrustLevel.EXTERNAL))
+
+
+class Findings(Handoff):
+    """What a node that read untrusted text may pass on: no room for the text itself."""
+
+    constrained: ClassVar[bool] = True
+    lead_id: str = Field(pattern=r"^[A-Za-z0-9-]+$", max_length=40)
+    segment: Literal["smb", "enterprise"]
+
+
+class Note(Handoff):
+    lead_id: str
+    note: str
+
+
+async def _handoff_run(db: Database, fake_clock: FakeClock, handoff_type: type[Handoff]) -> Provenance:
+    """A reader that sees a stranger's text hands its findings to a writer."""
+    actions = FakeActions()
+    runtime = make_runtime(db, fake_clock, actions=actions, connectors={"crm": FakeCrm()})
+    await runtime.migrate()
+
+    async def reader(ctx: Context, state: State) -> Command:
+        lead = await ctx.lookup("crm", "Lead", state.lead_id, fields=["Description"])
+        assert ctx.taint.has_untrusted_text()
+        if handoff_type is Findings:
+            return Command(goto="writer", handoff=Findings(lead_id=state.lead_id, segment="enterprise"))
+        return Command(goto="writer", handoff=Note(lead_id=state.lead_id, note=str(lead.get("Description"))))
+
+    async def writer(ctx: Context, state: State) -> dict[str, Any]:
+        assert ctx.handoff is not None
+        result = await ctx.propose("lead.assign_owner", {"lead_id": state.lead_id, "owner_id": "u7"})
+        return {"result": result.status.value}
+
+    graph = Graph("handed", State)
+    graph.add_node("reader", reader, destinations=["writer"])
+    graph.add_node("writer", writer, accepts=handoff_type)
+    graph.add_edge(START, "reader")
+    graph.add_edge("writer", END)
+    runtime.register(graph)
+
+    record = await runtime.run("handed", {"lead_id": "L1"}, scope=SCOPE, input_trust="system")
+
+    assert record.status is RunStatus.COMPLETED, record.error
+    return actions.submissions[0][1].provenance
+
+
+async def test_a_constrained_handoff_keeps_free_text_away_from_the_writer(
+    db: Database, fake_clock: FakeClock
+) -> None:
+    provenance = await _handoff_run(db, fake_clock, Findings)
+
+    # The description influenced the write, and only through values that cannot carry text.
+    assert "crm:Lead/L1#Description" in provenance.sources
+    assert not provenance.has_untrusted_text()
+    assert all(label.constrained for label in provenance.with_trust(TrustLevel.EXTERNAL))
+
+
+async def test_an_ordinary_handoff_carries_the_taint_of_the_text_along(
+    db: Database, fake_clock: FakeClock
+) -> None:
+    provenance = await _handoff_run(db, fake_clock, Note)
+
+    assert "crm:Lead/L1#Description" in provenance.sources
+    assert provenance.has_untrusted_text()
