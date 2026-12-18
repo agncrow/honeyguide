@@ -2,8 +2,10 @@ name: Release
 
 # Builds the wheel and the source distribution of every package. A push of a tag such as
 # v0.1.0 also creates the GitHub release for it, with the built files attached and the
-# section of CHANGELOG.md for that version as its notes. Started by hand, the workflow
-# only builds and checks the packages.
+# section of CHANGELOG.md for that version as its notes. Publishing a release with a new
+# tag on GitHub's release page works as well: that creates the tag, and the workflow adds
+# the files to the release it finds. Started by hand, the workflow only builds and checks
+# the packages.
 
 on:
   push:
@@ -78,12 +80,23 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: dist
-      - name: Create the release
+      - name: Create the release, or complete one that was published by hand
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/* \
-            --repo "$GITHUB_REPOSITORY" \
-            --title "Honeyguide ${{ needs.build.outputs.version }}" \
-            --notes-file release-notes.md \
-            --verify-tag
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            # The release was published on GitHub's release page, which created the tag.
+            # Add the files, and give the release its notes if it has none.
+            gh release upload "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --clobber
+            body="$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json body --jq .body)"
+            if [ -z "$body" ]; then
+              gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --notes-file release-notes.md
+            fi
+          else
+            gh release create "$GITHUB_REF_NAME" dist/* \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "Honeyguide $VERSION" \
+              --notes-file release-notes.md \
+              --verify-tag
+          fi
