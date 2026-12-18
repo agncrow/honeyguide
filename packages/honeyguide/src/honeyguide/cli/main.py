@@ -6,6 +6,8 @@ import click
 
 from .database import db_group
 from .evals import eval_group
+from .ops import approvals_group, kill_switch_group
+from .runs import replay_command, run_command, runs_group, signal_command, worker_command
 from .traces import trace_group
 
 
@@ -15,9 +17,19 @@ def cli() -> None:
     """Honeyguide: reliable AI agents on one journal."""
 
 
-cli.add_command(db_group)
-cli.add_command(eval_group)
-cli.add_command(trace_group)
+for command in (
+    run_command,
+    runs_group,
+    signal_command,
+    worker_command,
+    approvals_group,
+    kill_switch_group,
+    replay_command,
+    trace_group,
+    eval_group,
+    db_group,
+):
+    cli.add_command(command)
 
 
 def main() -> None:

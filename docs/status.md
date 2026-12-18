@@ -156,10 +156,13 @@ cases, judges, reviews by people, attacks, and pages that show a result, a run a
 difference between two runs. Its guide and its reference pages are being written, so the
 rest of this documentation does not describe it yet.
 
-**The rest of the command line tool.** The `honeyguide` command runs evaluation suites
-(`honeyguide eval`), shows and compares traces (`honeyguide trace`) and creates the tables
-(`honeyguide db migrate`). It does not start workers or runs yet. Workers are started
-from Python for now, as shown in [Workers](guides/workflows.md#workers).
+**A guide to the command line tool.** The `honeyguide` command starts runs and workers
+(`honeyguide run`, `honeyguide worker`), lists and steers runs (`honeyguide runs`,
+`honeyguide signal`), decides approvals (`honeyguide approvals`), sets kill switches
+(`honeyguide kill-switch`), replays a recorded run on today's code (`honeyguide replay`),
+exports, shows and compares traces (`honeyguide trace`), runs evaluation suites
+(`honeyguide eval`) and creates the tables (`honeyguide db migrate`). Every command
+explains itself with `--help`. Its page in this documentation is being written.
 
 **Packages on PyPI.** Until 0.1.0 is released, install from the repository as described
 in [Getting started](getting-started.md#install).

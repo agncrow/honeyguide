@@ -4,6 +4,7 @@
 
     python -m lead_assignment                          # in memory, nothing is kept
     python -m lead_assignment --db sqlite:///leads.db  # keep the runs, to look at their traces
+    python -m lead_assignment --db sqlite:///leads.db --seed-only  # only the data, runs come later
 
 The models are scripted, so no key is needed.
 """
@@ -47,11 +48,14 @@ async def assign(app: App, lead_id: str) -> RunRecord:
     return run
 
 
-async def main(db_url: str) -> None:
+async def main(db_url: str, seed_only: bool = False) -> None:
     app = await build_app(db_url)
     try:
         if await app.crm.get(TENANT, "Lead", next(iter(LEADS))) is None:
             await seed(app.crm, app.memory, TENANT)
+        if seed_only:
+            print(f"the demonstration data of tenant {TENANT} is in {db_url}")
+            return
 
         use: dict[str, list[float]] = {}
         for lead_id, lead in LEADS.items():
@@ -80,4 +84,10 @@ async def main(db_url: str) -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(prog="python -m lead_assignment", description=__doc__.splitlines()[0])
     parser.add_argument("--db", default="sqlite://", help="database URL (default: in memory)")
-    asyncio.run(main(parser.parse_args().db))
+    parser.add_argument(
+        "--seed-only",
+        action="store_true",
+        help="put the demonstration data into the database and stop, to start runs with the honeyguide command",
+    )
+    options = parser.parse_args()
+    asyncio.run(main(options.db, options.seed_only))

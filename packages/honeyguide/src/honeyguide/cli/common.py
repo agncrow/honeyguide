@@ -2,27 +2,35 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import functools
 import importlib
+import inspect
+import json
 import os
 import sys
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Sequence
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, ParamSpec, TypeVar
 
 import click
 from pydantic import ValidationError
 
+from honeyguide.core.canonical import to_jsonable
 from honeyguide.core.db import Database, connect
 from honeyguide.core.errors import HoneyguideError
+from honeyguide.core.scope import Principal, Scope
 from honeyguide.core.trace import Trace
+from honeyguide.runtime import Runtime
 
 P = ParamSpec("P")
 R = TypeVar("R")
 
 DATABASE_VARIABLE = "HONEYGUIDE_DATABASE_URL"
 SCHEMA_VARIABLE = "HONEYGUIDE_DATABASE_SCHEMA"
+APP_VARIABLE = "HONEYGUIDE_APP"
 
 
 class CliError(click.ClickException):
@@ -149,3 +157,128 @@ async def open_database(url: str | None, schema: str | None = None) -> AsyncIter
         yield database
     finally:
         await database.close()
+
+
+# -- the application ----------------------------------------------------------------------------
+
+
+def app_option(command: Callable[P, R]) -> Callable[P, R]:
+    """The ``--app`` option: where the workflows, the models and the action plane come from."""
+    option: Callable[[Callable[P, R]], Callable[P, R]] = click.option(
+        "--app",
+        "app_spec",
+        envvar=APP_VARIABLE,
+        metavar="MODULE:ATTRIBUTE",
+        help="Your application: a function that takes the opened database and returns a Runtime, "
+        "or an object with a 'runtime' and, when it writes, a 'plane'. "
+        f"Read from {APP_VARIABLE} when the option is not given.",
+    )
+    return option(command)
+
+
+@dataclass
+class Loaded:
+    """What a command works with."""
+
+    database: Database
+    runtime: Runtime
+    plane: Any = None
+    """The action plane of the application, when it has one."""
+    app: Any = None
+    """What the ``--app`` function returned."""
+
+
+@asynccontextmanager
+async def open_app(
+    app_spec: str | None,
+    db_url: str | None,
+    db_schema: str | None = None,
+    *,
+    needed_for: str | None = None,
+) -> AsyncIterator[Loaded]:
+    """Open the database and build the application on it.
+
+    Without ``--app`` the command gets a runtime that knows no workflows, which is enough
+    to look at runs and to steer them. ``needed_for`` names what cannot be done without
+    the application.
+    """
+    if needed_for and not app_spec:
+        raise CliError(
+            f"{needed_for} needs your application: give --app MODULE:ATTRIBUTE or set {APP_VARIABLE}"
+        )
+    async with open_database(db_url, db_schema) as database:
+        built: Any = None
+        if app_spec:
+            factory = load_object(app_spec, what="--app")
+            built = factory(database) if callable(factory) else factory
+            if inspect.isawaitable(built):
+                built = await built
+            runtime = built if isinstance(built, Runtime) else getattr(built, "runtime", None)
+            if not isinstance(runtime, Runtime):
+                raise CliError(
+                    "--app must name a function that takes the database and returns a Runtime, "
+                    "or an object with a 'runtime' attribute"
+                )
+        else:
+            runtime = Runtime(database)
+        plane = getattr(built, "plane", None) or runtime.services.actions
+        yield Loaded(database=database, runtime=runtime, plane=plane, app=built)
+
+
+# -- who, what and how it is shown ----------------------------------------------------------------
+
+
+def acting_scope(tenant: str, user: str | None = None, roles: Sequence[str] = ()) -> Scope:
+    """The scope a command acts with: a named person, or the command line as a system principal."""
+    if user:
+        return Scope(tenant_id=tenant, principal=Principal(id=user, roles=tuple(roles)))
+    return Scope.system(tenant, "cli")
+
+
+def read_json(value: str | None, *, what: str) -> Any:
+    """Parse an option that holds JSON, or ``@file`` for JSON in a file."""
+    if value is None:
+        return None
+    text = value
+    if value.startswith("@"):
+        try:
+            text = Path(value[1:]).read_text(encoding="utf-8")
+        except OSError as exc:
+            raise CliError(f"{what}: cannot read {value[1:]}: {exc.strerror or exc}") from exc
+    try:
+        return json.loads(text)
+    except ValueError as exc:
+        raise CliError(f"{what} is not JSON: {exc}") from exc
+
+
+def key_values(pairs: Sequence[str], *, what: str) -> dict[str, str]:
+    """Parse repeated ``KEY=VALUE`` options."""
+    found: dict[str, str] = {}
+    for pair in pairs:
+        key, separator, value = pair.partition("=")
+        if not separator or not key:
+            raise CliError(f"{what} must be given as KEY=VALUE, got {pair!r}")
+        found[key] = value
+    return found
+
+
+def say_json(value: Any) -> None:
+    """Print a value as JSON, for scripts."""
+    click.echo(json.dumps(to_jsonable(value), indent=2, sort_keys=True, default=str))
+
+
+def when(timestamp: float | None) -> str:
+    """A point in time as text, in UTC."""
+    if not timestamp:
+        return "-"
+    return dt.datetime.fromtimestamp(timestamp, dt.UTC).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def table(rows: Sequence[Sequence[Any]], headers: Sequence[str]) -> str:
+    """Rows as aligned columns."""
+    cells = [[str(header) for header in headers], *[[str(cell) for cell in row] for row in rows]]
+    widths = [max(len(row[index]) for row in cells) for index in range(len(headers))]
+    return "\n".join(
+        "  ".join(cell.ljust(width) for cell, width in zip(row, widths, strict=True)).rstrip()
+        for row in cells
+    )

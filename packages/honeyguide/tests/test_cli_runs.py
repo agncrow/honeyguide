@@ -1,0 +1,266 @@
+"""The ``honeyguide`` command on a running application: runs, workers, approvals, kill switches, replay.
+
+The application is the lead-assignment example, on a SQLite file per test. Every command
+is a process of its own in real use, so each call here opens the database afresh.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+from click.testing import CliRunner, Result
+
+from honeyguide.cli.main import cli
+from lead_assignment.__main__ import main as demo
+
+APP = "lead_assignment.app:build_app"
+
+
+@pytest.fixture
+def database(tmp_path: Path) -> str:
+    url = f"sqlite:///{tmp_path / 'leads.db'}"
+    asyncio.run(demo(url, seed_only=True))
+    return url
+
+
+class Shell:
+    def __init__(self, url: str) -> None:
+        self.url = url
+        self.runner = CliRunner()
+
+    def __call__(self, *arguments: str, app: bool = True, code: int = 0) -> Result:
+        env = {"HONEYGUIDE_DATABASE_URL": self.url, "HONEYGUIDE_APP": APP if app else ""}
+        result = self.runner.invoke(cli, list(arguments), env=env)
+        assert result.exit_code == code, result.output + repr(result.exception)
+        return result
+
+    def json(self, *arguments: str) -> Any:
+        return json.loads(self(*arguments, "--json").output)
+
+
+@pytest.fixture
+def shell(database: str) -> Shell:
+    return Shell(database)
+
+
+def start(shell: Shell, lead_id: str, *options: str) -> dict[str, Any]:
+    run: dict[str, Any] = shell.json(
+        "run", "lead-assignment", "--tenant", "acme", "--input", json.dumps({"lead_id": lead_id}), *options
+    )
+    return run
+
+
+def test_a_run_is_started_here_and_shown(shell: Shell) -> None:
+    run = start(shell, "L-1001", "--here", "--tag", "source=test")
+
+    assert run["status"] == "completed"
+    assert run["result"]["owner_id"] == "ada"
+    assert run["tags"]["source"] == "test"
+    shown = shell("runs", "show", run["run_id"], "--tenant", "acme").output
+    assert f"run {run['run_id']}: completed" in shown
+    assert "workflow   lead-assignment (version 1)" in shown
+    assert "model calls: 4" in shown
+    listed = shell("runs", "list", "--tenant", "acme", "--status", "completed").output
+    assert run["run_id"] in listed
+    assert shell("runs", "list", "--tenant", "other").output == "no runs\n"
+
+
+def test_starting_twice_with_one_key_gives_one_run(shell: Shell) -> None:
+    first = start(shell, "L-1002", "--key", "lead:L-1002")
+    again = start(shell, "L-1002", "--key", "lead:L-1002")
+
+    assert first["status"] == "queued"
+    assert again["run_id"] == first["run_id"]
+    assert len(shell.json("runs", "list", "--tenant", "acme")) == 1
+
+
+def test_a_worker_executes_what_is_queued(shell: Shell) -> None:
+    run = start(shell, "L-1002")
+
+    assert shell("worker", "--once").output == "executed 1 run\n"
+
+    assert shell.json("runs", "show", run["run_id"])["status"] == "completed"
+    assert shell("worker", "--once").output == "executed 0 runs\n"
+
+
+def test_a_person_approves_and_rejects_from_the_command_line(shell: Shell) -> None:
+    run = start(shell, "L-1005", "--here")
+    assert run["status"] == "waiting"
+
+    (first,) = shell.json("approvals", "list", "--tenant", "acme")
+    shown = shell("approvals", "show", first["approval_id"], "--tenant", "acme").output
+    assert "action     lead.set_qualification (low risk)" in shown
+    assert "asked for  the data behind this proposal was flagged as a suspected prompt injection" in shown
+    approved = shell("approvals", "approve", first["approval_id"], "--tenant", "acme", "--as", "dana").output
+    assert "dana approved" in approved and "the request is approved" in approved
+    shell("worker", "--once")
+
+    (second,) = shell.json("approvals", "list", "--tenant", "acme")
+    assert second["action"] == "lead.assign_owner"
+    shell(
+        "approvals",
+        "reject",
+        second["approval_id"],
+        "--tenant",
+        "acme",
+        "--as",
+        "dana",
+        "--comment",
+        "not now",
+    )
+    shell("worker", "--once")
+
+    final = shell.json("runs", "show", run["run_id"])
+    assert final["status"] == "completed"
+    assert final["result"]["outcome"] == "unassigned"
+    assert "rejected by dana: not now" in final["result"]["assignment"]["reason"]
+    assert shell("approvals", "list", "--tenant", "acme").output == "no requests\n"
+    assert len(shell.json("approvals", "list", "--tenant", "acme", "--status", "all")) == 2
+
+
+def test_approvals_work_without_the_application(shell: Shell) -> None:
+    start(shell, "L-1005", "--here")
+    (request,) = shell.json("approvals", "list", "--tenant", "acme")
+
+    shell("approvals", "approve", request["approval_id"], "--tenant", "acme", "--as", "dana", app=False)
+
+    assert shell("approvals", "list", "--tenant", "acme", app=False).output == "no requests\n"
+    shell("worker", "--once")  # the worker's housekeeping picks the decision up
+    (following,) = shell.json("approvals", "list", "--tenant", "acme")
+    assert following["action"] == "lead.assign_owner"
+
+
+def test_somebody_who_may_not_approve_is_refused(shell: Shell) -> None:
+    start(shell, "L-1005", "--here")
+    (request,) = shell.json("approvals", "list", "--tenant", "acme")
+
+    refused = shell(
+        "approvals",
+        "approve",
+        request["approval_id"],
+        "--tenant",
+        "acme",
+        "--as",
+        "eve",
+        "--role",
+        "intern",
+        code=2,
+    )
+
+    assert "Error:" in refused.output
+    assert len(shell.json("approvals", "list", "--tenant", "acme")) == 1
+
+
+def test_a_kill_switch_stops_the_writes_it_covers(shell: Shell) -> None:
+    engaged = shell(
+        "kill-switch",
+        "engage",
+        "--action",
+        "lead.assign_owner",
+        "--reason",
+        "rules under review",
+        "--by",
+        "vijay",
+    )
+    assert "kill switch action:lead.assign_owner is engaged" in engaged.output
+    (switch,) = shell.json("kill-switch", "list")
+    assert (switch["scope_key"], switch["engaged"], switch["set_by"]) == (
+        "action:lead.assign_owner",
+        True,
+        "vijay",
+    )
+
+    blocked = start(shell, "L-1002", "--here")
+    assert blocked["result"]["outcome"] == "unassigned"
+    assert (
+        "kill switch action:lead.assign_owner is engaged: rules under review"
+        in (blocked["result"]["assignment"]["reason"])
+    )
+
+    shell("kill-switch", "release", "--action", "lead.assign_owner")
+    assert start(shell, "L-1001", "--here")["result"]["owner_id"] == "ada"
+    assert "name one of" in shell("kill-switch", "engage", "--tenant", "acme", "--action", "x", code=2).output
+
+
+def test_a_recorded_run_is_exported_and_replayed(shell: Shell, tmp_path: Path) -> None:
+    run = start(shell, "L-1001", "--here")
+    golden = tmp_path / "golden" / "L-1001.json"
+
+    exported = shell("trace", "export", run["run_id"], "-o", str(golden), app=False)
+    assert f"12 calls of run {run['run_id']}" in exported.output
+
+    replayed = shell("replay", run["run_id"], "--out", str(tmp_path / "diff.html"))
+    assert "12 calls answered from the recording, 0 made live" in replayed.output
+    assert "same path and same results as the recording" in replayed.output
+    assert (tmp_path / "diff.html").read_text().startswith("<!DOCTYPE html>")
+
+    # From the file, with no database at all: the replay runs in memory.
+    in_memory = CliRunner().invoke(
+        cli, ["replay", str(golden), "--app", APP], env={"HONEYGUIDE_DATABASE_URL": ""}
+    )
+    assert in_memory.exit_code == 0, in_memory.output
+    assert "same path and same results as the recording" in in_memory.output
+
+
+def test_a_replay_that_takes_another_path_ends_with_exit_code_1(shell: Shell, tmp_path: Path) -> None:
+    run = start(shell, "L-1001", "--here")
+    golden = tmp_path / "L-1001.json"
+    shell("trace", "export", run["run_id"], "-o", str(golden))
+    recorded = json.loads(golden.read_text())
+    text = json.dumps(recorded).replace(
+        '"employees": 5200', '"employees": 12'
+    )  # the look-up answers differently
+    assert text != json.dumps(recorded)
+    golden.write_text(text)
+
+    differs = CliRunner().invoke(
+        cli, ["replay", str(golden), "--app", APP], env={"HONEYGUIDE_DATABASE_URL": ""}
+    )
+
+    assert differs.exit_code == 1, differs.output
+    assert "replayed run" in differs.output
+
+
+def test_signals_cancel_and_retry_report_what_happened(shell: Shell) -> None:
+    waiting = start(shell, "L-1005", "--here")
+    done = start(shell, "L-1001", "--here")
+
+    assert (
+        "was not delivered"
+        in shell("signal", done["run_id"], "reviewed", "--payload", '{"ok": true}', code=1).output
+    )
+    assert "cannot be retried" in shell("runs", "retry", done["run_id"], code=1).output
+    assert "had ended already" in shell("runs", "cancel", done["run_id"], code=1).output
+    assert (
+        f"run {waiting['run_id']} is cancelled"
+        in shell("runs", "cancel", waiting["run_id"], "--tenant", "acme").output
+    )
+    assert shell.json("runs", "show", waiting["run_id"])["status"] == "cancelled"
+
+
+def test_mistakes_end_with_exit_code_2(shell: Shell) -> None:
+    assert "not found" in shell("runs", "show", "run_nope", code=2).output
+    assert "needs your application" in shell("worker", "--once", app=False, code=2).output
+    assert (
+        "needs your application"
+        in shell("run", "lead-assignment", "--tenant", "acme", app=False, code=2).output
+    )
+    assert (
+        "--input is not JSON"
+        in shell("run", "lead-assignment", "--tenant", "acme", "--input", "{", code=2).output
+    )
+    assert "KEY=VALUE" in shell("run", "lead-assignment", "--tenant", "acme", "--tag", "oops", code=2).output
+    bad_app = CliRunner().invoke(
+        cli,
+        ["worker", "--once", "--app", "lead_assignment.data:USERS"],
+        env={"HONEYGUIDE_DATABASE_URL": shell.url},
+    )
+    assert bad_app.exit_code == 2 and "--app must name a function" in bad_app.output
+    no_database = CliRunner().invoke(
+        cli, ["runs", "list", "--tenant", "acme"], env={"HONEYGUIDE_DATABASE_URL": ""}
+    )
+    assert no_database.exit_code == 2 and "needs a database" in no_database.output
