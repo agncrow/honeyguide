@@ -11,6 +11,24 @@ model server on your own machine.
     services in this project's CI. Try your set-up with a few calls before you rely on
     it.
 
+## A model by name
+
+The shortest set-up names the model as `provider:model`, for one agent or for a whole
+runtime:
+
+```python
+result = triager.run_sync(ticket, model="anthropic:claude-opus-5-5")
+
+runtime = await Runtime.open("postgresql://...", model="anthropic:claude-opus-5-5")
+```
+
+`anthropic:<model>` needs the `anthropic` extra and a key that the SDK finds, in
+`ANTHROPIC_API_KEY` for example. `openai:<model>` calls OpenAI's API with the key in
+`OPENAI_API_KEY`. The router a name builds has that one model, no prices and no
+fallback; [A model by name](routing.md#a-model-by-name) has the details. The rest of this
+page builds the router itself, which you need for prices, a local server or more than one
+model.
+
 ## One model from the environment
 
 For real models, the model gateway of the runtime is the router. A router has a catalog of
@@ -89,9 +107,9 @@ question.
 
 ## When a call fails
 
-What a run does depends on the kind of failure. These are the outcomes for one model and
-an OpenAI-compatible server, tried against a stand-in server while this page was
-written:
+What a run does depends on the kind of failure. These are the outcomes for one model,
+tried while this page was written: against a stand-in OpenAI-compatible server, and
+against the Claude API without a key and with a wrong one:
 
 | Failure | What the router reports | What the run does |
 |---|---|---|
@@ -99,6 +117,8 @@ written:
 | The key is wrong (HTTP 401) | `AllModelsFailedError`: "provider 'server' answered 401: ..." with the provider's message | Fails at once. A wrong key does not get better by trying again. |
 | The model or the path does not exist (HTTP 404) | `AllModelsFailedError` with the provider's answer | Fails at once. |
 | Every model is rate limited | `ModelsRateLimitedError`, with the shortest wait | Waits for that time and tries again. A wait of more than two seconds parks the run. |
+| No key for Claude | `ModelsUnavailableError` with the SDK's "Could not resolve authentication method" | Tried three times like an unreachable server, then fails. |
+| A wrong key for Claude | `AllModelsFailedError`: "provider 'anthropic' answered 401: ... invalid x-api-key" | Fails at once. |
 
 With several models in the catalog, the router first falls back to the next model, and
 the run only sees a failure when every model failed. The error and every attempt are in

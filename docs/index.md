@@ -91,11 +91,13 @@ reads, what you debug with and what you evaluate.
 === "An agent"
 
     ```python
-    --8<-- "examples/quickstart/agent_with_tools.py:agent"
+    --8<-- "examples/quickstart/first_agent.py:agent"
     ```
 
-    An agent is a model in a bounded loop, with tools, an answer of a fixed shape and a
-    budget. [First agent](getting-started/first-agent.md) runs it.
+    An agent is a model in a bounded loop, with tools and an answer of a fixed shape. A
+    plain function is a tool. `triager.run_sync(text, model="anthropic:claude-opus-5-5")`
+    runs it on its own, and a workflow runs it as one of its steps.
+    [First agent](getting-started/first-agent.md) shows both.
 
 === "A durable workflow"
 

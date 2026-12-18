@@ -1,7 +1,8 @@
-"""The smallest agent: instructions, a model and one answer.
+"""The smallest agent: a tool, an answer of a fixed shape, and one call to run it.
 
 The model in this example is scripted, so the script needs no API key and prints the same
-thing every time. ``agent_with_tools.py`` adds a tool, a typed answer and a budget.
+thing every time. With a real model, name it instead of passing the scripted one:
+``triager.run_sync(ticket, model="anthropic:claude-opus-5-5")``.
 
 Run it from the repository root::
 
@@ -10,56 +11,63 @@ Run it from the repository root::
 
 from __future__ import annotations
 
-import asyncio
+from typing import Any, Literal
 
 from pydantic import BaseModel
 
-from honeyguide.core import Agent, Scope, sequential
-from honeyguide.core.testing import ScriptedModel
-from honeyguide.runtime import Runtime
+from honeyguide.core import Agent, ModelResponse
+from honeyguide.core.testing import ScriptedModel, tool_call
 
 
 # --8<-- [start:agent]
-class Question(BaseModel):
-    question: str
-    answer: str = ""
+class Triage(BaseModel):
+    category: Literal["billing", "bug", "question"]
+    reply: str
 
 
-assistant = Agent(
-    "assistant",
-    instructions="Answer the question in one sentence.",
-    output_key="answer",  # the state field that receives the answer
+def order_status(order_id: str) -> dict[str, Any]:
+    """Look up the status of an order."""
+    return {"order_id": order_id, "status": "charged twice", "amount": 42.5}
+
+
+triager = Agent(
+    "triage",
+    instructions="You triage support tickets. Look up the order before you answer.",
+    tools=[order_status],
+    output_type=Triage,
 )
-
-# A graph with one node. sequential() builds a pipeline of nodes in one call.
-graph = sequential("ask", Question, [assistant])
 # --8<-- [end:agent]
 
 
-async def main(database_url: str = "sqlite://") -> None:
+def scripted_model() -> ScriptedModel:
+    """What a real model would do here: call the tool, then answer in the required shape."""
+    return ScriptedModel(
+        [
+            ModelResponse(tool_calls=[tool_call("order_status", {"order_id": "A-100"})]),
+            {
+                "category": "billing",
+                "reply": "We charged you twice for order A-100 and will refund one charge.",
+            },
+        ]
+    )
+
+
+def main() -> None:
+    model = scripted_model()
     # --8<-- [start:run]
-    # A scripted model stands in for a real one: it returns this answer to the first call.
-    model = ScriptedModel(["A honeyguide is a bird that leads people to the nests of wild bees."])
-
-    runtime = await Runtime.open(database_url, model=model)
-    await runtime.migrate()
-    runtime.register(graph)
-
-    run = await runtime.run("ask", {"question": "What is a honeyguide?"}, scope=Scope.system("acme"))
-    print(f"status: {run.status.value}")
-    print(f"answer: {(run.result or {}).get('answer')}")
+    result = triager.run_sync("I was charged twice for order A-100.", model=model)
+    print(f"status: {result.status.value}")
+    print(f"output: {result.output!r}")
     # --8<-- [end:run]
 
-    # What the model was shown: the agent's instructions, then the state as the input.
-    request = model.calls[0]
-    print(f"the model saw {len(request.messages)} messages: {[m.role for m in request.messages]}")
-
-    trace = await runtime.trace(run.run_id)
-    usage = trace.usage()
-    print(f"usage: {usage.model_calls} model call, {usage.tool_calls} tool calls")
-
-    await runtime.close()
+    # --8<-- [start:trace]
+    print("trajectory:")
+    for label in result.trace.trajectory():
+        print(f"  {label}")
+    usage = result.usage
+    print(f"usage: {usage.model_calls} model calls, {usage.tool_calls} tool call")
+    # --8<-- [end:trace]
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    main()

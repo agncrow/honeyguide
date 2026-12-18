@@ -17,25 +17,16 @@ is not, and the known limits.
 
 ## A quick look
 
-An agent triages a support ticket with a tool and a typed answer, and the refund it asks
-for waits for a person. Everything the run does is written to a journal, so the run
-survives a crash and can wait for days without holding a process.
+An agent with a tool and an answer of a fixed shape, run with one call:
 
 ```python
-import asyncio
-from typing import Any, Literal
+from typing import Literal
 
 from pydantic import BaseModel
 
-from honeyguide.core import END, START, Agent, Context, Graph, ModelResponse, Scope, tool
-from honeyguide.core.testing import ScriptedModel, tool_call
-from honeyguide.runtime import Runtime
+from honeyguide.core import Agent
 
-
-class Ticket(BaseModel):
-    text: str
-    triage: dict[str, Any] | None = None
-    refunded: bool = False
+model = "anthropic:claude-opus-5-5"  # reads ANTHROPIC_API_KEY
 
 
 class Triage(BaseModel):
@@ -43,8 +34,7 @@ class Triage(BaseModel):
     refund: bool
 
 
-@tool
-async def order_status(order_id: str) -> dict[str, Any]:
+def order_status(order_id: str) -> dict:
     """Look up an order."""
     return {"order_id": order_id, "status": "charged twice"}
 
@@ -54,8 +44,29 @@ triager = Agent(
     instructions="Triage the support ticket. Look up the order first.",
     tools=[order_status],
     output_type=Triage,  # the model's answer is validated against this
-    output_key="triage",
+    output_key="triage",  # where a workflow keeps the answer
 )
+
+result = triager.run_sync("Order A-100 was charged twice.", model=model)
+print(result.output)  # category='billing' refund=True
+```
+
+Put the same agent in a workflow and every step of the run is written to a journal in
+your database. The run survives a crash, and here it waits for a person to approve the
+refund, for days if need be, without holding a process:
+
+```python
+import asyncio
+from typing import Any
+
+from honeyguide.core import END, START, Context, Graph, Scope
+from honeyguide.runtime import Runtime
+
+
+class Ticket(BaseModel):
+    text: str
+    triage: dict[str, Any] | None = None
+    refunded: bool = False
 
 
 async def refund(ctx: Context, state: Ticket) -> dict[str, Any]:
@@ -74,14 +85,6 @@ async def main() -> None:
     graph.add_edge("triage", "refund")
     graph.add_edge("refund", END)
 
-    # A scripted model stands in for a real one, so this runs without a key:
-    # it calls the tool, then gives its answer.
-    model = ScriptedModel(
-        [
-            ModelResponse(tool_calls=[tool_call("order_status", {"order_id": "A-100"})]),
-            {"category": "billing", "refund": True},
-        ]
-    )
     runtime = await Runtime.open("sqlite:///support.db", model=model)
     await runtime.migrate()
     runtime.register(graph)
@@ -92,8 +95,7 @@ async def main() -> None:
 
     await runtime.signal(run.run_id, "approval", {"approved": True})
     run = await runtime.drive(run.run_id)
-    print(run.status.value, run.result["triage"], run.result["refunded"])
-    # completed {'category': 'billing', 'refund': True} True
+    print(run.status.value, run.result["refunded"])  # completed True
 
     await runtime.close()
 

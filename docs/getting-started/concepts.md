@@ -54,8 +54,8 @@ Agent
     hands the work to another agent, proposes an action, or gives its answer.
 
 Tool
-:   An async function marked with `@tool` that an agent's model may call. The runtime
-    checks the arguments before the function runs.
+:   A function that an agent's model may call, async or plain, with or without `@tool`.
+    The runtime checks the arguments before the function runs.
 
 Handoff
 :   A typed message with which one agent passes the work to another. The runtime

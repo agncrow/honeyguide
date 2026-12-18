@@ -6,6 +6,17 @@ interfaces.
 
 ## Unreleased
 
+### Added
+
+- `Agent.run` and `Agent.run_sync` run one agent on a text without a graph or a database
+  of your own, and return an `AgentResult` with the status, the typed output, the reason
+  when there is no answer, and the trace.
+- A model can be named by one string, `anthropic:<model>` or `openai:<model>`, in
+  `Agent(model=...)`, `Runtime(db, model=...)` and `Router.for_model(...)`. A request can
+  name a catalog's model as `provider:name`.
+- A plain function can be a tool, with or without `@tool`. A function that is not async
+  runs in a worker thread.
+
 ### Documentation
 
 - The site is organised around learning it: Getting started (installation, a

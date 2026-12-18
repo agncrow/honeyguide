@@ -1,22 +1,33 @@
 # First agent
 
-**Goal:** an agent that answers a question, then one that uses a tool, gives an answer of
-a fixed shape and stays inside a budget.
+**Goal:** an agent with a tool and an answer of a fixed shape, run with one call; then
+the same kind of agent in a durable workflow.
 **Target time:** 10 minutes.
 **You need:** Honeyguide [installed from the repository](installation.md). No API key:
-the model is scripted until the last section.
+the model is scripted until [With a real model](#with-a-real-model).
 
 ## The smallest agent
 
-An agent is a node that runs a model. This one has instructions, and it writes the
-model's answer into a field of the state.
+An agent is a model in a bounded loop. It has instructions, the tools it may call, and
+the shape its answer must have:
 
 ```python title="examples/quickstart/first_agent.py"
 --8<-- "examples/quickstart/first_agent.py:agent"
 ```
 
-It runs like any workflow. The runtime is given the model gateway, here a scripted model
-that returns one answer:
+Tools
+:   A tool is a function. Its name, its docstring and the types of its parameters become
+    the description the model sees, and the runtime checks the arguments of every call
+    against them before the function runs. A plain function runs in a worker thread; an
+    `async def` function runs on the event loop.
+
+A typed answer
+:   `output_type=Triage` asks the model for an answer of that shape. The runtime
+    validates the answer, and an answer that does not fit is sent back to the model with
+    the error.
+
+`run_sync` runs the agent once on a text and returns its result. Here a scripted model
+stands in for a real one, so the example needs no key:
 
 ```python
 --8<-- "examples/quickstart/first_agent.py:run"
@@ -30,34 +41,64 @@ uv run python examples/quickstart/first_agent.py
 --8<-- "examples/quickstart/expected/first_agent.txt"
 ```
 
-The model saw two messages: the agent's instructions as the system message, and the
-state of the run as the user message. `output_key` names the state field that receives
-the answer.
+The result holds the `status`, the `output` as an instance of `Triage`, the `reason`
+when the agent ended without an answer, and the `trace` of the run, which shows the path
+the agent took:
 
-There is no separate API for a single agent. A graph with one node is the shortest way to
-run one, and it gives the agent everything a workflow has: the journal, recovery after a
-crash, traces and evaluation.
+```python
+--8<-- "examples/quickstart/first_agent.py:trace"
+```
 
-## Tools, a typed answer and a budget
+A model call asked for the tool, the tool ran, and a second model call gave the answer.
+In async code, `await triager.run(...)` does the same as `run_sync`.
+
+## With a real model
+
+Name the model instead of passing a scripted one, as `provider:model`:
+
+```python
+result = triager.run_sync("I was charged twice for order A-100.", model="anthropic:claude-opus-5-5")
+```
+
+Or give the agent its model, `Agent(..., model="anthropic:claude-opus-5-5")`, and call
+`triager.run_sync(ticket)`.
+
+| Name | Needs |
+|---|---|
+| `anthropic:<model>` | The `anthropic` extra, `pip install "honeyguide[anthropic]"`, and a key in `ANTHROPIC_API_KEY`. |
+| `openai:<model>` | A key in `OPENAI_API_KEY`. |
+
+Without a key the call is retried, and then `run_sync` raises `CallFailedError` with the
+provider's message, `Could not resolve authentication method` for Claude. A wrong key
+fails at once with the provider's `401`.
+
+A name builds a router with that one model and no prices, so a budget in money cannot
+see what the calls cost. For prices, several models with fallbacks, a local model server
+or a gateway service, build the router yourself; [Real models](../guides/real-models.md)
+shows how, and how the adapters are tested.
+
+## A budget
+
+`Budget(max_iterations=4, max_cost_usd=0.10)` on the agent bounds its loop. When a limit
+is reached the agent stops, and the result's `status` is `stopped`, or `escalated` with
+`on_budget="escalate"`. It does not spin. The `reason` names the limit:
+`agent 'triage' exhausted its budget (max_iterations)`.
+`run_sync(..., budget=...)` limits the whole run on top of that.
+
+## In a workflow
+
+`run_sync` journals the run in a database in memory, which is gone when the call
+returns. That is enough for a script or a test. For a run that survives a crash, waits
+for a person, hands work to another agent, proposes changes or reads memory, put the
+agent in a graph on a runtime:
 
 ```python title="examples/quickstart/agent_with_tools.py"
 --8<-- "examples/quickstart/agent_with_tools.py:agent"
 ```
 
-Tools
-:   `@tool` turns an async function into a tool. Its name, its docstring and the types of
-    its parameters become the description the model sees. The runtime checks the
-    arguments of every call against them before the function runs.
-
-A typed answer
-:   `output_type=Triage` asks the model for an answer of that shape. The runtime
-    validates the answer, and an answer that does not fit is sent back to the model with
-    the error, inside the same budget.
-
-A budget
-:   `Budget(max_iterations=4, max_cost_usd=0.10)` bounds the loop. When a limit is
-    reached the agent stops, and the run ends as `stopped`, or as `escalated` with
-    `on_budget="escalate"`. It does not spin.
+In a graph the agent reads the state of the run, and `output_key` names the state field
+that receives its answer. The graph and the runtime are what the
+[quickstart](quickstart.md) showed:
 
 ```bash
 uv run python examples/quickstart/agent_with_tools.py
@@ -67,8 +108,8 @@ uv run python examples/quickstart/agent_with_tools.py
 --8<-- "examples/quickstart/expected/agent_with_tools.txt"
 ```
 
-The trajectory is the path of the agent: a model call that asked for the tool, the tool
-call, and a second model call that gave the answer.
+The runtime gets the model, by name or as a router: `Runtime.open(url, model=...)`.
+Every agent of every workflow on that runtime uses it.
 
 ## What the journal does for an agent
 
@@ -80,31 +121,6 @@ is made again, so the provider may bill that one call twice.
 The same record is the trace of the run, which is what the
 [trace commands](../guides/debugging.md) show and what an
 [eval suite](../tutorials/evaluation.md) checks.
-
-## A real model
-
-For a real model, the model gateway is the router. It chooses a model from a catalog that
-you own, and it reaches the provider through an adapter. This router has one model, from
-whatever the environment holds:
-
-```python title="examples/routing/real_model.py"
---8<-- "examples/routing/real_model.py:router"
-```
-
-The agent and the runtime do not change: `Runtime.open(url, model=router)`.
-
-```bash
-ANTHROPIC_API_KEY=... uv run python examples/routing/real_model.py --live
-```
-
-Without `--live` the script sends nothing and prints where the agent's call would go:
-
-```text
---8<-- "examples/routing/expected/real_model.txt"
-```
-
-[Real models](../guides/real-models.md) covers the providers, keys, local models, what
-happens when a provider cannot be reached, and how the adapters are tested.
 
 ## Next
 

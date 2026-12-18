@@ -1,4 +1,7 @@
 status: completed
-answer: A honeyguide is a bird that leads people to the nests of wild bees.
-the model saw 2 messages: ['system', 'user']
-usage: 1 model call, 0 tool calls
+output: Triage(category='billing', reply='We charged you twice for order A-100 and will refund one charge.')
+trajectory:
+  triage/model:default
+  triage/tool:order_status
+  triage/model:default
+usage: 2 model calls, 1 tool call

@@ -39,6 +39,8 @@ from honeyguide.core import END, START, Agent, Budget, Context, Graph, Scope, st
 
 ::: honeyguide.core.agent.Agent
 
+::: honeyguide.core.agent.AgentResult
+
 ::: honeyguide.core.agent.Prompt
 
 ::: honeyguide.core.agent.HandoffTarget

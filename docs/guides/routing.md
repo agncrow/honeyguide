@@ -175,6 +175,35 @@ calling a model, and for a batch call the order changes, because speed no longer
 `explain` returns the same `RouteInfo` a response carries, without attempts. Use it in
 tests of your policy and to answer the question "why did this call go there".
 
+## A model by name
+
+The shortest router has one model, named as `provider:model`:
+
+```python
+from honeyguide.routing import Router
+
+router = Router.for_model("anthropic:claude-opus-5-5")
+```
+
+`Runtime(db, model="anthropic:claude-opus-5-5")`, `Runtime.open(url, model=...)`,
+`agent.run(..., model=...)` and an agent whose `model` is such a name build this router
+themselves. A runtime closes the router it built when it is closed.
+
+| Provider | Reaches | Key |
+|---|---|---|
+| `anthropic` | The Claude API, through the Anthropic SDK. Needs the `anthropic` extra. | Found by the SDK, in `ANTHROPIC_API_KEY` for example. |
+| `openai` | OpenAI's API, through the adapter for the OpenAI chat format. | `OPENAI_API_KEY` |
+
+The catalog then holds one entry, whose id is the name itself. The entry has no price,
+so a budget in money counts its calls as free, while limits in tokens still apply, and
+there is no other model to fall back to. Any other name is refused with an error that
+says how to name the model. For prices, fallbacks, policies, another provider or a local
+server, build a `ModelCatalog` and a `Router` as above.
+
+A request can name its model the same way. `catalog.resolve("anthropic:claude-opus-5-5")`
+finds the entry whose provider is `anthropic` and whose name at the provider is
+`claude-opus-5-5`, when exactly one entry matches, and the router routes to it.
+
 ## When a model fails
 
 The router tries up to `max_attempts` models for one request, three by default. What it

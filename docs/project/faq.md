@@ -39,16 +39,18 @@ same code. pgvector is optional and gives memory vector search inside Postgres.
 ## Which models can I use?
 
 Claude, through the Anthropic SDK, and any server that speaks the OpenAI chat format,
-which covers many hosted services and local model servers. An adapter of your own is a
-small class. The adapters are tested against recorded and stand-in exchanges, not against
+which covers many hosted services and local model servers. The quickest way is a name
+such as `model="anthropic:claude-opus-5-5"` or `"openai:<model>"`. An adapter of your own
+is a small class. The adapters are tested against recorded and stand-in exchanges, not against
 the live services; [Real models](../guides/real-models.md) explains what to check before
 you rely on one.
 
 ## Does my code have to be async?
 
-Yes. Nodes, tools and steps are `async def` functions, and Honeyguide refuses a plain
-function with an error that names it. Call blocking code with `asyncio.to_thread` inside a
-step.
+Not for a first agent. A tool can be a plain function, which runs in a worker thread, and
+`agent.run_sync(...)` runs an agent from code that is not async. Nodes and steps of a
+workflow are `async def` functions, and Honeyguide refuses a plain one with an error that
+names it; call blocking code there with `asyncio.to_thread`.
 
 ## What happens when a worker crashes?
 

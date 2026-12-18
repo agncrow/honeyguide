@@ -19,6 +19,7 @@ evaluation and trace debugging in `honeyguide-evals`.
 | Workflows | Versions of a workflow, side by side | Yes | SQLite and Postgres |
 | Workflows | An HTTP API for runs | No | |
 | Agents | Tools, typed answers, budgets, handoffs, a supervisor | Yes | Scripted models |
+| Agents | One agent without a graph, a model named by one string, plain functions as tools | Yes | Scripted models, and the provider adapters over mocked HTTP |
 | Agents | Tools from MCP servers | No | |
 | Write-back | Actions, policy, approval, guards, a ledger | Yes | The simulated CRM, with injected failures and crashes on both sides of a write |
 | Write-back | Policy in Open Policy Agent | Yes | A stand-in OPA server |
@@ -76,7 +77,9 @@ changed without a new version number.
 
 **Agents.** A bounded model loop with validated tool calls, typed answers, typed
 handoffs between agents, versioned prompts, and trust labels on every piece of data that
-enters a model's context.
+enters a model's context. One agent runs without a graph with `Agent.run` or `run_sync`,
+a model can be named by one string such as `anthropic:claude-opus-5-5`, and a tool can be
+a plain function.
 
 **Text from outside.** Labels follow data from a tool, a lookup or memory through the
 state into every proposal. A quarantine block and a constrained handoff let such text

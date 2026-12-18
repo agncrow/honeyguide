@@ -120,13 +120,31 @@ def test_every_example_is_covered(folder: str) -> None:
     assert scripts == recorded == listed
 
 
+README_MODEL = 'model = "anthropic:claude-opus-5-5"  # reads ANTHROPIC_API_KEY\n'
+
+# What the README's model is replaced by: the answers a real model would give, twice.
+README_SCRIPTED_MODEL = """\
+from honeyguide.core import ModelResponse
+from honeyguide.core.testing import ScriptedModel, tool_call
+
+answers = [
+    ModelResponse(tool_calls=[tool_call("order_status", {"order_id": "A-100"})]),
+    {"category": "billing", "refund": True},
+]
+model = ScriptedModel(answers * 2)
+"""
+
+
 def test_the_quick_look_in_the_readme_runs(tmp_path: Path) -> None:
+    """The README's two blocks run as one script, with a scripted model in place of Claude."""
     readme = (QUICKSTART.parent.parent / "README.md").read_text()
-    code = readme.split("```python\n", 1)[1].split("```", 1)[0]
+    blocks = [part.split("```", 1)[0] for part in readme.split("```python\n")[1:3]]
+    assert blocks[0].count(README_MODEL) == 1, "the README's first block no longer names its model"
+    code = blocks[0].replace(README_MODEL, README_SCRIPTED_MODEL) + "\n" + blocks[1]
     script = tmp_path / "quick_look.py"
     script.write_text(code)
     result = subprocess.run(
         [sys.executable, str(script)], cwd=tmp_path, capture_output=True, text=True, timeout=60, check=False
     )
     assert result.returncode == 0, result.stderr
-    assert result.stdout.splitlines() == ["waiting", "completed {'category': 'billing', 'refund': True} True"]
+    assert result.stdout.splitlines() == ["category='billing' refund=True", "waiting", "completed True"]

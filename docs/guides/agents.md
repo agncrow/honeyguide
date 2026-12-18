@@ -38,7 +38,7 @@ The options of `Agent`:
 | Option | Meaning |
 |---|---|
 | `instructions` | The system prompt: a string, a `Prompt`, or an async function of the context and the state. |
-| `tools` | The tools the model may call. |
+| `tools` | The tools the model may call: functions, with or without `@tool`. |
 | `handoffs` | Other nodes the agent may hand work to, each with the type of message it sends. |
 | `accepts` | The type of handoff this agent takes. |
 | `output_type` | A pydantic model the final answer must match. |
@@ -47,7 +47,7 @@ The options of `Agent`:
 | `on_budget` | `"stop"` (the default) or `"escalate"` when the budget runs out. |
 | `on_refusal` | `"stop"` (the default) or `"escalate"` when the model declines the request. |
 | `input` | A function of the state and the handoff that builds the user message. |
-| `task_type`, `model`, `requirements` | What kind of work this is, and which model it needs. [Model routing](routing.md) chooses by them. |
+| `task_type`, `model`, `requirements` | What kind of work this is, and which model it needs. `model` is the id of a model in the router's catalog, or a model named as `provider:model`. [Model routing](routing.md) chooses by them. |
 | `temperature`, `max_tokens` | Passed to the model. |
 | `actions` | Names of governed actions the agent may propose. See [Proposing changes](#proposing-changes). |
 | `context` | A memory query to run before the first turn. See [Memory](#memory). |
@@ -80,20 +80,55 @@ Agent(
 )
 ```
 
+## Running one agent
+
+`agent.run(text)`, or `agent.run_sync(text)` in code that is not async, runs an agent
+once without a graph:
+
+```python
+--8<-- "examples/quickstart/first_agent.py:run"
+```
+
+| Argument | Meaning |
+|---|---|
+| `model` | A gateway, such as a router or a scripted model, or a model named as `provider:model`. Without it the agent's own `model` is used, which must then be such a name. |
+| `scope` | The tenant and principal the run acts for. By default the system, in a tenant called `default`. |
+| `budget` | A limit for the whole run, on top of the agent's own budget. |
+
+It returns an `AgentResult`:
+
+| Field | Holds |
+|---|---|
+| `status` | `completed` when the agent gave its answer; `stopped` or `escalated` when its budget ran out or the model declined. |
+| `output` | The answer, as an instance of `output_type`, or its text when the agent has none. `None` unless the run completed. |
+| `reason` | Why the run ended without an answer. |
+| `run_id`, `trace`, `usage` | The run, everything it did, and its model calls, tool calls, tokens and cost. |
+
+A run that fails raises `CallFailedError`. The run is journaled in a database in memory
+that is gone when the call returns, so it does not survive the process. An agent that
+hands off, proposes actions or reads memory is refused: it needs a graph on a runtime that
+has those parts. `run_sync` cannot be called while an event loop is running, as in a
+notebook; use `await agent.run(...)` there.
+
 ## Tools
 
-A tool is an async function the model may call. Its argument schema comes from the type
-hints and its description from the docstring.
+A tool is a function the model may call. Its argument schema comes from the type hints
+and its description from the docstring. An `async def` function runs on the event loop;
+a plain function runs in a worker thread, so a slow one does not hold up the other runs
+of the process.
 
 ```python
 from honeyguide.core import tool
 
 
-@tool
+@tool(timeout=10, trust="tenant_verified")
 async def order_status(order_id: str) -> dict[str, Any]:
     """Look up the status of an order."""
     ...
 ```
+
+`@tool` sets the options below. An agent also takes a function without it and gives it
+the defaults.
 
 The runtime validates the arguments the model supplies before the function runs. If they
 do not match, or the model asks for a tool that does not exist, or the tool fails, the
@@ -104,7 +139,7 @@ model gets the error as the tool's result and can try again. The agent does not 
 | `name`, `description` | from the function | What the model sees. |
 | `trust` | `"external"` | How far the tool's *output* can be trusted. |
 | `retry` | three attempts | A `RetryPolicy` for transient failures. |
-| `timeout` | 30 | Seconds before a call is abandoned. |
+| `timeout` | 30 | Seconds before a call is abandoned. A plain function's thread cannot be stopped and runs to its end. |
 | `idempotent` | `True` | Set to `False` for a tool that must not run twice after a crash. |
 
 Tools read and compute. Anything that changes an external system is an action and goes
@@ -260,9 +295,13 @@ are listed in [Durable workflows](workflows.md#budgets).
 Honeyguide reaches models through one interface, `ModelGateway`. The runtime calls its
 `complete` method for every model call an agent makes.
 
-**For real models, use the router.** `honeyguide-routing` has adapters for the Claude
-API and for servers that speak the OpenAI chat format, and it chooses a model for every
-call from a catalog you own:
+**A model by name.** `Runtime.open(url, model="anthropic:claude-opus-5-5")`, or
+`"openai:<model>"`, builds a router with that one model. [A model by
+name](routing.md#a-model-by-name) says what such a router does and does not do.
+
+**For real models in production, use a router of your own.** `honeyguide-routing` has
+adapters for the Claude API and for servers that speak the OpenAI chat format, and it
+chooses a model for every call from a catalog you own:
 
 ```python
 --8<-- "examples/routing/on_the_runtime.py:runtime"

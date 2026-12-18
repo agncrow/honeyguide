@@ -1,10 +1,10 @@
 # honeyguide.runtime
 
-Durable execution of workflows: the runtime, its settings, workers, replay and the test
-helpers.
+Durable execution of workflows: the runtime, its settings, one agent without a graph,
+workers, replay and the test helpers.
 
 ```python
-from honeyguide.runtime import RecordedReplay, Runtime, RuntimeSettings, Worker
+from honeyguide.runtime import RecordedReplay, Runtime, RuntimeSettings, Worker, run_agent
 ```
 
 ## The runtime
@@ -12,6 +12,12 @@ from honeyguide.runtime import RecordedReplay, Runtime, RuntimeSettings, Worker
 ::: honeyguide.runtime.runtime.Runtime
 
 ::: honeyguide.runtime.context.RuntimeSettings
+
+## One agent without a graph
+
+::: honeyguide.runtime.single.run_agent
+
+::: honeyguide.runtime.single.AgentRunState
 
 ## Workers
 
