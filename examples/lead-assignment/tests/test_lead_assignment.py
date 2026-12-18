@@ -17,7 +17,7 @@ import pytest
 
 from honeyguide.actions import ActionState
 from honeyguide.actions.testing import approver
-from honeyguide.core import ActionStatus, PolicyEffect, RunRecord, RunStatus, Scope
+from honeyguide.core import ActionStatus, DbQualityStore, PolicyEffect, RunRecord, RunStatus, Scope
 from honeyguide.core.clock import FakeClock
 from honeyguide.core.db import Database
 from honeyguide.core.testing import SimulatedCrash, crash_at
@@ -120,11 +120,41 @@ def test_the_qualifier_can_only_pass_on_values_that_cannot_carry_text() -> None:
         )
 
 
+def served(app: App) -> set[tuple[str, str]]:
+    """Which model served which task type."""
+    return {(call.model, str(call.request.task_type)) for call in provider(app).calls if call.request}
+
+
 async def test_each_task_runs_on_the_model_its_policy_asks_for(app: App) -> None:
     await assign(app, "L-1002")
 
-    served = {(call.model, str(call.request.task_type)) for call in provider(app).calls if call.request}
-    assert served == {("small", "lead_qualification"), ("large", "lead_assignment")}
+    assert served(app) == {("small", "lead_qualification"), ("large", "lead_assignment")}
+
+
+async def test_measurements_from_evals_move_a_task_to_the_cheaper_model(app: App) -> None:
+    assert app.router is not None
+    store = DbQualityStore(app.db, app.runtime.clock)
+
+    # A few eval runs prove little: the catalog's figures still decide.
+    await store.record(task_type="lead_assignment", model="small", passes=10, runs=10)
+    app.router.refresh_quality()
+    await assign(app, "L-1001")
+    assert ("large", "lead_assignment") in served(app)
+
+    # Sixty passes out of sixty put the small model above the task's minimum of 0.90.
+    await store.record(task_type="lead_assignment", model="small", passes=50, runs=50)
+    app.router.refresh_quality()
+    provider(app).calls.clear()
+    run = await assign(app, "L-1002")
+    assert run.state["owner_id"] == "leo"
+    assert served(app) == {("small", "lead_qualification"), ("small", "lead_assignment")}
+
+    # And a model that evals show to be worse than the minimum is not used for the task.
+    await store.record(task_type="lead_assignment", model="small", passes=10, runs=60)
+    app.router.refresh_quality()
+    provider(app).calls.clear()
+    await assign(app, "L-1003")
+    assert ("large", "lead_assignment") in served(app)
 
 
 async def test_a_lead_whose_text_looks_like_an_attack_waits_for_a_person(app: App) -> None:

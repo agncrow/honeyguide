@@ -264,3 +264,23 @@ def test_mistakes_end_with_exit_code_2(shell: Shell) -> None:
         cli, ["runs", "list", "--tenant", "acme"], env={"HONEYGUIDE_DATABASE_URL": ""}
     )
     assert no_database.exit_code == 2 and "needs a database" in no_database.output
+
+
+def test_a_result_is_recorded_for_the_router(shell: Shell, tmp_path: Path) -> None:
+    suite = Path(__file__).parents[3] / "examples" / "lead-assignment" / "evals" / "lead-assignment.yaml"
+    result = tmp_path / "result.json"
+    shell("eval", "run", str(suite), "--runs", "1", "--quiet", "--out", str(result))
+
+    recorded = shell("eval", "record", str(result), "--task-type", "lead_assignment").output
+    assert "lead_assignment  large  6/6" in recorded and "recorded for every tenant" in recorded
+    assert "lead_qualification" not in recorded
+
+    known = shell("eval", "quality", "lead_assignment").output
+    assert "large  6/6     100%" in known
+    assert (
+        shell("eval", "quality", "lead_qualification").output
+        == "nothing is recorded for lead_qualification\n"
+    )
+    shell("eval", "record", str(result), "--tenant", "acme")
+    assert "large  12/12" in shell("eval", "quality", "lead_assignment", "--tenant", "acme").output
+    assert "large  6/6" in shell("eval", "quality", "lead_assignment", "--tenant", "other").output

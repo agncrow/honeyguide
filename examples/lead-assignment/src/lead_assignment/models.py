@@ -27,10 +27,12 @@ CATALOG = ModelCatalog(
         ModelSpec(id="large", provider="scripted", price=Pricing(input=4.0, output=20.0), quality=0.93),
     ]
 )
+# A model's quality is its catalog figure until evals have measured it on the task: from
+# 50 recorded eval runs on, the lower bound of its measured pass rate counts instead.
 POLICY = RoutingPolicy(
     tasks={
-        "lead_qualification": TaskPolicy(min_quality=0.75),
-        "lead_assignment": TaskPolicy(min_quality=0.90),
+        "lead_qualification": TaskPolicy(min_quality=0.75, min_runs=50),
+        "lead_assignment": TaskPolicy(min_quality=0.90, min_runs=50),
     }
 )
 

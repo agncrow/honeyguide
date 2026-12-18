@@ -10,7 +10,9 @@ from typing import Any, ParamSpec, TypeVar
 
 import click
 
+from honeyguide.core import DbQualityStore
 from honeyguide.core.clock import FakeClock
+from honeyguide.core.quality import ANY_TENANT
 from honeyguide.evals import (
     AttemptResult,
     Baseline,
@@ -27,6 +29,7 @@ from honeyguide.evals import (
     gate,
     load_suite,
     promote,
+    record_quality,
     render_report,
     run_suite,
 )
@@ -39,6 +42,7 @@ from .common import (
     load_object,
     open_database,
     say,
+    table,
     use_working_folder,
     write_file,
 )
@@ -385,6 +389,80 @@ def promote_command(result_file: Path, out: Path) -> None:
     baseline = promote(result)
     write_file(out, baseline.model_dump_json(indent=2) + "\n")
     say(f"wrote {out}: {baseline.passes} of {baseline.runs} attempts passed in {len(baseline.cases)} cases")
+
+
+# -- what routing learns from a result -----------------------------------------------------------
+
+
+@eval_group.command("record")
+@click.argument("result_file", metavar="RESULT", type=_EXISTING)
+@database_options
+@click.option("--tenant", help="Record for this tenant only. For every tenant by default.")
+@click.option(
+    "--task-type", "task_types", multiple=True, help="Record only this task type. May be given again."
+)
+@handled
+def record_command(
+    result_file: Path,
+    db_url: str | None,
+    db_schema: str | None,
+    tenant: str | None,
+    task_types: tuple[str, ...],
+) -> None:
+    """Tell the model router how the models did in the saved RESULT.
+
+    The pass counts of every model on every task type are added to the quality store in
+    the database. A router with a quality store prefers the cheapest model whose measured
+    pass rate meets the task's minimum. Record a result once: the counts add up.
+    """
+    result = SuiteResult.load(result_file)
+
+    async def main() -> list[Any]:
+        async with open_database(db_url, db_schema) as database:
+            return await record_quality(
+                result,
+                DbQualityStore(database),
+                tenant_id=tenant or ANY_TENANT,
+                task_types=list(task_types) or None,
+            )
+
+    recorded = asyncio.run(main())
+    if not recorded:
+        say("the result has no attempts with a verdict and a model call: nothing was recorded")
+        return
+    rows = [(entry.task_type, entry.model, f"{entry.passes}/{entry.runs}") for entry in recorded]
+    say(table(rows, ("task type", "model", "passed")))
+    say(f"recorded for {'tenant ' + tenant if tenant else 'every tenant'}")
+
+
+@eval_group.command("quality")
+@click.argument("task_type")
+@database_options
+@click.option("--tenant", help="Add this tenant's own measurements to the shared ones.")
+@handled
+def quality_command(task_type: str, db_url: str | None, db_schema: str | None, tenant: str | None) -> None:
+    """Show what the model router knows about the models on TASK_TYPE."""
+
+    async def main() -> dict[str, Any]:
+        async with open_database(db_url, db_schema) as database:
+            return dict(await DbQualityStore(database).scores(task_type, tenant_id=tenant))
+
+    scores = asyncio.run(main())
+    if not scores:
+        say(f"nothing is recorded for {task_type}")
+        return
+    rows = [
+        (
+            score.model,
+            f"{score.passes}/{score.runs}",
+            f"{score.pass_rate:.0%}",
+            f"{score.lower_bound:.2f}",
+            f"${score.mean_cost_usd:.4f}",
+            f"{score.mean_latency_ms:.0f} ms",
+        )
+        for score in sorted(scores.values(), key=lambda item: item.model)
+    ]
+    say(table(rows, ("model", "passed", "rate", "at least", "mean cost", "mean time")))
 
 
 # -- suites --------------------------------------------------------------------------------------
