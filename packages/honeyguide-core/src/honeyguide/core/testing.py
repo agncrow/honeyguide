@@ -6,6 +6,8 @@
   or agent without the runtime.
 * ``db``: a pytest fixture that yields a migrated-on-demand database, once for SQLite and
   once for Postgres when ``HONEYGUIDE_TEST_PG_DSN`` is set.
+* :func:`crash_at` makes a named crash point raise :class:`SimulatedCrash` inside the
+  running test, which stands in for the process dying at that exact point.
 
 This module is a pytest plugin. Enable the fixtures with::
 
@@ -17,11 +19,12 @@ from __future__ import annotations
 import os
 import random
 import uuid
-from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping, Sequence
 from typing import Any, ParamSpec, TypeVar
 
 from pydantic import BaseModel
 
+from . import crashpoints
 from .actions import (
     ActionDescription,
     ActionGateway,
@@ -56,12 +59,25 @@ from .scope import Scope
 from .step import StepFunction
 from .tools import Tool
 
-__all__ = ["LocalContext", "ScriptedModel", "tool_call"]
+__all__ = ["LocalContext", "ScriptedModel", "SimulatedCrash", "crash_at", "tool_call"]
 
 P = ParamSpec("P")
 R = TypeVar("R")
 
 ModelHandler = Callable[[ModelRequest], "ModelResponse | Awaitable[ModelResponse]"]
+
+
+class SimulatedCrash(BaseException):
+    """Raised at an armed crash point. Derives from ``BaseException`` so nothing handles it by accident."""
+
+
+def crash_at(name: str, on_hit: int = 1) -> None:
+    """Make the crash point ``name`` raise :class:`SimulatedCrash` the ``on_hit``-th time it is reached."""
+
+    def boom(point: str) -> None:
+        raise SimulatedCrash(point)
+
+    crashpoints.arm(name, on_hit=on_hit, action=boom)
 
 
 def tool_call(name: str, arguments: Mapping[str, Any] | None = None, *, id: str | None = None) -> ToolCall:
@@ -429,6 +445,11 @@ if pytest is not None:
     @pytest.fixture
     def fake_clock() -> FakeClock:
         return FakeClock()
+
+    @pytest.fixture(autouse=True)
+    def _disarm_crashpoints() -> Iterator[None]:
+        yield
+        crashpoints.disarm()
 
     @pytest.fixture
     def scope() -> Scope:

@@ -25,8 +25,7 @@ from honeyguide.runtime import RecordedReplay, Runtime, RuntimeSettings, Worker
 
 ## Test helpers
 
-::: honeyguide.runtime.testing.crash_at
-
 ::: honeyguide.runtime.testing.resume_after_crash
 
-::: honeyguide.runtime.testing.SimulatedCrash
+`crash_at` and `SimulatedCrash` can be imported from here too. They are described with the
+[core test helpers](core.md#test-helpers).

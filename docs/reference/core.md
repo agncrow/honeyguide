@@ -78,3 +78,7 @@ from honeyguide.core import END, START, Agent, Budget, Context, Graph, Scope, st
 ::: honeyguide.core.testing.ScriptedModel
 
 ::: honeyguide.core.testing.LocalContext
+
+::: honeyguide.core.testing.crash_at
+
+::: honeyguide.core.testing.SimulatedCrash
