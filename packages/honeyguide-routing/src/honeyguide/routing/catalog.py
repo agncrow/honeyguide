@@ -167,6 +167,26 @@ class ModelCatalog:
         """The model with this id, or ``None``."""
         return self._models.get(model_id)
 
+    def resolve(self, name: str) -> ModelSpec | None:
+        """The model a name refers to, or ``None``.
+
+        A name is a model's ``id``, or its provider and the provider's own name for it
+        written as ``provider:name``, for example ``anthropic:claude-sonnet-5-5``. The
+        second form finds a model only when exactly one entry matches it.
+        """
+        spec = self._models.get(name)
+        if spec is not None:
+            return spec
+        provider, separator, api_model = name.partition(":")
+        if not separator:
+            return None
+        matches = [
+            model
+            for model in self._models.values()
+            if model.provider == provider and model.name_at_provider == api_model
+        ]
+        return matches[0] if len(matches) == 1 else None
+
     def models(self, kind: Literal["chat", "embedding"] | None = None) -> list[ModelSpec]:
         """All models, in the order they were added, optionally of one kind."""
         return [model for model in self._models.values() if kind is None or model.kind == kind]

@@ -4,12 +4,16 @@ A tool's arguments are validated against a pydantic model before the function ru
 the result is labelled with the tool's trust level so the runtime knows what kind of data
 entered the model's context. Tools read and compute. Anything that changes an external
 system is an action, not a tool.
+
+A tool may be an async function or a plain one. A plain function runs in a worker thread,
+so a slow one does not hold up the other runs of the process.
 """
 
 from __future__ import annotations
 
+import asyncio
 import inspect
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Callable, Mapping
 from typing import Any, get_type_hints, overload
 
 from pydantic import BaseModel, ConfigDict, TypeAdapter, create_model
@@ -38,12 +42,21 @@ def _clean_schema(schema: dict[str, Any]) -> dict[str, Any]:
     return cleaned
 
 
+def _type_hints(fn: Callable[..., Any]) -> dict[str, Any]:
+    """The type hints of a function, or of the ``__call__`` of a callable object."""
+    target = fn if inspect.isroutine(fn) or hasattr(fn, "__wrapped__") else type(fn).__call__
+    try:
+        return get_type_hints(target)
+    except Exception:
+        return {}
+
+
 class Tool:
     """A callable tool with a validated argument schema."""
 
     def __init__(
         self,
-        fn: Callable[..., Awaitable[Any]],
+        fn: Callable[..., Any],
         *,
         name: str | None = None,
         description: str | None = None,
@@ -52,29 +65,24 @@ class Tool:
         timeout: float | None = 30.0,
         idempotent: bool = True,
     ) -> None:
-        if not inspect.iscoroutinefunction(fn):
-            raise ConfigurationError(f"tool {getattr(fn, '__name__', fn)!r} must be an async function")
+        if not callable(fn):
+            raise ConfigurationError(f"a tool must be a function, not {fn!r}")
         self.fn = fn
-        self.name = name or fn.__name__
+        # An object whose __call__ is async counts as an async function.
+        self._is_async = inspect.iscoroutinefunction(fn) or inspect.iscoroutinefunction(type(fn).__call__)
+        self.name = name or getattr(fn, "__name__", type(fn).__name__)
         self.description = (description or inspect.getdoc(fn) or "").strip()
         self.trust = TrustLevel.parse(trust)
         self.retry = retry or RetryPolicy()
         self.timeout = timeout
         self.idempotent = idempotent
         self.params_model, self._single_model = self._build_params_model(fn, self.name)
-        try:
-            hints = get_type_hints(fn)
-        except Exception:
-            hints = {}
-        self.result_adapter: TypeAdapter[Any] = TypeAdapter(hints.get("return", Any))
+        self.result_adapter: TypeAdapter[Any] = TypeAdapter(_type_hints(fn).get("return", Any))
 
     @staticmethod
     def _build_params_model(fn: Callable[..., Any], name: str) -> tuple[type[BaseModel], bool]:
         signature = inspect.signature(fn)
-        try:
-            hints = get_type_hints(fn)
-        except Exception:
-            hints = {}
+        hints = _type_hints(fn)
         params = [
             p for p in signature.parameters.values() if p.kind in (p.POSITIONAL_OR_KEYWORD, p.KEYWORD_ONLY)
         ]
@@ -104,18 +112,27 @@ class Tool:
             raise ValidationFailedError(f"invalid arguments for tool {self.name!r}: {exc}") from exc
 
     async def invoke(self, validated: BaseModel) -> Any:
-        """Run the tool with already-validated arguments."""
+        """Run the tool with already-validated arguments.
+
+        A plain function runs in a worker thread. When its timeout is reached the call is
+        abandoned, but the thread cannot be stopped and runs to its end.
+        """
         if self._single_model:
-            return await self.fn(validated)
-        kwargs = {name: getattr(validated, name) for name in type(validated).model_fields}
-        return await self.fn(**kwargs)
+            args: tuple[Any, ...] = (validated,)
+            kwargs: dict[str, Any] = {}
+        else:
+            args = ()
+            kwargs = {name: getattr(validated, name) for name in type(validated).model_fields}
+        if self._is_async:
+            return await self.fn(*args, **kwargs)
+        return await asyncio.to_thread(self.fn, *args, **kwargs)
 
     def __repr__(self) -> str:
         return f"<tool {self.name}>"
 
 
 @overload
-def tool(fn: Callable[..., Awaitable[Any]], /) -> Tool: ...
+def tool(fn: Callable[..., Any], /) -> Tool: ...
 
 
 @overload
@@ -127,11 +144,11 @@ def tool(
     retry: RetryPolicy | None = None,
     timeout: float | None = 30.0,
     idempotent: bool = True,
-) -> Callable[[Callable[..., Awaitable[Any]]], Tool]: ...
+) -> Callable[[Callable[..., Any]], Tool]: ...
 
 
 def tool(
-    fn: Callable[..., Awaitable[Any]] | None = None,
+    fn: Callable[..., Any] | None = None,
     /,
     *,
     name: str | None = None,
@@ -140,16 +157,18 @@ def tool(
     retry: RetryPolicy | None = None,
     timeout: float | None = 30.0,
     idempotent: bool = True,
-) -> Tool | Callable[[Callable[..., Awaitable[Any]]], Tool]:
-    """Turn an async function into a :class:`Tool`.
+) -> Tool | Callable[[Callable[..., Any]], Tool]:
+    """Turn a function into a :class:`Tool`.
 
+    The function may be async or plain; a plain one runs in a worker thread. An agent also
+    takes a function without this decorator and makes it a tool with the defaults below.
     The argument schema comes from the type hints and the description from the docstring.
     ``trust`` says how far the tool's *output* can be trusted. The default is
     ``EXTERNAL``: assume a tool returns content an attacker could have written, unless you
     know it only computes over trusted data.
     """
 
-    def wrap(inner: Callable[..., Awaitable[Any]]) -> Tool:
+    def wrap(inner: Callable[..., Any]) -> Tool:
         return Tool(
             inner,
             name=name,

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import threading
+
 import pytest
 from pydantic import BaseModel
 
@@ -11,6 +13,7 @@ from honeyguide.core import (
     PermanentError,
     RateLimitedError,
     RetryPolicy,
+    Tool,
     TransientError,
     TrustLevel,
     ValidationFailedError,
@@ -124,6 +127,44 @@ async def test_tool_schema_from_signature() -> None:
         lookup_company.validate_arguments({"domain": "acme.com", "unknown": 1})
     with pytest.raises(ValidationFailedError):
         lookup_company.validate_arguments({})
+
+
+async def test_a_plain_function_is_a_tool_that_runs_in_a_worker_thread() -> None:
+    ran_in: list[str] = []
+
+    @tool(trust="tenant_verified")
+    def lookup_company(domain: str, deep: bool = False) -> dict[str, str]:
+        """Find a company by its domain."""
+        ran_in.append(threading.current_thread().name)
+        return {"domain": domain, "deep": str(deep)}
+
+    spec = lookup_company.spec()
+    assert (spec.name, spec.description) == ("lookup_company", "Find a company by its domain.")
+    assert spec.parameters["properties"]["domain"] == {"type": "string"}
+
+    ctx = LocalContext()
+    assert await ctx.tool(lookup_company, {"domain": "acme.com"}) == {"domain": "acme.com", "deep": "False"}
+    assert ran_in and ran_in[0] != threading.current_thread().name
+    assert ctx.taint.has(TrustLevel.TENANT_VERIFIED)
+
+
+async def test_a_callable_object_with_an_async_call_is_awaited() -> None:
+    class Lookup:
+        """Find a company by its domain."""
+
+        async def __call__(self, domain: str) -> str:
+            return threading.current_thread().name
+
+    lookup = Tool(Lookup())
+
+    assert lookup.name == "Lookup"
+    assert lookup.spec().parameters["properties"]["domain"] == {"type": "string"}
+    assert await LocalContext().tool(lookup, {"domain": "acme.com"}) == threading.current_thread().name
+
+
+def test_a_tool_must_be_callable() -> None:
+    with pytest.raises(ConfigurationError, match="a tool must be a function"):
+        Tool("lookup_company")  # type: ignore[arg-type]
 
 
 async def test_tool_with_single_model_argument() -> None:

@@ -7,6 +7,7 @@ from .replay import RecordedReplay, ReplayHit, ReplaySource, ReplayStats
 from .runtime import Runtime
 from .scheduler import CronExpression, next_fire_time
 from .schema import RUNTIME_MIGRATIONS
+from .single import AgentRunState, run_agent
 from .store import Checkpoint, Lease, NewEvent, RunStore, ScheduleRecord, StoredRun, TaskRecord
 from .worker import Worker
 
@@ -14,6 +15,7 @@ __version__ = "0.1.0"
 
 __all__ = [
     "RUNTIME_MIGRATIONS",
+    "AgentRunState",
     "Checkpoint",
     "CronExpression",
     "Engine",
@@ -36,4 +38,5 @@ __all__ = [
     "TaskRecord",
     "Worker",
     "next_fire_time",
+    "run_agent",
 ]

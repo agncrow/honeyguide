@@ -200,6 +200,60 @@ class Router:
         self._rules: list[Rule] = list(rules)
         self._checks: dict[str, list[tuple[str, OutputCheck]]] = {}
 
+    @classmethod
+    def for_model(cls, name: str, **options: Any) -> Router:
+        """A router for one model, named as ``provider:model``.
+
+        ::
+
+            router = Router.for_model("anthropic:claude-sonnet-5-5")
+
+        Two providers can be named this way:
+
+        * ``anthropic``: the Claude API. It needs ``honeyguide-routing[anthropic]``, and the
+          SDK finds the key itself, in ``ANTHROPIC_API_KEY`` for example.
+        * ``openai``: OpenAI's API, with the key in ``OPENAI_API_KEY``.
+
+        The catalog then holds one entry, whose id is the name itself. The entry has no
+        price, so a call costs nothing as far as a limit in money can tell, while limits in
+        tokens still apply. For prices, for several models with fallbacks, or for another
+        provider, build a :class:`ModelCatalog`. ``options`` are passed to the router as
+        they are.
+
+        ``Runtime(db, model="anthropic:claude-sonnet-5-5")`` and an agent whose ``model``
+        is such a name build this router themselves.
+        """
+        provider_name, separator, api_model = name.partition(":")
+        if not separator or not provider_name or not api_model:
+            example = name if name.startswith("claude") else "claude-sonnet-5-5"
+            raise ConfigurationError(
+                f"name the model as provider:model, for example 'anthropic:{example}', not {name!r}"
+            )
+        provider: Provider
+        if provider_name == "anthropic":
+            from .providers.anthropic import AnthropicProvider
+
+            provider = AnthropicProvider()
+            # Several current models reject a request that forces a tool call.
+            spec = ModelSpec(id=name, provider="anthropic", api_model=api_model, forced_tool_choice=False)
+        elif provider_name == "openai":
+            from .providers.openai_compatible import OpenAICompatibleProvider
+
+            provider = OpenAICompatibleProvider(
+                "openai",
+                base_url="https://api.openai.com/v1",
+                api_key_env="OPENAI_API_KEY",
+                max_tokens_param="max_completion_tokens",
+            )
+            spec = ModelSpec(id=name, provider="openai", api_model=api_model)
+        else:
+            raise ConfigurationError(
+                f"unknown provider {provider_name!r} in {name!r}: a model named by a string "
+                "starts with 'anthropic:' or 'openai:'. For another provider, build a "
+                "ModelCatalog and a Router"
+            )
+        return cls(ModelCatalog([spec]), [provider], **options)
+
     # -- set-up -----------------------------------------------------------------------------
 
     def add_provider(self, provider: Provider, name: str | None = None) -> None:
@@ -456,6 +510,7 @@ class Router:
         context = context or CallContext()
         tenant = self.policy.tenant(scope.tenant_id)
         task = self.policy.task(request.task_type, scope.tenant_id)
+        named = self._model_id(request.model)
         remaining, lines = await self._budget(scope.tenant_id, context.workflow, tenant)
         selection = select(
             self.catalog.models("embedding"),
@@ -469,19 +524,17 @@ class Router:
             reliability=self._reliability(),
             latency=self._latency(),
             remaining=remaining,
-            pinned=request.model,
+            pinned=named,
         )
         chain = selection.candidates
-        if request.model is not None and (not chain or chain[0].spec.id != request.model):
-            if request.model in selection.over_budget:
+        if named is not None and (not chain or chain[0].spec.id != named):
+            if named in selection.over_budget:
                 raise self._no_candidates(request.task_type, scope, selection, lines)
-            reason = selection.filtered.get(request.model, "not an embedding model in the catalog")
-            raise NoRouteError(
-                f"the embedding model {request.model!r} cannot be used", filtered={request.model: reason}
-            )
+            reason = selection.filtered.get(named, "not an embedding model in the catalog")
+            raise NoRouteError(f"the embedding model {named!r} cannot be used", filtered={named: reason})
         if not chain:
             raise self._no_candidates(request.task_type, scope, selection, lines)
-        if request.model is None:
+        if named is None:
             spaces = sorted({candidate.spec.space for candidate in chain})
             if len(spaces) > 1:
                 raise NoRouteError(
@@ -602,9 +655,15 @@ class Router:
 
     # -- before any model: rules and caches ---------------------------------------------------
 
-    @staticmethod
-    def _pin(request: ModelRequest, context: CallContext) -> str | None:
-        return request.model or context.pinned_models.get(request.task_type)
+    def _pin(self, request: ModelRequest, context: CallContext) -> str | None:
+        return self._model_id(request.model) or context.pinned_models.get(request.task_type)
+
+    def _model_id(self, name: str | None) -> str | None:
+        """The catalog id of the model a request names, by its id or as ``provider:name``."""
+        if name is None:
+            return None
+        spec = self.catalog.resolve(name)
+        return spec.id if spec is not None else name
 
     def _elapsed_ms(self, started: float) -> float:
         return max(0.0, (self._clock.now() - started) * 1000)

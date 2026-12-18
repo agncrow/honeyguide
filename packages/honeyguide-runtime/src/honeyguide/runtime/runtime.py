@@ -62,6 +62,18 @@ log = logging.getLogger("honeyguide.runtime")
 _RETRYABLE = (RunStatus.FAILED, RunStatus.ESCALATED, RunStatus.STOPPED)
 
 
+def _router_for(name: str, clock: Clock) -> ModelGateway:
+    """Build the router for a model named as ``provider:model``."""
+    try:
+        from honeyguide.routing import Router
+    except ImportError as exc:  # pragma: no cover - depends on what is installed
+        raise ConfigurationError(
+            f"the model {name!r} is named by a string, which needs honeyguide-routing: "
+            "pip install honeyguide-routing"
+        ) from exc
+    return Router.for_model(name, clock=clock)
+
+
 @dataclass(frozen=True)
 class _Trigger:
     event: str
@@ -72,13 +84,19 @@ class _Trigger:
 
 
 class Runtime:
-    """Durable execution of registered workflow graphs on one database."""
+    """Durable execution of registered workflow graphs on one database.
+
+    ``model`` answers every model call the runs make: a gateway such as a router, or a
+    model named as ``provider:model``, for example ``"anthropic:claude-sonnet-5-5"``. A
+    name builds a router for that one model with :meth:`Router.for_model
+    <honeyguide.routing.Router.for_model>`, and :meth:`close` closes it.
+    """
 
     def __init__(
         self,
         db: Database,
         *,
-        model: ModelGateway | None = None,
+        model: ModelGateway | str | None = None,
         actions: ActionGateway | None = None,
         memory: ContextProvider | None = None,
         connectors: Mapping[str, Connector] | None = None,
@@ -89,6 +107,9 @@ class Runtime:
     ) -> None:
         self.db = db
         self.clock: Clock = clock or SystemClock()
+        self._own_gateway: Any = None
+        if isinstance(model, str):
+            model = self._own_gateway = _router_for(model, self.clock)
         self.settings = settings or RuntimeSettings()
         self.store = RunStore(db, self.clock)
         self.registry = GraphRegistry()
@@ -121,6 +142,10 @@ class Runtime:
         return runtime
 
     async def close(self) -> None:
+        """Close the database if the runtime opened it, and the router if it built one."""
+        if self._own_gateway is not None:
+            gateway, self._own_gateway = self._own_gateway, None
+            await gateway.aclose()
         if self._owns_db:
             await self.db.close()
 
