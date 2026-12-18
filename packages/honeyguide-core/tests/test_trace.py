@@ -132,6 +132,37 @@ def test_visit_views_and_usage() -> None:
     assert trace.custom_events("other") == []
 
 
+def test_visits_are_in_canonical_order_whatever_the_journal_order() -> None:
+    base = make_trace()
+    events = list(base.events)
+
+    def started(visit: str, node: str, superstep: int) -> JournalEvent:
+        return JournalEvent(
+            run_id="run_1",
+            seq=len(events) + 1,
+            ts=200.0 + len(events),
+            type=EventType.NODE_STARTED.value,
+            visit=visit,
+            payload={"node": node, "kind": "function", "superstep": superstep},
+        )
+
+    # Parallel visits of superstep 1 reach the journal out of order, and a subgraph's inner
+    # visit is journaled before its sibling.
+    for visit, node in (("1.2:work", "work"), ("1.0:work", "work"), ("1.0:work/0.0:inner", "inner")):
+        events.append(started(visit, node, 1))
+    events.append(started("1.1:work", "work", 1))
+    trace = Trace(run=base.run, events=events)
+
+    assert [view.visit for view in trace.visits()] == [
+        "0.0:qualify",
+        "1.0:work",
+        "1.0:work/0.0:inner",
+        "1.1:work",
+        "1.2:work",
+    ]
+    assert trace.node_path() == ["qualify", "work", "inner", "work", "work"]
+
+
 def test_json_round_trip_and_fingerprint() -> None:
     trace = make_trace()
     again = Trace.from_json(trace.to_json())

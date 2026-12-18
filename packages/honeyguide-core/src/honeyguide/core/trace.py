@@ -256,6 +256,11 @@ class Trace(BaseModel):
         return sorted(self.calls(), key=lambda c: (visit_sort_key(c.visit), c.call))
 
     def visits(self) -> list[VisitView]:
+        """Node visits in canonical order: by superstep, then by task index.
+
+        Visits of one superstep run in parallel, so the order in which their events reach
+        the journal depends on timing. The canonical order does not.
+        """
         by_visit: dict[str, VisitView] = {}
         for event in self.events:
             if event.visit is None or not event.type.startswith("node."):
@@ -284,7 +289,7 @@ class Trace(BaseModel):
                 view.status = "failed"
                 view.ended_ts = event.ts
                 view.error = dict(payload.get("error") or {})
-        return list(by_visit.values())
+        return sorted(by_visit.values(), key=lambda view: visit_sort_key(view.visit))
 
     def trajectory(self) -> list[str]:
         """The run's path as a list of ``node/kind:name`` labels, in canonical order."""
@@ -292,7 +297,7 @@ class Trace(BaseModel):
 
     def node_path(self) -> list[str]:
         """Node names in the order they were visited."""
-        return [view.node for view in sorted(self.visits(), key=lambda v: visit_sort_key(v.visit))]
+        return [view.node for view in self.visits()]
 
     def model_calls(self) -> list[CallView]:
         return self.calls(CallKind.MODEL)
