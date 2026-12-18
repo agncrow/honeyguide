@@ -7,8 +7,10 @@ name: Release
 # the tag, and the workflow uploads the files and adds them to the release it finds.
 # Started by hand, the workflow only builds and checks the packages.
 #
-# The upload uses PyPI's trusted publishing: each of the seven projects on PyPI trusts
-# this repository, this workflow file and the environment "pypi". There is no token.
+# The upload uses PyPI's trusted publishing, so there is no token. Each of the seven
+# projects on PyPI trusts this repository, this workflow file and an environment of its
+# own: pypi for honeyguide, pypi-core for honeyguide-core, and so on. (PyPI accepts only
+# one pending publisher for the same workflow and environment.)
 
 on:
   push:
@@ -73,23 +75,42 @@ jobs:
           if-no-files-found: error
 
   pypi:
-    name: Upload the packages to PyPI
+    name: Upload ${{ matrix.package }} to PyPI
     needs: build
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { package: honeyguide, environment: pypi }
+          - { package: honeyguide-core, environment: pypi-core }
+          - { package: honeyguide-runtime, environment: pypi-runtime }
+          - { package: honeyguide-actions, environment: pypi-actions }
+          - { package: honeyguide-context, environment: pypi-context }
+          - { package: honeyguide-routing, environment: pypi-routing }
+          - { package: honeyguide-evals, environment: pypi-evals }
     environment:
-      name: pypi
-      url: https://pypi.org/project/honeyguide/${{ needs.build.outputs.version }}/
+      name: ${{ matrix.environment }}
+      url: https://pypi.org/project/${{ matrix.package }}/${{ needs.build.outputs.version }}/
     permissions:
       id-token: write
     steps:
       - uses: actions/download-artifact@v4
         with:
           name: dist
+      - name: Pick the wheel and the source distribution of this package
+        env:
+          PACKAGE: ${{ matrix.package }}
+        run: |
+          name="${PACKAGE//-/_}"
+          mkdir upload
+          mv dist/"$name"-*.whl dist/"$name"-*.tar.gz upload/
+          ls -l upload
       - name: Upload with trusted publishing
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
-          packages-dir: dist/
+          packages-dir: upload/
           # A run that is started again skips the files that are already on PyPI.
           skip-existing: true
 
