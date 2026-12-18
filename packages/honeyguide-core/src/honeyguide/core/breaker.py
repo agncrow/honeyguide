@@ -47,15 +47,15 @@ class CircuitBreaker:
         self._consecutive_failures = 0
         self._recent: deque[bool] = deque(maxlen=self.config.window)
         self._opened_at = 0.0
+        self._half_open_at = 0.0
         self._half_open_calls = 0
 
     @property
     def state(self) -> BreakerState:
-        if (
-            self._state is BreakerState.OPEN
-            and self._clock.now() - self._opened_at >= self.config.cooldown_seconds
-        ):
+        now = self._clock.now()
+        if self._state is BreakerState.OPEN and now - self._opened_at >= self.config.cooldown_seconds:
             self._state = BreakerState.HALF_OPEN
+            self._half_open_at = now
             self._half_open_calls = 0
         return self._state
 
@@ -73,10 +73,25 @@ class CircuitBreaker:
             return True
         if state is BreakerState.OPEN:
             return False
+        now = self._clock.now()
+        waited = now - self._half_open_at
+        if (
+            self._half_open_calls >= self.config.half_open_max_calls
+            and waited > 0
+            and waited >= self.config.cooldown_seconds
+        ):
+            # The trial calls never reported back (their caller died). Let new ones through.
+            self._half_open_calls = 0
+            self._half_open_at = now
         if self._half_open_calls < self.config.half_open_max_calls:
             self._half_open_calls += 1
             return True
         return False
+
+    def release(self) -> None:
+        """Give back a call that :meth:`allow` granted and that was never made."""
+        if self._state is BreakerState.HALF_OPEN and self._half_open_calls > 0:
+            self._half_open_calls -= 1
 
     def check(self) -> None:
         """Raise :class:`CircuitOpenError` unless a call may proceed."""

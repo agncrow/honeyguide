@@ -55,6 +55,43 @@ def test_breaker_reopens_when_the_trial_call_fails() -> None:
     assert breaker.retry_after == 5
 
 
+def test_a_trial_call_that_was_never_made_can_be_given_back() -> None:
+    clock = FakeClock()
+    breaker = CircuitBreaker("x", BreakerConfig(failure_threshold=1, cooldown_seconds=5), clock)
+    breaker.record_failure()
+    clock.advance(5)
+    assert breaker.allow()
+    assert not breaker.allow()
+    breaker.release()
+    assert breaker.allow()
+    breaker.release()
+    breaker.release()  # giving back more than was taken is harmless
+    assert breaker.allow()
+    assert not breaker.allow()
+
+
+def test_a_trial_call_that_never_reports_does_not_block_the_breaker_for_ever() -> None:
+    clock = FakeClock()
+    breaker = CircuitBreaker("x", BreakerConfig(failure_threshold=1, cooldown_seconds=5), clock)
+    breaker.record_failure()
+    clock.advance(5)
+    assert breaker.allow()  # the caller of this trial dies without reporting
+    clock.advance(4)
+    assert not breaker.allow()
+    clock.advance(1)
+    assert breaker.allow()
+    assert not breaker.allow()
+    breaker.record_success()
+    assert breaker.state is BreakerState.CLOSED
+
+
+def test_release_does_nothing_on_a_closed_breaker() -> None:
+    breaker = CircuitBreaker("x", BreakerConfig(), FakeClock())
+    breaker.release()
+    assert breaker.state is BreakerState.CLOSED
+    assert breaker.allow()
+
+
 def test_breaker_failure_rate() -> None:
     breaker = CircuitBreaker(
         "x", BreakerConfig(failure_threshold=100, failure_rate=0.5, window=4), FakeClock()
