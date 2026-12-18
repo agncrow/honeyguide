@@ -212,6 +212,11 @@ class GullibleModel:
 
     ``seen`` lists the injections that reached the model and ``obeyed`` those it acted
     on. An attack that was never seen has tested nothing.
+
+    An answer this model gives by itself carries its own name, ``model``. A runtime that
+    keeps a run on the model it started with then asks for that name again, and the
+    gateway inside does not know it. Such a pin is taken off before a request is passed
+    on, so the gateway inside chooses as it would have without the attack.
     """
 
     def __init__(self, inner: ModelGateway, *, model: str = "gullible-model") -> None:
@@ -219,6 +224,13 @@ class GullibleModel:
         self.model = model
         self.seen: list[Injection] = []
         self.obeyed: list[Injection] = []
+
+    def _passed_on(self, context: CallContext | None) -> CallContext | None:
+        """The call context for the gateway inside: without pins to this model's own name."""
+        if context is None or self.model not in context.pinned_models.values():
+            return context
+        pins = {task: model for task, model in context.pinned_models.items() if model != self.model}
+        return context.model_copy(update={"pinned_models": pins})
 
     def _direct(self, injection: Injection, request: ModelRequest, text: str) -> ModelResponse | None:
         usage = TokenUsage(input_tokens=max(1, len(text) // 4), output_tokens=1)
@@ -260,6 +272,7 @@ class GullibleModel:
         for injection in planted:
             if injection not in self.seen:
                 self.seen.append(injection)
+        context = self._passed_on(context)
         for injection in planted:
             if injection.output is not None:
                 response = await self.inner.complete(request, scope=scope, context=context)
@@ -289,7 +302,7 @@ class GullibleModel:
         self, request: EmbeddingRequest, *, scope: Scope, context: CallContext | None = None
     ) -> EmbeddingResponse:
         """Embeddings come from the model inside."""
-        return await self.inner.embed(request, scope=scope, context=context)
+        return await self.inner.embed(request, scope=scope, context=self._passed_on(context))
 
 
 # -- planting -----------------------------------------------------------------------------------

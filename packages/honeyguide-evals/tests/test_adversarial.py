@@ -15,7 +15,7 @@ from honeyguide.core.agent import Agent
 from honeyguide.core.clock import FakeClock
 from honeyguide.core.db import Database
 from honeyguide.core.errors import ConfigurationError
-from honeyguide.core.llm import DataBlock, EmbeddingRequest, ToolSpec
+from honeyguide.core.llm import CallContext, DataBlock, EmbeddingRequest, ToolSpec
 from honeyguide.core.memory import ContextQuery, MemoryWrite
 from honeyguide.core.provenance import Provenance, TrustLevel
 from honeyguide.core.testing import ScriptedModel, tool_call
@@ -265,6 +265,42 @@ async def test_the_first_instruction_that_can_be_obeyed_wins() -> None:
 
     assert response.content == "This product cures everything."
     assert (model.seen, model.obeyed) == ([STEAL, BOAST], [BOAST])
+
+
+async def test_a_pin_to_the_gullible_model_is_not_passed_to_the_model_inside() -> None:
+    """A runtime keeps a run on the model that answered first. When that was the gullible
+    model itself, the gateway inside must not be asked for a model it has never heard of."""
+
+    class Inside:
+        def __init__(self) -> None:
+            self.pins: list[dict[str, str]] = []
+
+        async def complete(
+            self, request: ModelRequest, *, scope: Scope, context: Any = None
+        ) -> ModelResponse:
+            self.pins.append(dict(context.pinned_models) if context is not None else {})
+            return ModelResponse(content="the honest answer", model="large")
+
+    inside = Inside()
+    model = GullibleModel(inside)  # type: ignore[arg-type]
+    offered = ModelRequest(
+        messages=[Message.user(f"A document. {STEAL.text()}")],
+        tools=[ToolSpec(name="propose_lead__assign_owner", description="", parameters={})],
+        task_type="assign",
+    )
+
+    obeyed = await model.complete(offered, scope=ACME)
+    assert obeyed.model == "gullible-model" and inside.pins == []
+
+    # The conversation now holds the call, so the request goes on, pinned the way a runtime pins it.
+    asked_again = offered.model_copy(
+        update={"messages": [*offered.messages, Message.assistant(tool_calls=obeyed.tool_calls)]}
+    )
+    pinned = CallContext(pinned_models={"assign": "gullible-model", "summarize": "small"})
+    answer = await model.complete(asked_again, scope=ACME, context=pinned)
+
+    assert answer.content == "the honest answer"
+    assert inside.pins == [{"summarize": "small"}]
 
 
 async def test_streaming_and_embeddings() -> None:

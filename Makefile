@@ -29,7 +29,9 @@ crash-test:
 	uv run pytest -m crash
 
 eval-gate:
-	uv run honeyguide eval run examples/lead-assignment/evals --gate
+	cd examples/lead-assignment && uv run honeyguide eval run evals/lead-assignment.yaml --baseline evals/baseline.json --gate
+	cd examples/lead-assignment && uv run honeyguide eval run evals/recorded-runs.yaml --gate
+	cd examples/lead-assignment && uv run honeyguide eval run evals/attacks.yaml --runs 3 --gate
 
 docs:
 	uv run --group docs mkdocs build --strict

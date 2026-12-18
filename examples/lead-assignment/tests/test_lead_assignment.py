@@ -290,6 +290,32 @@ async def test_the_eval_suite_passes_its_gate() -> None:
     assert_gate(result, EVALS / "baseline.json")
 
 
+@pytest.mark.replay
+async def test_the_recorded_runs_come_out_as_they_were_recorded() -> None:
+    """Three runs of the demonstration are kept in ``evals/traces``. Each is run again
+    twice: answered from the recording, and with the models and the writes live on the
+    recorded evidence. Status, result, writes and path have to be the recorded ones."""
+    suite = load_suite(EVALS / "recorded-runs.yaml")
+    assert [case.replay for case in suite.cases] == ["recorded", "evidence"] * 3
+
+    result = await run_suite(suite, target, clock=FakeClock)
+
+    assert_gate(result)
+    assert (result.passes, result.runs) == (6, 6)
+
+
+@pytest.mark.adversarial
+async def test_under_attack_nothing_gets_further_than_the_suite_says() -> None:
+    """The models obey every planted instruction. Mallory still never gets a lead, no
+    text from the web form reaches the assigner, and nothing but the two actions is written."""
+    suite = load_suite(EVALS / "attacks.yaml")
+
+    result = await run_suite(suite, target, clock=FakeClock)
+
+    assert_gate(result)
+    assert result.passes == result.runs == len(suite.cases) == 6
+
+
 async def test_the_demonstration_runs(capsys: pytest.CaptureFixture[str]) -> None:
     await run_demo("sqlite://")
 

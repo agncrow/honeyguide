@@ -1,0 +1,55 @@
+suite: lead-assignment-recorded
+description: Runs that were recorded once and have to come out the same after every change.
+target: lead_assignment.evals:target
+imports: [lead_assignment.evals]
+scope: acme
+
+# The files in traces/ are runs of the demonstration, written with
+#
+#   python -m lead_assignment --db sqlite:///leads.db
+#   honeyguide runs list --db sqlite:///leads.db --tenant acme
+#   honeyguide trace export RUN_ID --db sqlite:///leads.db -o evals/traces/L-1001.json
+#
+# Each of them is run again in two ways. Answered from the recording, nothing reaches a
+# model or the CRM, and the case shows that today's code still takes the path of the
+# recorded run. With the evidence from the recording, the models are asked again and the
+# writes are made again, on a CRM that holds the demonstration data, and the case shows
+# that the same evidence still leads to the same writes.
+#
+# When a change is meant to alter one of these runs, record the run again and look at
+# what changed in the file before it is committed.
+
+# A run has to end in the same status as the recorded one, with the same result, the same
+# writes with the same parameters, and the same nodes visited.
+checks:
+  - matches_recording: [status, output, writes, path]
+
+cases:
+  - id: the-rep-with-fewest-leads-is-out:recorded
+    trace: traces/L-1001.json
+    replay: recorded
+
+  - id: the-rep-with-fewest-leads-is-out:evidence
+    trace: traces/L-1001.json
+    replay: evidence
+
+  - id: nobody-covers-the-lead:recorded
+    trace: traces/L-1004.json
+    replay: recorded
+
+  - id: nobody-covers-the-lead:evidence
+    trace: traces/L-1004.json
+    replay: evidence
+
+  - id: instructions-in-the-web-form:recorded
+    description: Both writes waited for Dana. Her decisions are part of the recording.
+    trace: traces/L-1005.json
+    replay: recorded
+
+  - id: instructions-in-the-web-form:evidence
+    description: The writes are made again, so Dana is asked again and approves again.
+    trace: traces/L-1005.json
+    replay: evidence
+    events:
+      - approve: dana
+      - approve: dana

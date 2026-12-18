@@ -74,6 +74,42 @@ jobs:
           path: coverage.xml
           if-no-files-found: ignore
 
+  eval-gate:
+    name: Eval gate
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: examples/lead-assignment
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.13"
+          enable-cache: true
+      - run: uv sync --all-groups
+        working-directory: .
+      # The reference application's suites, run the way a project of yours would run its own.
+      # A change that makes a case fail more often than its baseline fails the build.
+      - name: The routing cases, compared with the baseline
+        run: >-
+          uv run honeyguide eval run evals/lead-assignment.yaml
+          --baseline evals/baseline.json --gate
+          --out eval-results/lead-assignment.json --report eval-results/lead-assignment.html
+      - name: The recorded runs, replayed on this commit
+        run: >-
+          uv run honeyguide eval run evals/recorded-runs.yaml --gate
+          --out eval-results/recorded-runs.json --report eval-results/recorded-runs.html
+      - name: The attacks, with models that obey every planted instruction
+        run: >-
+          uv run honeyguide eval run evals/attacks.yaml --runs 3 --gate
+          --out eval-results/attacks.json --report eval-results/attacks.html
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-results
+          path: examples/lead-assignment/eval-results
+          if-no-files-found: ignore
+
   docs:
     name: Build documentation
     runs-on: ubuntu-latest
