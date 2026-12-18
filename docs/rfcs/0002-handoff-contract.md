@@ -120,6 +120,48 @@ Rules:
    it, and envelopes stored under the old name no longer open. Do not move or rename a
    handoff class while runs that hold it are parked.
 
+## Constrained handoffs
+
+A handoff type may declare `constrained: ClassVar[bool] = True`. Such a type promises
+that no value in its payload can hold free text, and the runtime relies on that promise
+when it labels the receiver's data.
+
+```python
+class QualifiedLead(Handoff):
+    constrained: ClassVar[bool] = True
+    lead_id: str = Field(pattern=r"^[A-Za-z0-9-]+$", max_length=40)
+    segment: Literal["smb", "mid_market", "enterprise"]
+    score: int = Field(ge=0, le=100)
+```
+
+Rules:
+
+1. Every field of a constrained type is a constrained value: an integer, a number, a
+   boolean, null, an enum or constant, a string whose JSON Schema has one of the
+   formats `date`, `date-time`, `time`, `duration` or `uuid`, or a string with a
+   `pattern` that starts with `^` and ends with `$` and a `maxLength` of at most 128
+   (`MAX_CONSTRAINED_STRING`). Arrays and objects are constrained when all their items
+   and declared properties are. An object that allows properties it does not declare is
+   not, because its keys are text.
+2. The check runs on the JSON Schema of the type when the class is defined, and again
+   when the first handoff of the type is put into an envelope. A type that fails it
+   raises `ConfigurationError`, and the message names every path that can hold free
+   text.
+3. In a constrained handoff `reason` is empty and `context_refs` is empty. A payload
+   that sets either is invalid. The handoff tool an agent is given for a constrained
+   type does not have the two parameters.
+4. When a constrained handoff is put into an envelope, every label of the sender's
+   provenance is marked `constrained`. No source is dropped: the receiver's proposals
+   still name them. `Provenance.has_untrusted_text()` does not count a label that is
+   marked.
+5. The check is about the shape of the type. It does not judge how strict a pattern is,
+   and it does not make a value correct. A constrained value chosen under the influence
+   of hostile text is still a value the type allows.
+
+The promise covers the envelope only. A sender that also writes into the state in the
+same visit puts its unmarked labels on the fields it writes, and the receiver starts
+with those too (rule 3 of [Sending and receiving](#sending-and-receiving)).
+
 ## Not covered
 
 Handoffs between runs, and handoffs to agents outside Honeyguide, are outside this RFC.

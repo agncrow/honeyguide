@@ -30,8 +30,9 @@ from honeyguide.core import (
     Trace,
     stable_id,
 )
+from honeyguide.core import handoff as handoff_module
 from honeyguide.core import state as state_module
-from honeyguide.core.handoff import FORBIDDEN_HANDOFF_FIELDS
+from honeyguide.core.handoff import FORBIDDEN_HANDOFF_FIELDS, MAX_CONSTRAINED_STRING
 from honeyguide.runtime.store import Checkpoint
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -141,6 +142,15 @@ def test_the_action_id_comes_from_the_run_the_visit_and_the_call() -> None:
     assert record["action_id"] == stable_id("act", origin["run_id"], origin["visit"], str(origin["call_seq"]))
     assert record["idempotency_key"] == record["action_id"]
     assert load("action-result.json")["action_id"] == record["action_id"]
+
+
+def test_the_handoff_rfc_gives_the_limits_of_a_constrained_handoff() -> None:
+    text = rfc("0002")
+    assert named(text) >= handoff_module._CONSTRAINED_FORMATS
+    assert "`MAX_CONSTRAINED_STRING`" in text
+    assert f"`maxLength` of at most {MAX_CONSTRAINED_STRING}" in text
+    guide = " ".join((ROOT / "docs" / "guides" / "agents.md").read_text().split())
+    assert f"`max_length` of at most {MAX_CONSTRAINED_STRING}" in guide
 
 
 def test_the_handoff_rfc_names_the_fields_a_handoff_may_not_have() -> None:

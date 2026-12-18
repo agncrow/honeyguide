@@ -154,6 +154,10 @@ A handoff can never carry the tenant or the principal. The runtime injects both 
 request that started the run, and a `Handoff` class that declares such a field is
 rejected when it is defined.
 
+A handoff type can also be declared *constrained*: it then has no field that could hold
+free text, and the receiver's data counts as not influenced by text the sender read. See
+[constrained handoffs](agents.md#constrained-handoffs).
+
 ### Ready-made shapes
 
 Three helpers build common graphs:

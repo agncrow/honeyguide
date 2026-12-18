@@ -35,6 +35,7 @@ EXAMPLES: dict[str, list[object]] = {
         "first_action",
         "approve_a_change",
         "untrusted_text",
+        "constrained_values",
         "outside_a_workflow",
         "when_the_target_misbehaves",
         pytest.param("crash_during_a_write", marks=pytest.mark.crash),

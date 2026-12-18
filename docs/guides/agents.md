@@ -126,6 +126,12 @@ The labels are what lets a policy say "a change that was influenced by external 
 text needs a person's approval". That is the default policy of
 [governed write-back](write-back.md#where-the-data-came-from).
 
+An agent that reads such text and an agent that writes are therefore best kept apart.
+The first passes its findings on in a [constrained handoff](#constrained-handoffs), a
+message with no room for text, and the second proposes the change without having seen
+the text. [When text should inform a change](write-back.md#constrained-values) shows
+this, and the quarantine block that does the same inside one node.
+
 ## Proposing changes
 
 An agent changes a system of record by proposing a governed action. Name the actions it
@@ -189,6 +195,44 @@ cannot hand work to another tenant or act as another user.
 Change `schema_version` whenever the meaning or the shape of a handoff changes, and
 override the class method `upgrade` so that a message written by the older version can
 still be read.
+
+### Constrained handoffs
+
+An agent that reads what a stranger wrote can be talked into things. A handoff with a
+text field would carry the stranger's words to the next agent, and the labels of the
+text go with it, so a change the next agent proposes counts as influenced by free text
+from outside. A handoff type that sets `constrained = True` has no room for text:
+
+```python
+--8<-- "examples/write-back/constrained_values.py:handoff"
+```
+
+In a constrained handoff type every field has to be one of these, or a list, a tuple or
+a nested model made of them. Each may be optional.
+
+- an `int`, a `float` or a `bool`;
+- an enum or a `Literal`;
+- a date, a date with a time, a time, a duration or a UUID;
+- a string with a `pattern` that starts with `^` and ends with `$`, and a `max_length`
+  of at most 128.
+
+A class with any other field raises `ConfigurationError` when it is defined, and the
+message names the fields that can hold free text. A plain `str`, a string with a length
+limit only, a `dict` and `Any` are all refused. The two fields every handoff has,
+`reason` and `context_refs`, must stay empty, and the tool the model is given for the
+handoff does not offer them.
+
+In return the receiver starts with the sender's sources marked as constrained. They
+stay on record as sources of whatever the receiver proposes, and the default policy of
+governed write-back no longer counts them as free text from outside. The run in
+[When text should inform a change](write-back.md#constrained-values) shows these two
+agents next to the same two with a handoff that has a text field.
+
+This only holds when the text reaches the receiver in no other way. The sender must not
+write into the state in the visit in which it read the text, and the text must not be in
+the state already, because every node starts with the labels of the whole state. The
+values themselves can still be wrong, and a loose pattern such as `^.*$` lets a sentence
+through. The same section has the details.
 
 For a team of specialists coordinated by one agent, `supervisor(...)` builds the graph:
 the supervisor hands work to a specialist, the specialist returns control, and the loop

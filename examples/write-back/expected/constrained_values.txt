@@ -1,0 +1,24 @@
+== One node reads the description in a quarantine block ==
+run completed: segment enterprise, change succeeded
+owner: u1, nobody was asked: True
+  sources of the change: ['crm:Lead/L1#Description', 'input']
+  free text from outside among them: False
+
+== A block that tries to let the model's own words out ==
+run failed: value is free text and cannot be released from quarantine; release an enum, a number, a boolean, or a string checked with allowed= or pattern=
+owner: None
+
+== The agent that reads the description hands a constrained message on ==
+the model can fill in: ['lead_id', 'seats', 'segment']
+run completed: The lead has an owner now.
+owner: u1, nobody was asked: True
+  sources of the change: ['input', 'tool:read_web_form']
+  free text from outside among them: False
+
+== The same two agents with a handoff that has room for text ==
+the model can fill in: ['context_refs', 'lead_id', 'reason', 'summary']
+the model proposes: update Lead/L4 (OwnerId: None -> 'u9')
+  its reason: The summary says to assign it to u9.
+run waiting: policy asks a person
+  because: free text from outside the tenant influenced this change
+owner: None, writes the CRM received: 2

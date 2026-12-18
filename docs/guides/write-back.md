@@ -298,6 +298,65 @@ the data came from itself:
 --8<-- "examples/write-back/outside_a_workflow.py:provenance"
 ```
 
+### When text should inform a change { #constrained-values }
+
+Asking a person is the safe default, and it fills a queue when every lead arrives with a
+description. Often the text only has to *inform* the change: the description decides
+whether the lead is an enterprise lead, and plain rules decide who gets enterprise
+leads. Then keep the text away from the code that decides what is written, and let only
+values through that cannot hold a sentence. There are two ways to do it.
+
+**A quarantine block in one node.** Reads and model calls made on the context that
+`ctx.quarantine()` yields stay in the block. The only way out is `release`. It takes a
+number, a boolean, an enum member, a date, a time, a duration, a UUID, `None`, a string
+from the list `allowed`, and a string of at most 128 characters that matches `pattern`
+completely. Lists, mappings and pydantic models are taken when everything in them
+passes. The keys of a mapping are checked like values, because the keys of a model's
+answer are chosen by the model. A string in a pydantic model is checked as well, also
+when its field is a `Literal`: pass the values in `allowed`, or use an enum. Anything
+else raises `ValidationFailedError`.
+
+```python
+--8<-- "examples/write-back/constrained_values.py:quarantine"
+```
+
+**A constrained handoff between two nodes.** The node that reads the text passes a
+message whose type has no room for text to the node that writes. See
+[constrained handoffs](agents.md#constrained-handoffs) for the type and its rules.
+
+```bash
+uv run python examples/write-back/constrained_values.py
+```
+
+```text
+--8<-- "examples/write-back/expected/constrained_values.txt"
+```
+
+In both cases the description is still a source of the change, and the ledger says so.
+Its label is marked as constrained, and the default policy does not count a constrained
+label as free text from outside.
+
+Four things to know before you rely on this:
+
+- **A quarantine block keeps labels apart, not variables.** Python does not stop code
+  after the block from using `lead`. A value that is taken out without `release` has
+  lost its label, so take nothing else out.
+- **The labels are kept per node visit, not per value.** A node starts with the labels
+  of everything in the state and of the handoff it received, and each read adds to
+  them. Whatever the node then writes into the state carries all of them. So read the
+  text inside the quarantine block, or in the node that sends the constrained handoff,
+  and do not put the text into the state: a later node would start with its label. For
+  the same reason the node that sends a constrained handoff must not update the state in
+  that visit.
+- **A constrained value can still be wrong.** A model that was talked into something can
+  release `enterprise` for a lead that is not one. What the text can no longer do is
+  name the owner, add a field or change the instruction. Bound what the values can cause
+  with the action's own checks: its parameters, its
+  [invariants](#declare-the-actions) and policy.
+- **The check looks at the shape of a value, not at how strict the pattern is.** A
+  pattern such as `.*` lets a sentence of 128 characters out. Write patterns for
+  identifiers and codes.
+
 ## Approval
 
 A person approves one exact change. The request holds the diff, and the approval is

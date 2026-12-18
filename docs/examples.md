@@ -165,6 +165,7 @@ These scripts change records in the simulated CRM through the action plane. The
 | [`first_action.py`](#a-first-governed-write) | Declaring an action, proposing it from a node, and reading the ledger. |
 | [`approve_a_change.py`](#approve-a-change) | A person approves one exact change, and is asked again when the record changes. |
 | [`untrusted_text.py`](#untrusted-text) | An agent is told what to do by text in a record, and policy sends the change to a person. |
+| [`constrained_values.py`](#constrained-values) | Text from an outsider informs a change without steering it: a quarantine block, and a handoff with no room for text. |
 | [`outside_a_workflow.py`](#outside-a-workflow) | The action plane without the runtime: idempotency keys, policy rules, shadow mode and guards. |
 | [`when_the_target_misbehaves.py`](#when-the-target-misbehaves) | Lost responses, rate limits, outages, an outcome nobody can know, and undoing a write. |
 | [`crash_during_a_write.py`](#a-crash-during-a-write) | A worker process is killed on both sides of a write, and the record is changed once. |
@@ -219,6 +220,29 @@ uv run python examples/write-back/untrusted_text.py
 
 ```text
 --8<-- "examples/write-back/expected/untrusted_text.txt"
+```
+
+### Constrained values
+
+The same description and the same scripted model as above. This time the text is read
+in a quarantine block, or by an agent that can only pass on a segment and a number, so
+the code that chooses the owner never has it. The last part shows the same two agents
+with a handoff that has a text field: the instruction travels along, and policy asks a
+person. [When text should inform a change](guides/write-back.md#constrained-values) and
+[constrained handoffs](guides/agents.md#constrained-handoffs) explain both ways.
+
+```bash
+uv run python examples/write-back/constrained_values.py
+```
+
+??? example "Source"
+
+    ```python
+    --8<-- "examples/write-back/constrained_values.py"
+    ```
+
+```text
+--8<-- "examples/write-back/expected/constrained_values.txt"
 ```
 
 ### Outside a workflow

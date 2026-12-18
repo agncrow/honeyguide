@@ -12,8 +12,10 @@ node visit. The accumulated taint is attached to any action the node proposes.
 from __future__ import annotations
 
 import copy
+import datetime
 import enum
 import re
+import uuid
 from abc import ABC, abstractmethod
 from collections.abc import Awaitable, Callable, Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
@@ -45,6 +47,8 @@ T = TypeVar("T")
 RunMode = Literal["live", "shadow", "eval", "replay"]
 
 _MAX_RELEASED_STRING = 128
+# Values of these types have a fixed shape. None of them can hold a sentence.
+_SHAPED = (bool, int, float, enum.Enum, datetime.date, datetime.time, datetime.timedelta, uuid.UUID)
 
 
 class TaintCell:
@@ -75,7 +79,7 @@ def _check_constrained(
     value: Any, *, allowed: Collection[str] | None, pattern: re.Pattern[str] | None, path: str = "value"
 ) -> None:
     """Raise unless ``value`` is a constrained value that cannot carry free-text instructions."""
-    if value is None or isinstance(value, bool | int | float | enum.Enum):
+    if value is None or isinstance(value, _SHAPED):
         return
     if isinstance(value, str):
         if allowed is not None and value in allowed:
@@ -90,12 +94,17 @@ def _check_constrained(
         for index, item in enumerate(value):
             _check_constrained(item, allowed=allowed, pattern=pattern, path=f"{path}[{index}]")
         return
+    if isinstance(value, BaseModel):
+        # The names of declared fields come from the class. Anything else came with the data.
+        for name in type(value).model_fields:
+            _check_constrained(getattr(value, name), allowed=allowed, pattern=pattern, path=f"{path}.{name}")
+        if value.model_extra:
+            _check_constrained(value.model_extra, allowed=allowed, pattern=pattern, path=path)
+        return
     if isinstance(value, Mapping):
         for key, item in value.items():
-            _check_constrained(item, allowed=allowed, pattern=pattern, path=f"{path}.{key}")
-        return
-    if isinstance(value, BaseModel):
-        for key, item in value.model_dump().items():
+            # Whoever wrote the text may have chosen the key, so it is checked like a value.
+            _check_constrained(key, allowed=allowed, pattern=pattern, path=f"a key of {path}")
             _check_constrained(item, allowed=allowed, pattern=pattern, path=f"{path}.{key}")
         return
     raise ValidationFailedError(f"{path} of type {type(value).__name__} cannot be released from quarantine")
@@ -141,6 +150,9 @@ class Context(ABC):
                 segment = q.release(response.parsed["segment"], allowed={"smb", "enterprise"})
 
         The released value still carries its sources, marked ``constrained``.
+
+        The block keeps labels apart, not variables: a value that is carried out of the
+        block without :meth:`release` loses its label. Take nothing else out.
         """
         child = copy.copy(self)
         child._taint_cell = TaintCell(parent=self._taint_cell)
@@ -148,7 +160,15 @@ class Context(ABC):
         yield child
 
     def release(self, value: T, *, allowed: Collection[str] | None = None, pattern: str | None = None) -> T:
-        """Release a constrained value from a quarantine block into the enclosing context."""
+        """Release a constrained value from a quarantine block into the enclosing context.
+
+        Accepted are ``None``, numbers, booleans, enum members, dates, times, durations and
+        UUIDs, a string that is in ``allowed``, and a string of at most 128 characters that
+        matches ``pattern`` completely. Lists, tuples, sets, mappings and pydantic models
+        are accepted when everything in them is. The keys of a mapping, and fields of a
+        model that its class does not declare, are checked like values. Anything else
+        raises :class:`~honeyguide.core.errors.ValidationFailedError`.
+        """
         parent: Context | None = getattr(self, "_quarantine_parent", None)
         if parent is None:
             raise ValidationFailedError("release() can only be called on a context created by quarantine()")
