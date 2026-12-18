@@ -21,7 +21,7 @@ from .actions import actions
 from .models import CATALOG, POLICY, scripted_provider
 from .workflow import build_graph
 
-__all__ = ["App", "build_app"]
+__all__ = ["App", "build_app", "build_router"]
 
 
 @dataclass
@@ -44,6 +44,25 @@ class App:
         if self.router is not None:
             await self.router.aclose()
         await self.runtime.db.close()
+
+
+def build_router(db: Database, clock: Clock | None = None) -> Router:
+    """The model router of the application, on its scripted provider.
+
+    :func:`build_app` uses it unless it is given another model gateway. It is a function
+    of its own for whoever wants to put something around the router, for example a
+    gateway that counts calls, and pass that to :func:`build_app` as ``model``. Its
+    tables are created by :func:`build_app`.
+    """
+    clock = clock or SystemClock()
+    return Router(
+        CATALOG,
+        [scripted_provider(clock)],
+        policy=POLICY,
+        quality=DbQualityStore(db, clock),  # pass rates from eval runs
+        ledger=DbSpendLedger(db),  # spending, shared by every worker
+        clock=clock,
+    )
 
 
 async def build_app(
@@ -74,14 +93,7 @@ async def build_app(
 
     router = None
     if model is None:
-        router = Router(
-            CATALOG,
-            [scripted_provider(clock)],
-            policy=POLICY,
-            quality=DbQualityStore(db, clock),  # pass rates from eval runs
-            ledger=DbSpendLedger(db),  # spending, shared by every worker
-            clock=clock,
-        )
+        router = build_router(db, clock)
         model = router
 
     runtime = Runtime(
