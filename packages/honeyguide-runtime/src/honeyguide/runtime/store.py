@@ -1,0 +1,930 @@
+"""Persistence for runs: the queue, leases, the journal, signals, schedules and limits.
+
+Everything here is plain SQL against :class:`honeyguide.core.db.Database`. Three ideas
+carry the design:
+
+* **The run row is the queue.** A run is claimable when it is queued and due, when it is
+  waiting and its timer fired or a signal arrived, or when it is running under a lease that
+  expired (its worker died). Claiming uses ``FOR UPDATE SKIP LOCKED`` on Postgres.
+* **Every write is fenced.** A worker holds a lease (owner + token). Each journal append
+  and each state change checks the lease in the same statement, so a worker that lost its
+  lease cannot write, even if it has not noticed yet.
+* **The journal is append-only**, with a per-run sequence number allocated in the same
+  statement that checks the lease.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from honeyguide.core.budget import Budget, BudgetUsage
+from honeyguide.core.canonical import from_json, to_json
+from honeyguide.core.clock import Clock, SystemClock
+from honeyguide.core.db import Database, expand_in
+from honeyguide.core.errors import LeaseLostError, NotFoundError
+from honeyguide.core.handoff import HandoffEnvelope
+from honeyguide.core.ids import new_id
+from honeyguide.core.journal import EventType, JournalEvent, RunRecord, RunStatus
+from honeyguide.core.scope import Principal, Scope
+
+__all__ = ["Checkpoint", "Lease", "NewEvent", "RunStore", "ScheduleRecord", "StoredRun", "TaskRecord"]
+
+
+class TaskRecord(BaseModel):
+    """One node visit that is due, as stored in a checkpoint."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    visit: str
+    node: str
+    source: str | None = None
+    handoff: HandoffEnvelope | None = None
+
+
+class Checkpoint(BaseModel):
+    """Where a run stands after its last committed superstep."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    seq: int = 0
+    """Journal sequence number of the commit. Later events belong to the superstep in flight."""
+    superstep: int = 0
+    state: dict[str, Any] = Field(default_factory=dict)
+    tasks: list[TaskRecord] = Field(default_factory=list)
+    joins: dict[str, list[str]] = Field(default_factory=dict)
+    taint: dict[str, Any] = Field(default_factory=dict)
+    """Provenance per state field, as dumped :class:`~honeyguide.core.provenance.Provenance`."""
+
+
+@dataclass(frozen=True)
+class Lease:
+    """Proof that a worker owns a run right now."""
+
+    run_id: str
+    owner: str
+    token: int
+
+
+@dataclass(frozen=True)
+class NewEvent:
+    type: str
+    visit: str | None = None
+    payload: Mapping[str, Any] | None = None
+
+
+class StoredRun(BaseModel):
+    """A run row: the public record plus scheduling and lease details."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    record: RunRecord
+    checkpoint: Checkpoint
+    priority: int = 0
+    lease_owner: str | None = None
+    lease_token: int = 0
+    lease_expires_at: float | None = None
+    cancel_requested: bool = False
+    signal_pending: bool = False
+
+
+class ScheduleRecord(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    schedule_id: str
+    tenant_id: str
+    principal: Principal
+    workflow: str
+    workflow_version: str | None = None
+    input: dict[str, Any] = Field(default_factory=dict)
+    cron: str | None = None
+    interval_seconds: float | None = None
+    next_fire_at: float
+    enabled: bool = True
+    last_run_id: str | None = None
+
+
+_RUNNABLE = """(
+        (r.status = 'queued' AND (r.wake_at IS NULL OR r.wake_at <= :now))
+     OR (r.status = 'waiting' AND ((r.wake_at IS NOT NULL AND r.wake_at <= :now) OR r.signal_pending = 1))
+     OR (r.status = 'running' AND r.lease_expires_at < :now)
+)"""
+
+_RUN_COLUMNS = (
+    "run_id, tenant_id, principal, account_id, workflow, workflow_version, status, mode, input, checkpoint, "
+    "result, error, pins, budget, usage, tags, parent_run_id, idempotency_key, priority, wake_at, waiting_on, "
+    "signal_pending, lease_owner, lease_token, lease_expires_at, cancel_requested, attempts, created_at, "
+    "started_at, ended_at, updated_at"
+)
+
+
+class RunStore:
+    """SQL access to runs and their journal."""
+
+    def __init__(self, db: Database, clock: Clock | None = None) -> None:
+        self.db = db
+        self.clock = clock or SystemClock()
+
+    # -- runs ---------------------------------------------------------------------------
+
+    async def create_run(
+        self,
+        *,
+        scope: Scope,
+        workflow: str,
+        workflow_version: str,
+        input: Mapping[str, Any],
+        checkpoint: Checkpoint,
+        mode: str = "live",
+        budget: Budget | None = None,
+        tags: Mapping[str, str] | None = None,
+        parent_run_id: str | None = None,
+        idempotency_key: str | None = None,
+        priority: int = 0,
+        start_at: float | None = None,
+        run_id: str | None = None,
+        created_payload: Mapping[str, Any] | None = None,
+    ) -> tuple[StoredRun, bool]:
+        """Create a run. Returns the run and whether it was newly created.
+
+        With an ``idempotency_key``, a second call for the same tenant and key returns the
+        existing run instead of creating another.
+        """
+        if idempotency_key is not None:
+            existing = await self._find_by_idempotency_key(scope.tenant_id, idempotency_key)
+            if existing is not None:
+                return existing, False
+
+        now = self.clock.now()
+        run_id = run_id or new_id("run")
+        params = {
+            "run_id": run_id,
+            "tenant_id": scope.tenant_id,
+            "principal": to_json(scope.principal),
+            "account_id": scope.account_id,
+            "workflow": workflow,
+            "workflow_version": workflow_version,
+            "status": RunStatus.QUEUED.value,
+            "mode": mode,
+            "input": to_json(dict(input)),
+            "checkpoint": to_json(checkpoint.model_copy(update={"seq": 1})),
+            "pins": "{}",
+            "budget": to_json(budget) if budget is not None else None,
+            "usage": to_json(BudgetUsage()),
+            "tags": to_json(dict(tags or {})),
+            "parent_run_id": parent_run_id,
+            "idempotency_key": idempotency_key,
+            "priority": priority,
+            "wake_at": start_at,
+            "waiting_on": "[]",
+            "now": now,
+        }
+        try:
+            async with self.db.transaction():
+                await self.db.execute(
+                    """
+                    INSERT INTO hg_runs (
+                        run_id, tenant_id, principal, account_id, workflow, workflow_version, status, mode,
+                        input, checkpoint, pins, budget, usage, tags, parent_run_id, idempotency_key, priority,
+                        wake_at, waiting_on, next_seq, created_at, updated_at
+                    ) VALUES (
+                        :run_id, :tenant_id, :principal, :account_id, :workflow, :workflow_version, :status, :mode,
+                        :input, :checkpoint, :pins, :budget, :usage, :tags, :parent_run_id, :idempotency_key,
+                        :priority, :wake_at, :waiting_on, 2, :now, :now
+                    )
+                    """,
+                    params,
+                )
+                await self.db.execute(
+                    "INSERT INTO hg_journal (run_id, seq, ts, type, visit, payload) "
+                    "VALUES (:run_id, 1, :ts, :type, NULL, :payload)",
+                    {
+                        "run_id": run_id,
+                        "ts": now,
+                        "type": EventType.RUN_CREATED.value,
+                        "payload": to_json(dict(created_payload or {})),
+                    },
+                )
+        except Exception:
+            if idempotency_key is not None:
+                existing = await self._find_by_idempotency_key(scope.tenant_id, idempotency_key)
+                if existing is not None:
+                    return existing, False
+            raise
+        return await self.get_run(run_id), True
+
+    async def _find_by_idempotency_key(self, tenant_id: str, key: str) -> StoredRun | None:
+        row = await self.db.fetch_one(
+            f"SELECT {_RUN_COLUMNS} FROM hg_runs WHERE tenant_id = :tenant_id AND idempotency_key = :key",  # noqa: S608
+            {"tenant_id": tenant_id, "key": key},
+        )
+        return self._to_run(row) if row else None
+
+    async def get_run(self, run_id: str, *, tenant_id: str | None = None) -> StoredRun:
+        """Load a run. With ``tenant_id``, a run of another tenant is reported as not found."""
+        row = await self.db.fetch_one(
+            f"SELECT {_RUN_COLUMNS} FROM hg_runs WHERE run_id = :run_id",  # noqa: S608
+            {"run_id": run_id},
+        )
+        if row is None or (tenant_id is not None and row["tenant_id"] != tenant_id):
+            raise NotFoundError(f"run {run_id!r} not found")
+        return self._to_run(row)
+
+    async def list_runs(
+        self,
+        *,
+        tenant_id: str,
+        status: RunStatus | str | None = None,
+        workflow: str | None = None,
+        parent_run_id: str | None = None,
+        limit: int = 50,
+    ) -> list[StoredRun]:
+        clauses = ["tenant_id = :tenant_id"]
+        params: dict[str, Any] = {"tenant_id": tenant_id, "limit": limit}
+        if status is not None:
+            clauses.append("status = :status")
+            params["status"] = str(status.value if isinstance(status, RunStatus) else status)
+        if workflow is not None:
+            clauses.append("workflow = :workflow")
+            params["workflow"] = workflow
+        if parent_run_id is not None:
+            clauses.append("parent_run_id = :parent_run_id")
+            params["parent_run_id"] = parent_run_id
+        rows = await self.db.fetch_all(
+            f"SELECT {_RUN_COLUMNS} FROM hg_runs WHERE {' AND '.join(clauses)} "  # noqa: S608
+            "ORDER BY created_at DESC, run_id DESC LIMIT :limit",
+            params,
+        )
+        return [self._to_run(row) for row in rows]
+
+    @staticmethod
+    def _to_run(row: Mapping[str, Any]) -> StoredRun:
+        checkpoint = Checkpoint.model_validate(from_json(row["checkpoint"]))
+        budget_raw = from_json(row["budget"])
+        record = RunRecord(
+            run_id=row["run_id"],
+            tenant_id=row["tenant_id"],
+            principal=Principal.model_validate(from_json(row["principal"])),
+            account_id=row["account_id"],
+            workflow=row["workflow"],
+            workflow_version=row["workflow_version"],
+            status=RunStatus(row["status"]),
+            mode=row["mode"],
+            input=from_json(row["input"]) or {},
+            state=checkpoint.state,
+            result=from_json(row["result"]),
+            error=from_json(row["error"]),
+            pins=from_json(row["pins"]) or {},
+            budget=Budget.model_validate(budget_raw) if budget_raw is not None else None,
+            usage=BudgetUsage.model_validate(from_json(row["usage"]) or {}),
+            tags=from_json(row["tags"]) or {},
+            parent_run_id=row["parent_run_id"],
+            idempotency_key=row["idempotency_key"],
+            superstep=checkpoint.superstep,
+            attempts=int(row["attempts"]),
+            wake_at=row["wake_at"],
+            waiting_on=from_json(row["waiting_on"]) or [],
+            created_at=float(row["created_at"]),
+            started_at=row["started_at"],
+            ended_at=row["ended_at"],
+            updated_at=float(row["updated_at"]),
+        )
+        return StoredRun(
+            record=record,
+            checkpoint=checkpoint,
+            priority=int(row["priority"]),
+            lease_owner=row["lease_owner"],
+            lease_token=int(row["lease_token"]),
+            lease_expires_at=row["lease_expires_at"],
+            cancel_requested=bool(row["cancel_requested"]),
+            signal_pending=bool(row["signal_pending"]),
+        )
+
+    # -- claiming -------------------------------------------------------------------------
+
+    async def claim(
+        self,
+        owner: str,
+        *,
+        limit: int,
+        lease_seconds: float,
+        workflows: Sequence[str] | None = None,
+        default_max_concurrency: int = 1_000_000,
+    ) -> list[Lease]:
+        """Claim up to ``limit`` runnable runs, fairly across tenants.
+
+        Candidates are ordered round-robin by tenant (weighted), then by priority, and a
+        tenant that is at its concurrency limit or paused is skipped. That keeps one
+        tenant's bulk backfill from starving another tenant's interactive request.
+        """
+        if limit <= 0:
+            return []
+        now = self.clock.now()
+        params: dict[str, Any] = {"now": now, "limit": limit, "default_max": default_max_concurrency}
+        workflow_filter = ""
+        if workflows is not None:
+            clause, extra = expand_in("wf", list(workflows))
+            workflow_filter = f"AND r.workflow IN ({clause})"
+            params.update(extra)
+
+        async with self.db.transaction():
+            candidates = await self.db.fetch_all(
+                f"""
+                WITH running AS (
+                    SELECT tenant_id, COUNT(*) AS c FROM hg_runs
+                    WHERE status = 'running' AND lease_expires_at >= :now
+                    GROUP BY tenant_id
+                ),
+                cand AS (
+                    SELECT r.run_id, r.priority, r.created_at,
+                           ROW_NUMBER() OVER (
+                               PARTITION BY r.tenant_id
+                               ORDER BY r.priority DESC, COALESCE(r.wake_at, 0), r.created_at, r.run_id
+                           ) AS rn,
+                           COALESCE(running.c, 0) AS running_c,
+                           COALESCE(l.max_concurrency, :default_max) AS cap,
+                           COALESCE(l.weight, 1.0) AS weight
+                    FROM hg_runs r
+                    LEFT JOIN running ON running.tenant_id = r.tenant_id
+                    LEFT JOIN hg_tenant_limits l ON l.tenant_id = r.tenant_id
+                    WHERE {_RUNNABLE}
+                      AND (l.paused_until IS NULL OR l.paused_until <= :now)
+                      {workflow_filter}
+                )
+                SELECT run_id FROM cand
+                WHERE rn + running_c <= cap
+                ORDER BY (rn / weight), priority DESC, created_at, run_id
+                LIMIT :limit
+                """,  # noqa: S608
+                params,
+            )
+            if not candidates:
+                return []
+            clause, id_params = expand_in("id", [row["run_id"] for row in candidates])
+            claimed = await self.db.fetch_all(
+                f"""
+                UPDATE hg_runs
+                SET status = 'running', lease_owner = :owner, lease_token = lease_token + 1,
+                    lease_expires_at = :expires, attempts = attempts + 1, signal_pending = 0,
+                    started_at = COALESCE(started_at, :now), updated_at = :now
+                WHERE run_id IN (
+                    SELECT r.run_id FROM hg_runs r
+                    WHERE r.run_id IN ({clause}) AND {_RUNNABLE}
+                    {{SKIP_LOCKED}}
+                )
+                RETURNING run_id, lease_token
+                """,  # noqa: S608
+                {"owner": owner, "expires": now + lease_seconds, "now": now, **id_params},
+            )
+        order = {row["run_id"]: index for index, row in enumerate(candidates)}
+        claimed.sort(key=lambda row: order.get(row["run_id"], 0))
+        return [Lease(run_id=row["run_id"], owner=owner, token=int(row["lease_token"])) for row in claimed]
+
+    async def claim_run(self, run_id: str, owner: str, *, lease_seconds: float) -> Lease | None:
+        """Claim one specific run if it is runnable. Used to drive a run in-process."""
+        now = self.clock.now()
+        rows = await self.db.fetch_all(
+            f"""
+            UPDATE hg_runs
+            SET status = 'running', lease_owner = :owner, lease_token = lease_token + 1,
+                lease_expires_at = :expires, attempts = attempts + 1, signal_pending = 0,
+                started_at = COALESCE(started_at, :now), updated_at = :now
+            WHERE run_id IN (
+                SELECT r.run_id FROM hg_runs r WHERE r.run_id = :run_id AND {_RUNNABLE} {{SKIP_LOCKED}}
+            )
+            RETURNING run_id, lease_token
+            """,  # noqa: S608
+            {"run_id": run_id, "owner": owner, "expires": now + lease_seconds, "now": now},
+        )
+        if not rows:
+            return None
+        return Lease(run_id=run_id, owner=owner, token=int(rows[0]["lease_token"]))
+
+    async def heartbeat(self, owner: str, *, lease_seconds: float) -> dict[str, tuple[int, bool]]:
+        """Extend every lease this worker holds.
+
+        Returns ``{run_id: (lease_token, cancel_requested)}`` for the runs it still owns. A
+        run the worker believes it owns that is missing from the result has been taken over.
+        """
+        rows = await self.db.fetch_all(
+            """
+            UPDATE hg_runs SET lease_expires_at = :expires
+            WHERE lease_owner = :owner AND status = 'running'
+            RETURNING run_id, lease_token, cancel_requested
+            """,
+            {"owner": owner, "expires": self.clock.now() + lease_seconds},
+        )
+        return {row["run_id"]: (int(row["lease_token"]), bool(row["cancel_requested"])) for row in rows}
+
+    # -- the journal ----------------------------------------------------------------------
+
+    async def append(self, lease: Lease, event: NewEvent) -> JournalEvent:
+        """Append one event to the run's journal. Raises :class:`LeaseLostError` if the lease is gone."""
+        ts = self.clock.now()
+        payload = dict(event.payload or {})
+        if self.db.dialect == "postgres" and not self.db.in_transaction():
+            seq = await self.db.fetch_val(
+                """
+                WITH bump AS (
+                    UPDATE hg_runs SET next_seq = next_seq + 1, updated_at = :ts
+                    WHERE run_id = :run_id AND lease_owner = :owner AND lease_token = :token
+                    RETURNING next_seq - 1 AS seq
+                )
+                INSERT INTO hg_journal (run_id, seq, ts, type, visit, payload)
+                SELECT :run_id, seq, :ts, :type::text, :visit::text, :payload::jsonb FROM bump
+                RETURNING seq
+                """,
+                {
+                    "run_id": lease.run_id,
+                    "owner": lease.owner,
+                    "token": lease.token,
+                    "ts": ts,
+                    "type": event.type,
+                    "visit": event.visit,
+                    "payload": to_json(payload),
+                },
+            )
+            if seq is None:
+                raise LeaseLostError(f"lease on run {lease.run_id} was lost")
+            return JournalEvent(
+                run_id=lease.run_id, seq=int(seq), ts=ts, type=event.type, visit=event.visit, payload=payload
+            )
+        async with self.db.transaction():
+            return (await self._append_locked(lease, [event], ts))[0]
+
+    async def append_many(self, lease: Lease, events: Sequence[NewEvent]) -> list[JournalEvent]:
+        if not events:
+            return []
+        async with self.db.transaction():
+            return await self._append_locked(lease, events, self.clock.now())
+
+    async def _append_locked(self, lease: Lease, events: Sequence[NewEvent], ts: float) -> list[JournalEvent]:
+        """Append inside the current transaction, checking the lease."""
+        end = await self.db.fetch_val(
+            """
+            UPDATE hg_runs SET next_seq = next_seq + :count, updated_at = :ts
+            WHERE run_id = :run_id AND lease_owner = :owner AND lease_token = :token
+            RETURNING next_seq
+            """,
+            {"count": len(events), "ts": ts, "run_id": lease.run_id, "owner": lease.owner, "token": lease.token},
+        )
+        if end is None:
+            raise LeaseLostError(f"lease on run {lease.run_id} was lost")
+        first = int(end) - len(events)
+        written: list[JournalEvent] = []
+        for offset, event in enumerate(events):
+            payload = dict(event.payload or {})
+            await self.db.execute(
+                "INSERT INTO hg_journal (run_id, seq, ts, type, visit, payload) "
+                "VALUES (:run_id, :seq, :ts, :type, :visit, :payload)",
+                {
+                    "run_id": lease.run_id,
+                    "seq": first + offset,
+                    "ts": ts,
+                    "type": event.type,
+                    "visit": event.visit,
+                    "payload": to_json(payload),
+                },
+            )
+            written.append(
+                JournalEvent(
+                    run_id=lease.run_id, seq=first + offset, ts=ts, type=event.type, visit=event.visit, payload=payload
+                )
+            )
+        return written
+
+    async def load_events(self, run_id: str, *, after_seq: int = 0, limit: int | None = None) -> list[JournalEvent]:
+        sql = (
+            "SELECT run_id, seq, ts, type, visit, payload FROM hg_journal "
+            "WHERE run_id = :run_id AND seq > :after ORDER BY seq"
+        )
+        params: dict[str, Any] = {"run_id": run_id, "after": after_seq}
+        if limit is not None:
+            sql += " LIMIT :limit"
+            params["limit"] = limit
+        rows = await self.db.fetch_all(sql, params)
+        return [
+            JournalEvent(
+                run_id=row["run_id"],
+                seq=int(row["seq"]),
+                ts=float(row["ts"]),
+                type=row["type"],
+                visit=row["visit"],
+                payload=from_json(row["payload"]) or {},
+            )
+            for row in rows
+        ]
+
+    # -- state transitions ----------------------------------------------------------------
+
+    async def commit_checkpoint(
+        self, lease: Lease, checkpoint: Checkpoint, usage: BudgetUsage, event: NewEvent
+    ) -> Checkpoint:
+        """Commit a superstep: write the event and the new checkpoint in one transaction."""
+        async with self.db.transaction():
+            (written,) = await self._append_locked(lease, [event], self.clock.now())
+            committed = checkpoint.model_copy(update={"seq": written.seq})
+            await self.db.execute(
+                "UPDATE hg_runs SET checkpoint = :checkpoint, usage = :usage WHERE run_id = :run_id",
+                {"checkpoint": to_json(committed), "usage": to_json(usage), "run_id": lease.run_id},
+            )
+        return committed
+
+    async def park(
+        self, lease: Lease, *, wake_at: float | None, waiting_on: Sequence[str], usage: BudgetUsage, reason: str
+    ) -> None:
+        """Release the worker and wait for a timer or a signal."""
+        async with self.db.transaction():
+            await self._append_locked(
+                lease,
+                [
+                    NewEvent(
+                        EventType.RUN_PARKED.value,
+                        payload={"wake_at": wake_at, "signals": list(waiting_on), "reason": reason},
+                    )
+                ],
+                self.clock.now(),
+            )
+            await self.db.execute(
+                """
+                UPDATE hg_runs
+                SET status = 'waiting', wake_at = :wake_at, waiting_on = :waiting_on, usage = :usage,
+                    lease_owner = NULL, lease_expires_at = NULL
+                WHERE run_id = :run_id
+                """,
+                {
+                    "wake_at": wake_at,
+                    "waiting_on": to_json(list(waiting_on)),
+                    "usage": to_json(usage),
+                    "run_id": lease.run_id,
+                },
+            )
+
+    async def finish(
+        self,
+        lease: Lease,
+        *,
+        status: RunStatus,
+        event: NewEvent,
+        usage: BudgetUsage,
+        result: Mapping[str, Any] | None = None,
+        error: Mapping[str, Any] | None = None,
+    ) -> None:
+        """Move the run to a terminal status and release the lease."""
+        now = self.clock.now()
+        async with self.db.transaction():
+            await self._append_locked(lease, [event], now)
+            await self.db.execute(
+                """
+                UPDATE hg_runs
+                SET status = :status, result = :result, error = :error, usage = :usage, ended_at = :now,
+                    wake_at = NULL, waiting_on = :empty, lease_owner = NULL, lease_expires_at = NULL
+                WHERE run_id = :run_id
+                """,
+                {
+                    "status": status.value,
+                    "result": to_json(dict(result)) if result is not None else None,
+                    "error": to_json(dict(error)) if error is not None else None,
+                    "usage": to_json(usage),
+                    "now": now,
+                    "empty": "[]",
+                    "run_id": lease.run_id,
+                },
+            )
+
+    async def release(self, lease: Lease, *, delay: float = 0.0) -> None:
+        """Give a run back to the queue without finishing it (shutdown, or version not available here)."""
+        await self.db.execute(
+            """
+            UPDATE hg_runs
+            SET status = 'queued', wake_at = :wake_at, lease_owner = NULL, lease_expires_at = NULL, updated_at = :now
+            WHERE run_id = :run_id AND lease_owner = :owner AND lease_token = :token AND status = 'running'
+            """,
+            {
+                "wake_at": self.clock.now() + delay,
+                "now": self.clock.now(),
+                "run_id": lease.run_id,
+                "owner": lease.owner,
+                "token": lease.token,
+            },
+        )
+
+    async def set_pin(self, lease: Lease, key: str, value: Any) -> Any:
+        """Pin a value on the run. The first writer wins; returns the value that is pinned."""
+        async with self.db.transaction():
+            row = await self.db.fetch_one(
+                "SELECT pins FROM hg_runs WHERE run_id = :run_id AND lease_owner = :owner AND lease_token = :token",
+                {"run_id": lease.run_id, "owner": lease.owner, "token": lease.token},
+            )
+            if row is None:
+                raise LeaseLostError(f"lease on run {lease.run_id} was lost")
+            pins = from_json(row["pins"]) or {}
+            if key in pins:
+                return pins[key]
+            pins[key] = value
+            await self.db.execute(
+                "UPDATE hg_runs SET pins = :pins WHERE run_id = :run_id", {"pins": to_json(pins), "run_id": lease.run_id}
+            )
+            await self._append_locked(
+                lease, [NewEvent(EventType.PIN_SET.value, payload={"key": key, "value": value})], self.clock.now()
+            )
+        return value
+
+    async def request_cancel(self, run_id: str, *, tenant_id: str | None = None) -> bool:
+        """Ask for a run to be cancelled. A run that is not executing is cancelled at once."""
+        run = await self.get_run(run_id, tenant_id=tenant_id)
+        if run.record.status.terminal:
+            return False
+        now = self.clock.now()
+        async with self.db.transaction():
+            changed = await self.db.execute(
+                """
+                UPDATE hg_runs
+                SET status = 'cancelled', ended_at = :now, updated_at = :now, wake_at = NULL, cancel_requested = 1
+                WHERE run_id = :run_id AND status IN ('queued', 'waiting')
+                """,
+                {"now": now, "run_id": run_id},
+            )
+            if changed:
+                seq = await self.db.fetch_val(
+                    "UPDATE hg_runs SET next_seq = next_seq + 1 WHERE run_id = :run_id RETURNING next_seq - 1",
+                    {"run_id": run_id},
+                )
+                await self.db.execute(
+                    "INSERT INTO hg_journal (run_id, seq, ts, type, visit, payload) "
+                    "VALUES (:run_id, :seq, :ts, :type, NULL, :payload)",
+                    {
+                        "run_id": run_id,
+                        "seq": int(seq),
+                        "ts": now,
+                        "type": EventType.RUN_CANCELLED.value,
+                        "payload": "{}",
+                    },
+                )
+                return True
+            await self.db.execute(
+                "UPDATE hg_runs SET cancel_requested = 1, updated_at = :now WHERE run_id = :run_id",
+                {"now": now, "run_id": run_id},
+            )
+        return True
+
+    async def requeue(self, run_id: str, *, statuses: Sequence[RunStatus], event: NewEvent) -> bool:
+        """Put a finished run back in the queue (used to retry a failed run after a fix)."""
+        now = self.clock.now()
+        clause, params = expand_in("st", [status.value for status in statuses])
+        async with self.db.transaction():
+            seq = await self.db.fetch_val(
+                f"""
+                UPDATE hg_runs
+                SET status = 'queued', wake_at = :now, error = NULL, ended_at = NULL, cancel_requested = 0,
+                    next_seq = next_seq + 1, updated_at = :now
+                WHERE run_id = :run_id AND status IN ({clause})
+                RETURNING next_seq - 1
+                """,  # noqa: S608
+                {"now": now, "run_id": run_id, **params},
+            )
+            if seq is None:
+                return False
+            await self.db.execute(
+                "INSERT INTO hg_journal (run_id, seq, ts, type, visit, payload) "
+                "VALUES (:run_id, :seq, :ts, :type, NULL, :payload)",
+                {
+                    "run_id": run_id,
+                    "seq": int(seq),
+                    "ts": now,
+                    "type": event.type,
+                    "payload": to_json(dict(event.payload or {})),
+                },
+            )
+        return True
+
+    async def replace_checkpoint(self, run_id: str, checkpoint: Checkpoint, *, workflow_version: str, event: NewEvent) -> None:
+        """Rewrite a run's checkpoint and version (explicit migration). The run must not be leased."""
+        now = self.clock.now()
+        async with self.db.transaction():
+            seq = await self.db.fetch_val(
+                """
+                UPDATE hg_runs
+                SET workflow_version = :version, next_seq = next_seq + 1, updated_at = :now
+                WHERE run_id = :run_id AND status IN ('queued', 'waiting')
+                RETURNING next_seq - 1
+                """,
+                {"version": workflow_version, "now": now, "run_id": run_id},
+            )
+            if seq is None:
+                raise NotFoundError(f"run {run_id!r} is not parked or queued, so it cannot be migrated right now")
+            committed = checkpoint.model_copy(update={"seq": int(seq)})
+            await self.db.execute(
+                "UPDATE hg_runs SET checkpoint = :checkpoint WHERE run_id = :run_id",
+                {"checkpoint": to_json(committed), "run_id": run_id},
+            )
+            await self.db.execute(
+                "INSERT INTO hg_journal (run_id, seq, ts, type, visit, payload) "
+                "VALUES (:run_id, :seq, :ts, :type, NULL, :payload)",
+                {
+                    "run_id": run_id,
+                    "seq": int(seq),
+                    "ts": now,
+                    "type": event.type,
+                    "payload": to_json(dict(event.payload or {})),
+                },
+            )
+
+    # -- signals --------------------------------------------------------------------------
+
+    async def add_signal(self, run_id: str, name: str, payload: Any = None, *, dedupe_key: str | None = None) -> bool:
+        """Deliver a signal to a run and wake it. Returns False for a duplicate ``dedupe_key``."""
+        now = self.clock.now()
+        async with self.db.transaction():
+            if dedupe_key is not None:
+                existing = await self.db.fetch_val(
+                    "SELECT id FROM hg_signals WHERE run_id = :run_id AND name = :name AND dedupe_key = :key",
+                    {"run_id": run_id, "name": name, "key": dedupe_key},
+                )
+                if existing is not None:
+                    return False
+            await self.db.execute(
+                "INSERT INTO hg_signals (run_id, name, payload, dedupe_key, consumed, created_at) "
+                "VALUES (:run_id, :name, :payload, :dedupe_key, 0, :now)",
+                {"run_id": run_id, "name": name, "payload": to_json(payload), "dedupe_key": dedupe_key, "now": now},
+            )
+            await self.db.execute(
+                "UPDATE hg_runs SET signal_pending = 1, updated_at = :now WHERE run_id = :run_id",
+                {"now": now, "run_id": run_id},
+            )
+        return True
+
+    async def take_signal(self, run_id: str, name: str) -> tuple[bool, Any]:
+        """Consume the oldest unconsumed signal with this name. Returns ``(found, payload)``."""
+        async with self.db.transaction():
+            row = await self.db.fetch_one(
+                "SELECT id, payload FROM hg_signals WHERE run_id = :run_id AND name = :name AND consumed = 0 "
+                "ORDER BY id LIMIT 1",
+                {"run_id": run_id, "name": name},
+            )
+            if row is None:
+                return False, None
+            await self.db.execute("UPDATE hg_signals SET consumed = 1 WHERE id = :id", {"id": row["id"]})
+        return True, from_json(row["payload"])
+
+    # -- throttles and tenant limits ----------------------------------------------------
+
+    async def set_throttle(self, resource: str, until: float, reason: str = "") -> None:
+        """Record that a resource (a provider, a tenant's connector quota) is throttled until ``until``."""
+        await self.db.execute(
+            """
+            INSERT INTO hg_throttles (resource, until_ts, reason) VALUES (:resource, :until, :reason)
+            ON CONFLICT (resource) DO UPDATE SET until_ts = excluded.until_ts, reason = excluded.reason
+            """,
+            {"resource": resource, "until": until, "reason": reason},
+        )
+
+    async def get_throttle(self, resource: str) -> float | None:
+        """Time until which the resource is throttled, or ``None`` if it is not."""
+        until = await self.db.fetch_val("SELECT until_ts FROM hg_throttles WHERE resource = :resource", {"resource": resource})
+        if until is None or float(until) <= self.clock.now():
+            return None
+        return float(until)
+
+    async def set_tenant_limits(
+        self,
+        tenant_id: str,
+        *,
+        max_concurrency: int | None = None,
+        weight: float = 1.0,
+        paused_until: float | None = None,
+    ) -> None:
+        await self.db.execute(
+            """
+            INSERT INTO hg_tenant_limits (tenant_id, max_concurrency, weight, paused_until)
+            VALUES (:tenant_id, :max_concurrency, :weight, :paused_until)
+            ON CONFLICT (tenant_id) DO UPDATE
+            SET max_concurrency = excluded.max_concurrency, weight = excluded.weight,
+                paused_until = excluded.paused_until
+            """,
+            {
+                "tenant_id": tenant_id,
+                "max_concurrency": max_concurrency,
+                "weight": float(weight),
+                "paused_until": paused_until,
+            },
+        )
+
+    # -- schedules --------------------------------------------------------------------------
+
+    async def upsert_schedule(self, schedule: ScheduleRecord) -> None:
+        await self.db.execute(
+            """
+            INSERT INTO hg_schedules (
+                schedule_id, tenant_id, principal, workflow, workflow_version, input, cron, interval_seconds,
+                next_fire_at, enabled, last_run_id, created_at
+            ) VALUES (
+                :schedule_id, :tenant_id, :principal, :workflow, :workflow_version, :input, :cron,
+                :interval_seconds, :next_fire_at, :enabled, NULL, :now
+            )
+            ON CONFLICT (schedule_id) DO UPDATE
+            SET tenant_id = excluded.tenant_id, principal = excluded.principal, workflow = excluded.workflow,
+                workflow_version = excluded.workflow_version, input = excluded.input, cron = excluded.cron,
+                interval_seconds = excluded.interval_seconds, next_fire_at = excluded.next_fire_at,
+                enabled = excluded.enabled
+            """,
+            {
+                "schedule_id": schedule.schedule_id,
+                "tenant_id": schedule.tenant_id,
+                "principal": to_json(schedule.principal),
+                "workflow": schedule.workflow,
+                "workflow_version": schedule.workflow_version,
+                "input": to_json(schedule.input),
+                "cron": schedule.cron,
+                "interval_seconds": schedule.interval_seconds,
+                "next_fire_at": schedule.next_fire_at,
+                "enabled": 1 if schedule.enabled else 0,
+                "now": self.clock.now(),
+            },
+        )
+
+    async def due_schedules(self, *, limit: int = 100) -> list[ScheduleRecord]:
+        rows = await self.db.fetch_all(
+            "SELECT * FROM hg_schedules WHERE enabled = 1 AND next_fire_at <= :now ORDER BY next_fire_at LIMIT :limit",
+            {"now": self.clock.now(), "limit": limit},
+        )
+        return [self._to_schedule(row) for row in rows]
+
+    async def list_schedules(self, *, tenant_id: str | None = None) -> list[ScheduleRecord]:
+        if tenant_id is None:
+            rows = await self.db.fetch_all("SELECT * FROM hg_schedules ORDER BY schedule_id")
+        else:
+            rows = await self.db.fetch_all(
+                "SELECT * FROM hg_schedules WHERE tenant_id = :tenant_id ORDER BY schedule_id", {"tenant_id": tenant_id}
+            )
+        return [self._to_schedule(row) for row in rows]
+
+    async def advance_schedule(self, schedule_id: str, *, expected_fire_at: float, next_fire_at: float) -> bool:
+        """Move a schedule to its next fire time. Only one caller wins for each fire time."""
+        changed = await self.db.execute(
+            "UPDATE hg_schedules SET next_fire_at = :next WHERE schedule_id = :id AND next_fire_at = :expected",
+            {"next": next_fire_at, "id": schedule_id, "expected": expected_fire_at},
+        )
+        return changed == 1
+
+    async def set_schedule_last_run(self, schedule_id: str, run_id: str) -> None:
+        await self.db.execute(
+            "UPDATE hg_schedules SET last_run_id = :run_id WHERE schedule_id = :id", {"run_id": run_id, "id": schedule_id}
+        )
+
+    async def delete_schedule(self, schedule_id: str) -> None:
+        await self.db.execute("DELETE FROM hg_schedules WHERE schedule_id = :id", {"id": schedule_id})
+
+    @staticmethod
+    def _to_schedule(row: Mapping[str, Any]) -> ScheduleRecord:
+        return ScheduleRecord(
+            schedule_id=row["schedule_id"],
+            tenant_id=row["tenant_id"],
+            principal=Principal.model_validate(from_json(row["principal"])),
+            workflow=row["workflow"],
+            workflow_version=row["workflow_version"],
+            input=from_json(row["input"]) or {},
+            cron=row["cron"],
+            interval_seconds=row["interval_seconds"],
+            next_fire_at=float(row["next_fire_at"]),
+            enabled=bool(row["enabled"]),
+            last_run_id=row["last_run_id"],
+        )
+
+    # -- graph versions -----------------------------------------------------------------
+
+    async def record_graph_version(self, workflow: str, version: str, code_hash: str, description: Mapping[str, Any]) -> str | None:
+        """Remember the code hash of a registered graph version.
+
+        Returns the previously recorded hash when it differs: the code changed without a
+        version bump, which is unsafe for in-flight runs.
+        """
+        async with self.db.transaction():
+            previous = await self.db.fetch_val(
+                "SELECT code_hash FROM hg_graph_versions WHERE workflow = :workflow AND version = :version",
+                {"workflow": workflow, "version": version},
+            )
+            if previous is None:
+                await self.db.execute(
+                    "INSERT INTO hg_graph_versions (workflow, version, code_hash, description, registered_at) "
+                    "VALUES (:workflow, :version, :code_hash, :description, :now) "
+                    "ON CONFLICT (workflow, version) DO NOTHING",
+                    {
+                        "workflow": workflow,
+                        "version": version,
+                        "code_hash": code_hash,
+                        "description": to_json(dict(description)),
+                        "now": self.clock.now(),
+                    },
+                )
+                return None
+        return str(previous) if previous != code_hash else None
+
+    async def update_graph_version(self, workflow: str, version: str, code_hash: str) -> None:
+        await self.db.execute(
+            "UPDATE hg_graph_versions SET code_hash = :code_hash WHERE workflow = :workflow AND version = :version",
+            {"code_hash": code_hash, "workflow": workflow, "version": version},
+        )
