@@ -23,7 +23,7 @@ honeyguide-example-lead-assignment = { workspace = true }
 
 [dependency-groups]
 dev = [
-    "honeyguide[postgres,crypto,otel,http,cedar,anthropic]",
+    "honeyguide[postgres,cedar,anthropic]",
     "honeyguide-example-lead-assignment",
     "pytest>=8.3",
     "pytest-asyncio>=0.24",
@@ -136,7 +136,7 @@ files = [
 ]
 
 [[tool.mypy.overrides]]
-module = ["cedarpy.*", "opentelemetry.*", "cryptography.*"]
+module = ["cedarpy.*"]
 ignore_missing_imports = true
 
 # ---------------------------------------------------------------------------

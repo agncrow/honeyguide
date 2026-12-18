@@ -1,0 +1,89 @@
+name: Release
+
+# Builds the wheel and the source distribution of every package. A push of a tag such as
+# v0.1.0 also creates the GitHub release for it, with the built files attached and the
+# section of CHANGELOG.md for that version as its notes. Started by hand, the workflow
+# only builds and checks the packages.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  UV_FROZEN: "1"
+
+jobs:
+  build:
+    name: Build the packages
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.13"
+          enable-cache: true
+      - name: Read the version of the packages
+        id: version
+        run: |
+          version="$(uv run --no-project python scripts/release.py version)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Check that the tag names this version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          if [ "$GITHUB_REF_NAME" != "v${{ steps.version.outputs.version }}" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME but the packages are version ${{ steps.version.outputs.version }}."
+            exit 1
+          fi
+      - name: Build wheels and source distributions
+        run: |
+          for package in packages/*/; do
+            uv build --package "$(basename "$package")" --out-dir dist
+          done
+          rm -f dist/.gitignore
+          ls -l dist
+      - name: Check the metadata of the built files
+        run: uvx twine check --strict dist/*
+      - name: Install the wheels in a clean environment and use them
+        run: |
+          uv venv /tmp/release-check
+          uv pip install --python /tmp/release-check/bin/python --find-links dist \
+            "honeyguide==${{ steps.version.outputs.version }}"
+          cd /tmp
+          /tmp/release-check/bin/honeyguide --version
+          /tmp/release-check/bin/python "$GITHUB_WORKSPACE/examples/quickstart/first_workflow.py"
+      - name: Write the release notes
+        run: uv run --no-project python scripts/release.py notes "${{ steps.version.outputs.version }}" > release-notes.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: |
+            dist
+            release-notes.md
+          if-no-files-found: error
+
+  release:
+    name: Create the GitHub release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Honeyguide ${{ needs.build.outputs.version }}" \
+            --notes-file release-notes.md \
+            --verify-tag

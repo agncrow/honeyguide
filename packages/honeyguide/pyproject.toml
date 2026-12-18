@@ -31,12 +31,9 @@ dependencies = [
 
 [project.optional-dependencies]
 postgres = ["honeyguide-core[postgres]==0.1.0"]
-crypto = ["honeyguide-core[crypto]==0.1.0"]
-otel = ["honeyguide-core[otel]==0.1.0"]
-http = ["honeyguide-runtime[http]==0.1.0"]
 cedar = ["honeyguide-actions[cedar]==0.1.0"]
 anthropic = ["honeyguide-routing[anthropic]==0.1.0"]
-all = ["honeyguide[postgres,crypto,otel,http,cedar,anthropic]"]
+all = ["honeyguide[postgres,cedar,anthropic]"]
 
 [project.scripts]
 honeyguide = "honeyguide.cli.main:main"

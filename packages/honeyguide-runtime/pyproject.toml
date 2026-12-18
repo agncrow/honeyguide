@@ -25,7 +25,6 @@ dependencies = [
 
 [project.optional-dependencies]
 postgres = ["honeyguide-core[postgres]==0.1.0"]
-http = ["starlette>=0.40", "uvicorn>=0.30"]
 
 [project.urls]
 Homepage = "https://github.com/agncrow/honeyguide"
