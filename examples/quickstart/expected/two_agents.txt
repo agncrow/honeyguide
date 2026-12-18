@@ -1,0 +1,9 @@
+status: completed
+assignment: {'owner': 'rep-dach', 'reason': 'Enterprise lead in Germany.'}
+nodes: qualifier -> assigner
+handoff: qualifier -> assigner {'lead_id': 'L-1', 'segment': 'enterprise', 'country': 'DE'}
+trajectory:
+  qualifier/model:default
+  qualifier/tool:company_profile
+  qualifier/model:default
+  assigner/model:default

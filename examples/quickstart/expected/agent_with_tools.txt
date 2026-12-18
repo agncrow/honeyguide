@@ -1,0 +1,7 @@
+status: completed
+triage: {'category': 'billing', 'priority': 'urgent', 'reply': 'We charged you twice for order A-100 and will refund one charge.'}
+trajectory:
+  triage/model:default
+  triage/tool:order_status
+  triage/model:default
+usage: 2 model calls, 1 tool call, $0.004

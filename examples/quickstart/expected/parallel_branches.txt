@@ -1,0 +1,7 @@
+status: completed
+summary: 4 findings about Acme
+  filings: nothing unusual about Acme
+  news: nothing unusual about Acme
+  sales in apac: nothing unusual about Acme
+  sales in emea: nothing unusual about Acme
+visits: 0.0:news, 0.1:filings, 0.2:plan_regions, 1.0:region, 1.1:region, 2.0:summarise

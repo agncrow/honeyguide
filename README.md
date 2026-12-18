@@ -7,7 +7,90 @@ write-back, evaluation, memory and model routing, all on one journal.
 
 A honeyguide is a bird that leads others to honey.
 
-The first release is being built. See `docs/` for the design and status.
+The first release is being built. Durable workflows and agents work today, and the
+[status page](https://agncrow.github.io/honeyguide/status/) says where the other areas
+stand.
+
+- [Documentation](https://agncrow.github.io/honeyguide/)
+- [Getting started](https://agncrow.github.io/honeyguide/getting-started/)
+- [Examples](https://agncrow.github.io/honeyguide/examples/), which are runnable files in
+  [`examples/`](examples)
+
+## A quick look
+
+A workflow is a graph of nodes over a typed state. The runtime journals everything a run
+does, so a run survives the death of its worker and can wait for days without holding a
+process.
+
+```python
+import asyncio
+from typing import Annotated, Any
+
+from pydantic import BaseModel
+
+from honeyguide.core import END, START, Context, Graph, Scope, append, step
+from honeyguide.runtime import Runtime
+
+
+class OrderState(BaseModel):
+    order_id: str
+    log: Annotated[list[str], append] = []
+
+
+@step
+async def load_order(order_id: str) -> dict[str, Any]:
+    # A step's result is journaled. Once it has finished it is never run again.
+    return {"id": order_id, "total": 42.5}
+
+
+async def confirm(ctx: Context, state: OrderState) -> dict[str, Any]:
+    order = await load_order(ctx, state.order_id)
+    return {"log": [f"confirmed {order['id']}"]}
+
+
+async def wait_for_delivery(ctx: Context, state: OrderState) -> dict[str, Any]:
+    # Parks the run for up to two weeks. No worker is held while it waits.
+    await ctx.wait_signal("delivered", timeout=14 * 86_400)
+    return {"log": ["delivered"]}
+
+
+async def main() -> None:
+    graph = Graph("order", OrderState)
+    graph.add_node("confirm", confirm)
+    graph.add_node("wait_for_delivery", wait_for_delivery)
+    graph.add_edge(START, "confirm")
+    graph.add_edge("confirm", "wait_for_delivery")
+    graph.add_edge("wait_for_delivery", END)
+
+    runtime = await Runtime.open("sqlite:///orders.db")
+    await runtime.migrate()
+    runtime.register(graph)
+
+    run = await runtime.run("order", {"order_id": "A-100"}, scope=Scope.system("acme"))
+    print(run.status.value)  # waiting
+
+    await runtime.signal(run.run_id, "delivered")
+    run = await runtime.drive(run.run_id)
+    print(run.status.value, run.result["log"])  # completed ['confirmed A-100', 'delivered']
+
+    await runtime.close()
+
+
+asyncio.run(main())
+```
+
+To try it, clone the repository and run one of the examples:
+
+```bash
+git clone https://github.com/agncrow/honeyguide.git
+cd honeyguide
+uv sync
+uv run python examples/quickstart/first_workflow.py
+uv run python examples/quickstart/crash_and_resume.py
+```
+
+The second example kills a worker process in the middle of a run and lets another worker
+finish it.
 
 ## Where Honeyguide fits
 

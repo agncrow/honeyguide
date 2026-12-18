@@ -1,0 +1,16 @@
+status: completed
+result: {'order_id': 'A-100', 'total': 42.5, 'log': ['priced at 42.50', 'confirmed order A-100']}
+nodes:  price -> confirm
+   1  run.created
+   2  run.started
+   3  superstep.started
+   4  node.started
+   5  call.started
+   6  call.completed
+   7  node.completed
+   8  superstep.committed
+   9  superstep.started
+  10  node.started
+  11  node.completed
+  12  superstep.committed
+  13  run.completed

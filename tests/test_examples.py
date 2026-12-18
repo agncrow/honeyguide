@@ -1,0 +1,70 @@
+"""The example scripts run, and print exactly what the documentation shows.
+
+Each script in ``examples/quickstart`` has its output recorded in
+``examples/quickstart/expected``. The documentation includes those files, so this test is
+what keeps the documentation true. After changing an example on purpose, record its
+output again::
+
+    uv run python examples/quickstart/<name>.py > examples/quickstart/expected/<name>.txt
+"""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+QUICKSTART = Path(__file__).resolve().parent.parent / "examples" / "quickstart"
+
+EXAMPLES = [
+    "first_workflow",
+    "wait_for_a_person",
+    "parallel_branches",
+    "agent_with_tools",
+    "two_agents",
+    "replay_a_run",
+    pytest.param("crash_and_resume", marks=pytest.mark.crash),
+]
+
+
+def run_example(name: str, workdir: Path) -> str:
+    env = {key: value for key, value in os.environ.items() if key != "HONEYGUIDE_CRASHPOINT"}
+    result = subprocess.run(
+        [sys.executable, str(QUICKSTART / f"{name}.py")],
+        cwd=workdir,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=150,
+        check=False,
+    )
+    assert result.returncode == 0, f"{name}.py failed:\n{result.stdout}\n{result.stderr}"
+    return result.stdout
+
+
+@pytest.mark.parametrize("name", EXAMPLES)
+def test_example_prints_what_the_documentation_shows(name: str, tmp_path: Path) -> None:
+    expected = (QUICKSTART / "expected" / f"{name}.txt").read_text()
+    assert run_example(name, tmp_path) == expected
+
+
+def test_every_example_is_covered() -> None:
+    scripts = {path.stem for path in QUICKSTART.glob("*.py")}
+    recorded = {path.stem for path in (QUICKSTART / "expected").glob("*.txt")}
+    listed = {example if isinstance(example, str) else example.values[0] for example in EXAMPLES}
+    assert scripts == recorded == listed
+
+
+def test_the_quick_look_in_the_readme_runs(tmp_path: Path) -> None:
+    readme = (QUICKSTART.parent.parent / "README.md").read_text()
+    code = readme.split("```python\n", 1)[1].split("```", 1)[0]
+    script = tmp_path / "quick_look.py"
+    script.write_text(code)
+    result = subprocess.run(
+        [sys.executable, str(script)], cwd=tmp_path, capture_output=True, text=True, timeout=60, check=False
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines() == ["waiting", "completed ['confirmed A-100', 'delivered']"]

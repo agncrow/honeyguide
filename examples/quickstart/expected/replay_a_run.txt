@@ -1,0 +1,6 @@
+recorded: 3 calls, of which 2 reached the model
+replay:   completed, 3 calls served from the recording
+          same path and results: True
+          model calls made so far: 2
+fork:     completed, triage {'category': 'question', 'priority': 'low', 'reply': 'Which order do you mean?'}
+          differs from the recording at: call 0: triage/model:default returned a different result

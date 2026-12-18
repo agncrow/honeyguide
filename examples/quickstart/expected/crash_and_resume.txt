@@ -1,0 +1,18 @@
+
+== The worker dies after the step was journaled ==
+first worker: killed (exit code 137)
+second worker: run completed, result log ['reservation-A-100', 'sent']
+what happened in the outside world:
+  reserved stock for A-100
+  emailed the customer about A-100
+
+== The worker dies while the step was in flight ==
+first worker: killed (exit code 137)
+second worker: run completed, result log ['reservation-A-100', 'sent']
+what happened in the outside world:
+  reserved stock for A-100
+  reserved stock for A-100
+  emailed the customer about A-100
+
+journaled step ran 1 time(s)
+in-flight step ran 2 time(s)
