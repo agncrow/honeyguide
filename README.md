@@ -9,9 +9,10 @@ A honeyguide is a bird that leads others to honey.
 
 The first release is being built. See `docs/` for the design and status.
 
-## License
+## Licence
 
-MIT. See [LICENSE](LICENSE).
+Honeyguide is licensed under either of the MIT licence ([LICENSE-MIT](LICENSE-MIT)) or the
+Apache licence, version 2.0 ([LICENSE-APACHE](LICENSE-APACHE)), at your option.
 
 ## Contributing
 
