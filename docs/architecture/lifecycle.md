@@ -28,7 +28,10 @@ The claim sets the status to `running` and gives the worker a lease, 30 seconds 
 default, which the worker renews every 10 seconds. Claims are fair across tenants, and
 `runtime.set_tenant_limits` caps how many runs of one tenant execute at once. The lease
 carries a token: a worker that has lost its lease can no longer write to the run, so a
-worker that was only slow cannot corrupt a run that another worker has taken over.
+worker that was only slow cannot corrupt a run that another worker has taken over. Its
+code can still be running until its next write or heartbeat, so a call can be made twice;
+[Ownership, commits and execution](guarantees.md#ownership-commits-and-execution) says
+what holds.
 
 The worker writes `run.started`, with its id and the number of the attempt.
 

@@ -116,6 +116,7 @@ mypy_path = [
     "examples/memory",
     "examples/routing",
     "examples/evals",
+    "examples/providers",
     "examples/commands",
     "examples/testing",
 ]
@@ -135,6 +136,7 @@ files = [
     "examples/memory",
     "examples/routing",
     "examples/evals",
+    "examples/providers",
     "examples/commands",
     "examples/testing",
 ]

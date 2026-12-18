@@ -148,3 +148,45 @@ def test_the_quick_look_in_the_readme_runs(tmp_path: Path) -> None:
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.splitlines() == ["category='billing' refund=True", "waiting", "completed True"]
+
+
+# The scripts on the first agent page that call a real provider. The line that names the
+# model is replaced by a scripted model, so the rest of each script runs as it is shown.
+PROVIDER_SCRIPTS = {
+    "first_agent_claude": 'model = "anthropic:claude-opus-5-5"  # the SDK reads the key from ANTHROPIC_API_KEY\n',
+    "first_agent_openai": 'model = "openai:gpt-6.2-sol"  # the key comes from OPENAI_API_KEY\n',
+    "first_agent_local": "model = Router(catalog, [server])\n",
+}
+
+PROVIDER_SCRIPTED_MODEL = """\
+from honeyguide.core import ModelResponse
+from honeyguide.core.testing import ScriptedModel, tool_call
+
+model = ScriptedModel(
+    [
+        ModelResponse(tool_calls=[tool_call("order_status", {"order_id": "A-100"})]),
+        {"category": "billing", "reply": "We refund one of the two charges."},
+    ]
+)
+"""
+
+
+@pytest.mark.parametrize("name", list(PROVIDER_SCRIPTS))
+def test_the_first_agent_runs_as_shown_for_every_provider(name: str, tmp_path: Path) -> None:
+    source = (EXAMPLES_ROOT / "providers" / f"{name}.py").read_text()
+    line = PROVIDER_SCRIPTS[name]
+    assert source.count(line) == 1, f"{name}.py no longer names its model as this test expects"
+    script = tmp_path / f"{name}.py"
+    script.write_text(source.replace(line, PROVIDER_SCRIPTED_MODEL))
+    result = subprocess.run(
+        [sys.executable, str(script)], cwd=tmp_path, capture_output=True, text=True, timeout=60, check=False
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines() == [
+        "completed",
+        "category='billing' reply='We refund one of the two charges.'",
+    ]
+
+
+def test_every_provider_script_is_covered() -> None:
+    assert {path.stem for path in (EXAMPLES_ROOT / "providers").glob("*.py")} == set(PROVIDER_SCRIPTS)

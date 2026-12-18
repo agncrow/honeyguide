@@ -24,7 +24,8 @@ from `HONEYGUIDE_DATABASE_SCHEMA`. A schema that does not exist is created, and 
 connection's search path is that schema, then `public`.
 
 Postgres needs the `postgres` extra, which installs the asyncpg driver:
-`pip install "honeyguide[postgres]"`.
+`pip install --find-links dist "honeyguide[postgres]==0.1.0"`, with `dist` the folder of
+wheels from [Installation](../getting-started/installation.md#own-project).
 
 **Connections.** Each process opens a pool of one to ten connections, with a timeout of
 60 seconds per statement. To change the pool, open the database yourself and hand it to

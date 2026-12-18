@@ -37,7 +37,7 @@ spans by itself. [Debugging a run](../guides/debugging.md) walks through each.
 
 | What you see | What it usually means | What to do |
 |---|---|---|
-| `the Postgres backend needs asyncpg` | The `postgres` extra is not installed. | `pip install "honeyguide[postgres]"` |
+| `the Postgres backend needs asyncpg` | The `postgres` extra is not installed. | Install the [`postgres` extra](../getting-started/installation.md#extras). |
 | `permission denied for table hg_...` | The tables were created by another role than the one connecting now. | Run the migrations as the role the workers use, or grant that role the tables. |
 | Memory queries see other tenants when you query the tables by hand | You are connected as a superuser or a role with `BYPASSRLS`, to which row-level security does not apply. | Connect as the role from [A role for Honeyguide](database.md#a-role-for-honeyguide). |
 | A run stays `queued` | No worker has the workflow, in this version, registered; or the tenant is paused or at its limit of runs at once. | Start a worker with the application, register the version, or check `set_tenant_limits`. |

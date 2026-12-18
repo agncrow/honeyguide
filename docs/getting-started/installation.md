@@ -50,17 +50,38 @@ Honeyguide is seven packages that share the namespace `honeyguide`:
 | `honeyguide-evals` | `honeyguide.evals` | Eval suites, gates and the pages that show traces |
 | `honeyguide` | `honeyguide.cli` | All of the above, and the `honeyguide` command |
 
-## Install into a project of your own
+## Install into a project of your own { #own-project }
 
-Each release on GitHub has the wheels of the seven packages attached. Download them into
-a folder and install from there:
+Honeyguide is not on PyPI yet, so `pip install honeyguide` on its own finds nothing.
+Build the wheels from the clone, then install from the folder they are in:
 
 ```bash
-pip install --find-links <folder> "honeyguide[postgres]==0.1.0"
+uv build --all-packages --out-dir dist
+pip install --find-links dist "honeyguide[postgres]==0.1.0"
 ```
 
-The extras of the `honeyguide` package are `postgres` for the Postgres driver, `cedar`
-for Cedar policies, `anthropic` for the Claude API, and `all` for the three together.
+`--find-links` lets pip take the Honeyguide packages from `dist`. Their own
+dependencies, such as pydantic and httpx, still come from PyPI. The build also writes
+the wheel of the reference application, which you can leave out. The release workflow
+attaches the same wheels to each release on the
+[releases page](https://github.com/agncrow/honeyguide/releases); downloaded into a
+folder, they install the same way.
+
+Every `pip install` on these pages assumes this: add `--find-links` with your folder
+until the packages are on PyPI.
+
+## Extras { #extras }
+
+| Extra of `honeyguide` | What it installs | Needed for |
+|---|---|---|
+| `postgres` | The asyncpg driver | A Postgres database |
+| `cedar` | The Cedar policy engine | Policies written in Cedar |
+| `anthropic` | The `anthropic` client library | Claude, through `AnthropicProvider` or a model named `anthropic:...` |
+| `all` | The three above | |
+
+OpenAI and other servers that speak the OpenAI chat format need no extra. Routing
+configuration in YAML needs the `yaml` extra of `honeyguide-routing`. `uv sync` in the
+repository installs all of them.
 
 ## Next
 

@@ -535,8 +535,11 @@ uv run python examples/write-back/crash_during_a_write.py
 
 Before a worker sends a write it *claims* it in the ledger for `claim_seconds`. A second
 worker that finds a claimed write waits for the claim to expire, then reconciles as
-described above. It never sends a second write while the first worker might still be
-sending the first.
+described above. A claim lasts longer than `write_timeout`, so a worker that works
+normally has given up its write by then. A worker that stalled past its claim, in a long
+pause for example, can still send its write late. Whether the target then refuses it
+depends on what the target offers: [Writes to other systems](../architecture/guarantees.md#writes-to-other-systems)
+has the cases.
 
 ## Runs that end early
 

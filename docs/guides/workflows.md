@@ -401,7 +401,9 @@ Any number of workers can share one database. Each worker holds a *lease* on eve
 executes and renews it with a heartbeat. If a worker dies, its leases expire (after 30
 seconds by default) and other workers take the runs over. A worker that has lost its
 lease can no longer write to the run, so a worker that was only slow cannot corrupt a run
-that someone else has taken over.
+that someone else has taken over. Its code may still be running for a while, so a call
+can be made twice; [Ownership, commits and execution](../architecture/guarantees.md#ownership-commits-and-execution)
+says what that means.
 
 On shutdown a worker waits for its active runs, then hands back whatever is left. Those
 runs resume on another worker.
@@ -431,8 +433,14 @@ graph = Graph("lead_assignment", LeadState, budget=Budget(max_cost_usd=1.0, max_
 | `max_model_calls` | no limit |
 
 A budget can be set on the graph, on one run (`start(budget=...)`) and as a default for
-all runs (`RuntimeSettings.default_budget`). Time a run spends parked does not count
-against `max_seconds`.
+all runs (`RuntimeSettings.default_budget`). Time a run spends paused, waiting for a
+timer or a signal, does not count against `max_seconds`.
+
+!!! warning "A limit in money needs prices"
+    `max_cost_usd` counts the cost the router computes from the prices in its catalog. A
+    model without a price, such as one named by a string like
+    `"anthropic:claude-opus-5-5"`, costs nothing as far as this limit can tell, and only
+    the other limits apply. [Costs](real-models.md#costs) shows a catalog with prices.
 
 ## Triggers
 

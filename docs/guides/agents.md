@@ -290,6 +290,12 @@ the reason is recorded in the journal. A budget on the graph or on the run appli
 well, and whichever limit is reached first ends the work. The limits and their defaults
 are listed in [Durable workflows](workflows.md#budgets).
 
+!!! warning "A limit in money needs prices"
+    `max_cost_usd` counts the cost the router computes from the prices in its catalog. A
+    model without a price, such as one named by a string like
+    `"anthropic:claude-opus-5-5"`, costs nothing as far as this limit can tell, and only
+    the other limits apply. [Costs](real-models.md#costs) shows a catalog with prices.
+
 ## The model gateway
 
 Honeyguide reaches models through one interface, `ModelGateway`. The runtime calls its

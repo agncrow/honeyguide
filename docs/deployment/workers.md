@@ -69,6 +69,8 @@ kills the process, for example `terminationGracePeriodSeconds` in Kubernetes.
 A worker renews its leases every 10 seconds. When it dies, its leases run out after 30
 seconds and other workers take the runs over. A worker that lost a lease cannot write to
 the run any more, so one that was only slow cannot spoil a run that another worker took.
+Its code may still be running until its next write or heartbeat, so a call can be made
+twice ([Ownership, commits and execution](../architecture/guarantees.md#ownership-commits-and-execution)).
 [Guarantees](../architecture/guarantees.md) lists what holds after a crash, and
 `RuntimeSettings(lease_seconds=..., heartbeat_seconds=...)` changes the times.
 

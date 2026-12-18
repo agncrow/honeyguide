@@ -883,11 +883,13 @@ adapters for real APIs ship with the package, next to the scripted one.
 
 ### Claude
 
-`AnthropicProvider` talks to the Claude API through the official `anthropic` package.
-Install it with the extra:
+`AnthropicProvider` talks to the Claude API through the official `anthropic` package,
+which the `anthropic` extra installs. `uv sync` in the repository has it; in a project of
+your own, install the extra from your wheels
+([Installation](../getting-started/installation.md#own-project)):
 
 ```bash
-pip install "honeyguide-routing[anthropic]"
+pip install --find-links dist "honeyguide[anthropic]==0.1.0"
 ```
 
 ```python

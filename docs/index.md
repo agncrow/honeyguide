@@ -44,7 +44,8 @@ reads, what you debug with and what you evaluate.
     ---
 
     An agent proposes a typed change. Policy decides, a person approves the exact change
-    where you require it, and after a crash the write is reconciled, not repeated.
+    where you require it, and after a crash the plane checks whether the write landed
+    before it sends anything again.
 
     [:octicons-arrow-right-24: Governed write-back](guides/write-back.md)
 
