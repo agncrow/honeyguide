@@ -51,7 +51,7 @@ of `external` text, policy sees that, and can ask a person first.
 
 ## Next
 
-- [Memory and retrieval](../guides/memory.md) covers who can read what, live facts from a
+- [Memory and retrieval](../guides/memory.md) covers access control, live facts from a
   system of record, playbooks, writes to memory that are reviewed before they are used,
   and forgetting.
 - [Model routing](model-routing.md): choose a model for each call.

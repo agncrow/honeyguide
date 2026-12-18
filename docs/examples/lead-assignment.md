@@ -4,8 +4,8 @@ The reference application is lead assignment against a simulated CRM, in
 `examples/lead-assignment`. It uses all five areas of Honeyguide together, and it is
 what Honeyguide's own crash, replay and attack suites run against.
 
-An agent reads what a stranger typed into a web form, looks the company up and qualifies
-the lead. It cannot write anything. All it can pass on is a segment, a region, a rating
+An agent reads untrusted text that someone typed into a web form, looks the company up
+and qualifies the lead. It cannot write anything. All it can pass on is a segment, a region, a rating
 and a score, in a handoff that has no field for text. Plain code records the
 qualification and reads from the CRM who could take the lead. A second agent, which never
 sees the text from the web form, chooses the owner by the tenant's routing rules from

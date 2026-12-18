@@ -12,9 +12,9 @@ These scripts change records in the simulated CRM through the action plane. The
 | [`first_action.py`](#a-first-governed-write) | Declaring an action, proposing it from a node, and reading the ledger. |
 | [`approve_a_change.py`](#approve-a-change) | A person approves one exact change, and is asked again when the record changes. |
 | [`untrusted_text.py`](#untrusted-text) | An agent is told what to do by text in a record, and policy sends the change to a person. |
-| [`constrained_values.py`](#constrained-values) | Text from an outsider informs a change without steering it: a quarantine block, and a handoff with no room for text. |
+| [`constrained_values.py`](#constrained-values) | Untrusted external text informs a change without steering it: a quarantine block, and a handoff with no room for text. |
 | [`outside_a_workflow.py`](#outside-a-workflow) | The action plane without the runtime: idempotency keys, policy rules, shadow mode and guards. |
-| [`when_the_target_misbehaves.py`](#when-the-target-misbehaves) | Lost responses, rate limits, outages, an outcome nobody can know, and undoing a write. |
+| [`when_the_target_misbehaves.py`](#when-the-target-misbehaves) | Failures of the target system: lost responses, rate limits, outages, an outcome nobody can know, and undoing a write. |
 | [`crash_during_a_write.py`](#a-crash-during-a-write) | A worker process is killed on both sides of a write, and the record is changed once. |
 
 ## A first governed write
@@ -51,8 +51,8 @@ uv run python examples/write-back/approve_a_change.py
 
 ## Untrusted text
 
-The model in this example is scripted to follow an instruction that an outsider typed
-into a lead's description. The agent's code has no defence against that. The change is
+The model in this example is scripted to follow an instruction that someone outside the
+company typed into a lead's description. The agent's code has no defence against that. The change is
 stopped by policy, which knows where the data behind the proposal came from.
 
 ```bash

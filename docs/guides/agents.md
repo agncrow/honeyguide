@@ -236,9 +236,9 @@ still be read.
 
 ### Constrained handoffs
 
-An agent that reads what a stranger wrote can be talked into things. A handoff with a
-text field would carry the stranger's words to the next agent, and the labels of the
-text go with it, so a change the next agent proposes counts as influenced by free text
+An agent that reads untrusted external content can be talked into things. A handoff with
+a text field would carry those words to the next agent, and the labels of the text go
+with it, so a change the next agent proposes counts as influenced by free text
 from outside. A handoff type that sets `constrained = True` has no room for text:
 
 ```python

@@ -18,6 +18,8 @@ where a model is involved, and the simulated CRM where a system of record is inv
     Workflows, agents, crashes, waiting for a person and replay. Eight scripts, the
     place to start.
 
+    *Beginner · no API key*
+
     [:octicons-arrow-right-24: Quickstart examples](quickstart.md)
 
 -   :material-shield-check-outline:{ .lg .middle } **Safe actions**
@@ -25,7 +27,9 @@ where a model is involved, and the simulated CRM where a system of record is inv
     ---
 
     Changing records in another system through the action plane: approval, untrusted
-    text, guards, a target that misbehaves and a crash during a write.
+    external text, guards, failures of the target system and a crash during a write.
+
+    *Intermediate to advanced · no API key*
 
     [:octicons-arrow-right-24: Safe action examples](write-back.md)
 
@@ -33,8 +37,10 @@ where a model is involved, and the simulated CRM where a system of record is inv
 
     ---
 
-    Storing, retrieving and forgetting, who can read what, and what untrusted text in
+    Storing, retrieving and forgetting, access control, and what untrusted text in
     memory does to a write.
+
+    *Beginner to intermediate · no API key*
 
     [:octicons-arrow-right-24: Memory examples](memory.md)
 
@@ -45,6 +51,8 @@ where a model is involved, and the simulated CRM where a system of record is inv
     A model for each call: failures, policies, budgets, checked output, caches, speed,
     the provider adapters and a run against a real model.
 
+    *Intermediate · a key only for the live run*
+
     [:octicons-arrow-right-24: Routing examples](routing.md)
 
 -   :material-clipboard-check-outline:{ .lg .middle } **Evaluation**
@@ -54,14 +62,18 @@ where a model is involved, and the simulated CRM where a system of record is inv
     Suites, checks and scores, a baseline and a gate, recorded runs as cases, judges
     and people, and an agent evaluated over many attempts.
 
+    *Intermediate to advanced · no API key*
+
     [:octicons-arrow-right-24: Evaluation examples](evals.md)
 
 -   :material-test-tube:{ .lg .middle } **Testing**
 
     ---
 
-    Tests with pytest for a workflow, for governed writes, for memory and for routing,
+    Tests with pytest for a workflow, for safe actions, for memory and for routing,
     with the test doubles that ship with Honeyguide.
+
+    *Intermediate · no API key*
 
     [:octicons-arrow-right-24: Testing examples](testing.md)
 
@@ -72,6 +84,8 @@ where a model is involved, and the simulated CRM where a system of record is inv
     The smallest application the `honeyguide` command can run, and the commands
     that start a run, work on it and list it.
 
+    *Intermediate · no API key*
+
     [:octicons-arrow-right-24: A small application](command-line.md)
 
 -   :material-account-switch-outline:{ .lg .middle } **Reference application**
@@ -79,7 +93,9 @@ where a model is involved, and the simulated CRM where a system of record is inv
     ---
 
     Lead assignment against a simulated CRM: two agents, a constrained handoff,
-    governed writes, memory, routing, and its own tests and eval suites.
+    safe actions, memory, routing, and its own tests and eval suites.
+
+    *Advanced · no API key*
 
     [:octicons-arrow-right-24: Lead assignment](lead-assignment.md)
 
@@ -87,28 +103,37 @@ where a model is involved, and the simulated CRM where a system of record is inv
 
 ## Find an example by what you want to do
 
-| You want to | Run | Read |
-|---|---|---|
-| See a workflow and its journal | `examples/quickstart/first_workflow.py` | [Quickstart](quickstart.md#a-first-workflow) |
-| Build the smallest agent | `examples/quickstart/first_agent.py` | [Quickstart](quickstart.md#a-first-agent) |
-| Survive a crash | `examples/quickstart/crash_and_resume.py` | [Quickstart](quickstart.md#crash-and-resume) |
-| Wait for a person | `examples/quickstart/wait_for_a_person.py` | [Quickstart](quickstart.md#wait-for-a-person) |
-| Give an agent tools and a budget | `examples/quickstart/agent_with_tools.py` | [Quickstart](quickstart.md#an-agent-with-tools) |
-| Hand work from one agent to another | `examples/quickstart/two_agents.py` | [Quickstart](quickstart.md#two-agents) |
-| Change a record in another system | `examples/write-back/first_action.py` | [Safe actions](write-back.md#a-first-governed-write) |
-| Have a person approve a change | `examples/write-back/approve_a_change.py` | [Safe actions](write-back.md#approve-a-change) |
-| Keep untrusted external content from steering a write | `examples/write-back/constrained_values.py` | [Safe actions](write-back.md#constrained-values) |
-| Write once, even when the worker dies mid-write | `examples/write-back/crash_during_a_write.py` | [Safe actions](write-back.md#a-crash-during-a-write) |
-| Retrieve with sources and trust labels | `examples/memory/first_retrieval.py` | [Memory](memory.md#a-first-retrieval) |
-| Keep tenants and users apart in memory | `examples/memory/who_can_read.py` | [Memory](memory.md#who-can-read-what) |
-| Erase everything about one person | `examples/memory/episodes_and_erasure.py` | [Memory](memory.md#episodes-and-erasure) |
-| Fall back when a model fails | `examples/routing/when_models_fail.py` | [Routing](routing.md#when-models-fail) |
-| Cap what a tenant spends on models | `examples/routing/budgets.py` | [Routing](routing.md#budgets) |
-| Call Claude or a local model server | `examples/routing/real_model.py` | [Routing](routing.md#a-real-model) |
-| Measure how often an agent gets it right | `examples/evals/evaluate_an_agent.py` | [Evaluation](evals.md#evaluate-an-agent) |
-| Stop a release that got worse | `examples/evals/baseline_and_gate.py` | [Evaluation](evals.md#a-baseline-and-a-gate) |
-| Turn a recorded run into test cases | `examples/evals/recorded_runs.py` | [Evaluation](evals.md#recorded-runs-as-cases) |
-| Test a workflow with pytest | `examples/testing/test_invoice_workflow.py` | [Testing](testing.md) |
-| See all five areas in one application | `uv run python -m lead_assignment` | [Reference application](lead-assignment.md) |
+Each example links to its section, which shows the command that runs it. The level says
+how much of Honeyguide an example assumes you know, and the time is an estimate for
+reading the section and running the example.
+
+<div class="hg-compare" markdown>
+
+| You want to | Example | Level | Time | API key |
+|---|---|---|---|---|
+| See a workflow and its journal | [`first_workflow.py`](quickstart.md#a-first-workflow) | Beginner | 5 min | No |
+| Build the smallest agent | [`first_agent.py`](quickstart.md#a-first-agent) | Beginner | 5 min | No |
+| Run the same agent on Claude, OpenAI or a model on your machine | [`first_agent_*.py`](../getting-started/first-agent.md#the-whole-script) | Beginner | 10 min | Yes, except for a model on your machine |
+| Survive a crash | [`crash_and_resume.py`](quickstart.md#crash-and-resume) | Beginner | 5 min | No |
+| Wait for a person | [`wait_for_a_person.py`](quickstart.md#wait-for-a-person) | Beginner | 10 min | No |
+| Give an agent tools and a budget | [`agent_with_tools.py`](quickstart.md#an-agent-with-tools) | Beginner | 10 min | No |
+| Hand work from one agent to another | [`two_agents.py`](quickstart.md#two-agents) | Intermediate | 10 min | No |
+| Change a record in another system | [`first_action.py`](write-back.md#a-first-governed-write) | Intermediate | 10 min | No |
+| Have a person approve a change | [`approve_a_change.py`](write-back.md#approve-a-change) | Intermediate | 10 min | No |
+| Keep untrusted external content from steering a write | [`constrained_values.py`](write-back.md#constrained-values) | Advanced | 20 min | No |
+| Keep a write from being repeated when the worker dies mid-write | [`crash_during_a_write.py`](write-back.md#a-crash-during-a-write) | Advanced | 15 min | No |
+| Retrieve with sources and trust labels | [`first_retrieval.py`](memory.md#a-first-retrieval) | Beginner | 5 min | No |
+| Keep tenants and users apart in memory | [`who_can_read.py`](memory.md#who-can-read-what) | Intermediate | 10 min | No |
+| Erase everything about one person | [`episodes_and_erasure.py`](memory.md#episodes-and-erasure) | Intermediate | 15 min | No |
+| Fall back when a model fails | [`when_models_fail.py`](routing.md#when-models-fail) | Intermediate | 10 min | No |
+| Cap what a tenant spends on models | [`budgets.py`](routing.md#budgets) | Intermediate | 10 min | No |
+| Call Claude or a local model server | [`real_model.py`](routing.md#a-real-model) | Intermediate | 10 min | Only for a live run |
+| Measure how often an agent gets it right | [`evaluate_an_agent.py`](evals.md#evaluate-an-agent) | Intermediate | 15 min | No |
+| Stop a release that got worse | [`baseline_and_gate.py`](evals.md#a-baseline-and-a-gate) | Intermediate | 10 min | No |
+| Turn a recorded run into test cases | [`recorded_runs.py`](evals.md#recorded-runs-as-cases) | Advanced | 15 min | No |
+| Test a workflow with pytest | [`test_invoice_workflow.py`](testing.md) | Intermediate | 10 min | No |
+| See all five areas in one application | [`lead-assignment`](lead-assignment.md) | Advanced | 30 min | No |
+
+</div>
 
 Start a script with `uv run python <path>`, and a test file with `uv run pytest <path>`.

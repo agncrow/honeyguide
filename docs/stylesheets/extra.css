@@ -46,6 +46,12 @@
   max-width: 34rem;
 }
 
+.md-typeset .hg-hero .hg-tagline {
+  color: var(--md-default-fg-color);
+  font-size: 1.2rem;
+  margin: 0 auto 0.5em;
+}
+
 .md-typeset .hg-hero .hg-facts {
   color: var(--md-default-fg-color--light);
   font-size: 0.7rem;

@@ -1,6 +1,6 @@
 ---
 title: Honeyguide
-description: An open-source Python framework for AI agents you can trust with live systems.
+description: An open-source Python framework for reliable AI agents that work with real-world systems.
 hide:
   - navigation
   - toc
@@ -8,10 +8,17 @@ hide:
 
 <div class="hg-hero" markdown>
 
-# Build AI agents you can trust with live systems
+# Build reliable AI agents for real-world systems
 
-Durable workflows, safe actions, memory, evaluation and model routing in one runtime,
-on one journal.
+An open-source Python framework for durable agent workflows, safe actions, memory,
+evaluation and model routing.
+{ .hg-lead }
+
+**One runtime. One execution journal.**
+{ .hg-tagline }
+
+Build agents that recover from failures, act within the permissions you define, and
+leave an auditable record of their decisions.
 { .hg-lead }
 
 [Get started](getting-started/index.md){ .md-button .md-button--primary }
@@ -83,41 +90,9 @@ reads, what you debug with and what you evaluate.
     One ordered record of every call a run makes. It is the durability log, the audit
     trail, the trace and the evaluation case at the same time.
 
-    [:octicons-arrow-right-24: Core concepts](getting-started/concepts.md)
+    [:octicons-arrow-right-24: Execution journal](architecture/journal.md)
 
 </div>
-
-## What it looks like
-
-=== "An agent"
-
-    ```python
-    --8<-- "examples/quickstart/first_agent.py:agent"
-    ```
-
-    An agent is a model in a bounded loop, with tools and an answer of a fixed shape. A
-    plain function is a tool. `triager.run_sync(text, model="anthropic:claude-opus-5-5")`
-    runs it on its own, and a workflow runs it as one of its steps.
-    [First agent](getting-started/first-agent.md) shows both.
-
-=== "A durable workflow"
-
-    ```python
-    --8<-- "examples/quickstart/wait_for_a_person.py:workflow"
-    ```
-
-    This workflow pauses until a person answers, for up to three days, and holds no
-    worker while it waits. [Human-in-the-loop](tutorials/human-in-the-loop.md) runs it.
-
-=== "A safe write"
-
-    ```python
-    --8<-- "examples/write-back/first_action.py:actions"
-    ```
-
-    An action names the fields it may touch and the rules it has to keep. A node or an
-    agent proposes it, and the action plane decides and writes.
-    [Safe actions](tutorials/safe-actions.md) runs it.
 
 ## Start here
 
@@ -149,26 +124,58 @@ reads, what you debug with and what you evaluate.
 
 </div>
 
-## How it differs
+## Quick examples
+
+=== "An agent"
+
+    ```python
+    --8<-- "examples/quickstart/first_agent.py:agent"
+    ```
+
+    An agent runs a bounded loop of model calls and tool calls and returns a validated,
+    structured answer. A plain function is a tool. `triager.run_sync(text, model="anthropic:claude-opus-5-5")`
+    runs it on its own, and a workflow runs it as one of its steps.
+    [First agent](getting-started/first-agent.md) shows both.
+
+=== "A durable workflow"
+
+    ```python
+    --8<-- "examples/quickstart/wait_for_a_person.py:workflow"
+    ```
+
+    This workflow pauses until a person answers, for up to three days, and holds no
+    worker while it waits. [Human-in-the-loop](tutorials/human-in-the-loop.md) runs it.
+
+=== "A safe write"
+
+    ```python
+    --8<-- "examples/write-back/first_action.py:actions"
+    ```
+
+    An action names the fields it may touch and the rules it has to keep. A node or an
+    agent proposes it, and the action plane decides and writes.
+    [Safe actions](tutorials/safe-actions.md) runs it.
+
+## Why Honeyguide?
 
 Honeyguide sits at the same layer as LangGraph, Pydantic AI and the OpenAI Agents SDK,
-and you do not need any of them underneath. What is different is how much of the stack
-it covers. An agent that runs against live systems needs more than an orchestration
-library, and teams usually assemble the rest from separate tools.
+and you do not need any of them underneath. Other frameworks cover some of these
+capabilities too. What Honeyguide adds is that all of them are built on one runtime and
+write to one journal, so they work together without glue code, and a run's single
+record is its recovery log, its audit trail, its trace and its evaluation case.
 
-| What such an agent needs | A typical stack today | In Honeyguide |
+| Capability | Honeyguide's approach | Package |
 |---|---|---|
-| Orchestration that survives crashes and restarts | An agent framework, plus a durable execution engine such as Temporal | `honeyguide-core` and `honeyguide-runtime` |
-| Safe writes to live systems | Custom code, written again by each team | `honeyguide-actions` |
-| Memory and retrieval | A vector database and glue code | `honeyguide-context` |
-| Evaluation, regression tests and trace debugging | A separate service such as LangSmith | `honeyguide-evals` |
-| Model routing across providers | A gateway such as LiteLLM | `honeyguide-routing` |
+| Durable execution | Every call a run makes is written to the journal in your database. If a worker dies, another one continues the run from there, and a run can wait days for a person or a timer without holding a process. | `honeyguide-core`, `honeyguide-runtime` |
+| Safe actions | An agent proposes a typed change. Policy decides, a person approves the exact change where you require it, a ledger records it, and after a crash the plane checks the target before it sends anything again. | `honeyguide-actions` |
+| Memory and retrieval | Every passage comes with its source and its trust label, access is decided per tenant and user, and writes to memory are reviewed before they are used. | `honeyguide-context` |
+| Evaluation and tracing | Suites with pass rates and confidence intervals, a baseline and a gate for CI, recorded runs that become cases, replay, and a page for any run. | `honeyguide-evals` |
+| Model routing | A catalog of models that you own. The router picks a model for each call from measured quality, price, speed and reliability, falls back when a provider fails, and checks each call against the tenant's budget. | `honeyguide-routing` |
 
-Every part records into the same journal, and Postgres is the only service Honeyguide
-requires. For an assistant that only reads and answers, a lighter framework is enough.
-If you already use another framework, the write-back and evaluation packages are designed
-to run next to it. Adapters for other frameworks are planned and are not part of this
-release.
+Postgres is the only service Honeyguide requires. For an assistant that only reads and
+answers, a lighter framework is enough. Safe actions and evaluation can also be called
+from code outside a Honeyguide workflow; adapters for other frameworks are planned and
+are not part of this release.
 
 !!! note "An early release"
     0.1.0 is the first release. All five areas work and are tested, and nothing has run
