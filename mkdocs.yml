@@ -8,6 +8,8 @@ copyright: Copyright &copy; 2026 Vijay Sriram. MIT licensed.
 
 theme:
   name: material
+  logo: assets/honeyguide.svg
+  favicon: assets/favicon.png
   features:
     - navigation.sections
     - navigation.top
