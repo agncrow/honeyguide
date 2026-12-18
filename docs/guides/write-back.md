@@ -1,4 +1,4 @@
-# Governed write-back
+# Safe actions
 
 An agent that reads is easy to live with. An agent that changes a CRM, a billing system
 or a ticket queue is a different matter: a wrong write is visible to customers, a
@@ -9,6 +9,11 @@ In Honeyguide an agent never writes. It *proposes* a typed action, and the **act
 plane** decides and writes. The plane is ordinary deterministic code. It is the only
 component that calls a connector's write methods, and it is where validation, policy,
 approval, idempotency and the audit trail live.
+
+Writing results back into a system of record is often called *write-back*. Honeyguide
+calls this area *safe actions*: an *action* is the typed change an agent proposes, and a
+*governed write* is a write that went through the action plane. A write that a tool or
+a step makes on its own goes around all of this, which is why tools only read.
 
 The examples on this page are files in `examples/write-back`. Their output is recorded
 and checked by the test suite. They use the simulated CRM that ships with Honeyguide, so
@@ -26,13 +31,16 @@ Every proposal goes through the same stages. Each one is recorded in the plane's
 | approve | When policy asks for it, a person approves that exact change. |
 | guard | Kill switches, blast-radius caps, the rate limit and the circuit breaker are checked. |
 | reserve | The action takes its idempotency key and its place under the caps. |
-| execute | The plane sends a conditional write: the target refuses it if the record has changed since the preview. |
+| execute | The plane sends the write. On a target with conditional writes, the target refuses it if the record has changed since the preview; on one without, the plane reads the record again right before the write. |
 | verify | The plane reads the record back and compares it with what it wrote. |
 | reconcile | When the outcome of a write is unknown, the plane finds out before it tries again. |
 
 An action moves from stage to stage by a compare-and-set on its ledger row. A step that
 runs twice after a crash proposes the same action, finds the row, and continues from
-where the action stands. That is what keeps a write from happening twice.
+where the action stands. That keeps a repeated step from causing a second write. What a
+worker that stalls in the middle of a write can do depends on the target:
+[Writes to other systems](../architecture/guarantees.md#writes-to-other-systems) has the
+cases.
 
 ## A first governed write
 
@@ -152,7 +160,7 @@ action's identity from the run, the node visit and the position of the call.
 | `needs_human` | The outcome of a write is unknown and could not be found out, or the target accepted a write that the record does not hold. A person has to look. | Unknown |
 
 Two more statuses are waiting states: `awaiting_approval` and `pending_retry`. A node
-never sees them. The runtime parks the run until the decision arrives or the retry is
+never sees them. The runtime pauses the run until the decision arrives or the retry is
 due, and `ctx.propose` returns when the action has reached one of the statuses above.
 Code that calls `plane.propose` directly does see them, with `retry_after` set.
 
@@ -273,7 +281,7 @@ the data through the state and through handoffs, and they arrive at the plane wi
 proposal. The agent's code does nothing for this, and a model cannot remove a label.
 
 That is what lets policy tell a change computed from the tenant's own structured data
-from a change that free text from a stranger had a hand in.
+from a change that untrusted external text had a hand in.
 
 A node reads records with `ctx.lookup(connector, object_type, record_id, fields=None)`
 and `ctx.query(connector, object_type, where)`. Both are journaled like every other
@@ -370,7 +378,7 @@ bound to it.
 --8<-- "examples/write-back/approve_a_change.py:decide"
 ```
 
-While the person decides, the run is parked in the database and holds no worker. The
+While the person decides, the run is paused in the database and holds no worker. The
 decision wakes it. The approver does not write: the run writes when it continues.
 
 If the record changes after the request was made, the change the person saw no longer
@@ -459,7 +467,7 @@ connector opens after repeated failures and lets a trial call through after a co
 An action that waits on these for longer than `pending_deadline_seconds` ends as
 `blocked`.
 
-## When the target misbehaves
+## When the target system fails { #when-the-target-misbehaves }
 
 | The target answers | The plane |
 |---|---|

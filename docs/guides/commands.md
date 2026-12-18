@@ -271,7 +271,7 @@ was not delivered and ends with exit code 1.
 ## honeyguide approvals { #approvals }
 
 A write that policy sends to a person waits as an approval request. The run that
-proposed it is parked meanwhile. The [write-back guide](write-back.md) explains when
+proposed it is paused meanwhile. The [safe actions guide](write-back.md) explains when
 that happens. In the reference application it happens for the lead whose text was
 flagged as a suspected prompt injection:
 

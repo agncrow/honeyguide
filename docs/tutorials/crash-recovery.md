@@ -56,6 +56,6 @@ of a run.
 
 ## Next
 
-- [Human in the loop](human-in-the-loop.md): a run that waits for days.
+- [Human-in-the-loop](human-in-the-loop.md): a run that waits for days.
 - [Testing](../guides/testing.md#killing-the-worker) shows how to test your own workflow with a
   killed worker.

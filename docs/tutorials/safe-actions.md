@@ -59,7 +59,7 @@ another sales region:
 --8<-- "examples/write-back/approve_a_change.py:action"
 ```
 
-The run parks until the person decides. The approval names the exact change, the reason
+The run pauses until the person decides. The approval names the exact change, the reason
 policy gave, and the agent's own reason:
 
 ```python
@@ -99,7 +99,7 @@ instead of guessing.
 
 ## Next
 
-- [Governed write-back](../guides/write-back.md) covers policy in Python, Open Policy
+- [Safe actions](../guides/write-back.md) covers policy in Python, Open Policy
   Agent and Cedar, who may approve, guards and kill switches, reconciliation, and how to
   connect a system of your own.
 - [Memory and retrieval](memory.md): give a workflow something to read.

@@ -72,5 +72,7 @@ refuses that result, with the reason. In CI, a refused gate is what stops the ch
 - [Evaluation](../guides/evals.md) covers suite files in YAML and `honeyguide eval run`,
   baselines and a gate that compares with one, recorded runs as cases, judges, reviews by
   people, and suites under attack.
-- [Debugging](../guides/debugging.md) shows the pages for a result, a run and the
-  difference between two runs.
+- [Debugging and tracing](../guides/debugging.md) shows the pages for a result, a run and
+  the difference between two runs.
+- [Deployment](../deployment/index.md): run workers against Postgres, the last step of the
+  [learning path](index.md#a-learning-path).

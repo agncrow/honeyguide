@@ -1,4 +1,4 @@
-# Debugging
+# Debugging and tracing
 
 Everything a run did is in its journal, so finding out what happened is reading that
 record: where the run stands, which calls it made, what each call was given and gave
@@ -94,7 +94,7 @@ form with planted instructions. A person approved the change, and it was written
 
 For an action outside a run, `plane.history(action_id)` returns the same stages, and
 `honeyguide approvals list` shows what waits for a decision. The
-[write-back guide](write-back.md#looking-at-the-ledger) has the calls.
+[safe actions guide](write-back.md#looking-at-the-ledger) has the calls.
 
 ## A run that a worker did not finish
 
@@ -153,7 +153,7 @@ serves only the first calls of a run and one that replaces a single result.
 | `NonDeterminismError` | The node's code now makes other calls, or calls in another order, than the journal records for it. | Route anything that can differ between two executions through the context: `ctx.now()`, `ctx.random()`, a step. To execute the interrupted cycle from scratch, `honeyguide runs retry <run id> --discard-in-flight`. |
 | The run is `stopped` | A budget or a step limit was reached, or a node returned `Stop`. | The trace has the reason; an agent's budget is in an `agent.budget_exhausted` event. |
 | The run is `escalated` | A node returned `Escalate`, a step marked `idempotent=False` was in flight when its worker died, or the outcome of a write could not be found out. | Look at the reason in the trace. After the fix, `honeyguide runs retry <run id>`. |
-| A model call failed | The provider was unreachable, refused the key, or every model failed. | [Real models](real-models.md#when-a-call-fails) lists the cases. |
+| A model call failed | The provider was unreachable, refused the key, or every model failed. | [Model providers](real-models.md#when-a-call-fails) lists the cases. |
 
 ## Logs and spans
 

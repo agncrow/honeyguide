@@ -18,7 +18,7 @@ the scripts decide what each model answers and when it fails. The
 | [`rules_and_caches.py`](#rules-and-caches) | A rule that answers without a model, the exact cache and the semantic cache. |
 | [`speed.py`](#speed) | A timeout, a hedged call, and a model that loses its place after it became slow. |
 | [`quality.py`](#measured-quality) | Pass rates from evaluation runs as a score and as a floor, with few runs, and per tenant. |
-| [`on_the_runtime.py`](#routing-on-the-runtime) | The router as the runtime's gateway: a run that stays on its model, a tenant out of budget, and a rate limit that parks the run. |
+| [`on_the_runtime.py`](#routing-on-the-runtime) | The router as the runtime's gateway: a run that stays on its model, a tenant out of budget, and a rate limit that pauses the run. |
 | [`streaming_and_embeddings.py`](#streaming-and-embeddings) | A streamed answer, a stream that breaks, and embedding models that share a vector space. |
 | [`real_providers.py`](#real-providers) | A gateway built from a configuration file with the Claude adapter and an OpenAI-compatible server, and an adapter of your own. |
 | [`real_model.py`](#a-real-model) | A run against Claude or a server that speaks the OpenAI chat format. Without `--live` it only prints its plan. |
@@ -228,7 +228,7 @@ uv run python examples/routing/real_model.py
 
 The recorded output is the plan, because the test suite cannot reach a model. With
 `--live` the script calls the model, which needs a key or a running server.
-[Real models](../guides/real-models.md) says what to set and what each failure looks like.
+[Model providers](../guides/real-models.md) says what to set and what each failure looks like.
 
 ## The gateway service
 

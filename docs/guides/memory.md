@@ -164,7 +164,7 @@ Every query goes through the same steps, in this order.
 each search found, how many duplicates and over-budget items were removed, how many items
 were flagged, and which lookups found nothing.
 
-## Who can read what
+## Access control and authorization { #who-can-read-what }
 
 ```python
 --8<-- "examples/memory/who_can_read.py:people"
@@ -300,7 +300,7 @@ maintain is `tenant_verified`. With `min_trust` set, the fields below it are lef
 the record. A record that does not exist is listed under `diagnostics["lookups"]`.
 
 A lookup inside `ctx.retrieve` is part of that one journaled call. For a single record
-without a search, `ctx.lookup` does the same read. The [write-back guide](write-back.md#connectors)
+without a search, `ctx.lookup` does the same read. The [safe actions guide](write-back.md#connectors)
 describes connectors.
 
 ## Playbooks

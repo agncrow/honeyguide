@@ -71,7 +71,7 @@ seconds and other workers take the runs over. A worker that lost a lease cannot 
 the run any more, so one that was only slow cannot spoil a run that another worker took.
 Its code may still be running until its next write or heartbeat, so a call can be made
 twice ([Ownership, commits and execution](../architecture/guarantees.md#ownership-commits-and-execution)).
-[Guarantees](../architecture/guarantees.md) lists what holds after a crash, and
+[Reliability guarantees](../architecture/guarantees.md) lists what holds after a crash, and
 `RuntimeSettings(lease_seconds=..., heartbeat_seconds=...)` changes the times.
 
 A worker that blocks its event loop for longer than the lease, for example with slow
@@ -93,5 +93,5 @@ version:
 
 If the code of a registered version changes without a new version number, the runtime
 notices and, by default, logs a warning. `RuntimeSettings(on_code_change="error")` refuses
-to start instead. [Versions](../guides/workflows.md#versions) covers moving a parked run
+to start instead. [Versions](../guides/workflows.md#versions) covers moving a paused run
 to a new version on purpose.

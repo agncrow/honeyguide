@@ -34,7 +34,7 @@ uv run python examples/memory/first_retrieval.py
 --8<-- "examples/memory/expected/first_retrieval.txt"
 ```
 
-## Who can read what
+## Access control and authorization { #who-can-read-what }
 
 ```bash
 uv run python examples/memory/who_can_read.py

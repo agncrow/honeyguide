@@ -1,11 +1,11 @@
-# Questions and answers
+# FAQ
 
 ## Do I need LangChain or LangGraph?
 
 No. Honeyguide has its own graphs, agents, tools and model adapters, and does not depend
 on either. Its graph API will look familiar to someone who knows LangGraph.
 
-Governed write-back and evaluation can also be called from code outside a Honeyguide
+Safe actions and evaluation can also be called from code outside a Honeyguide
 workflow, so an agent written with another framework can send its writes through the
 action plane. Ready-made adapters for LangGraph, Pydantic AI and the OpenAI Agents SDK are
 planned and are not in this release.
@@ -42,7 +42,7 @@ Claude, through the Anthropic SDK, and any server that speaks the OpenAI chat fo
 which covers many hosted services and local model servers. The quickest way is a name
 such as `model="anthropic:claude-opus-5-5"` or `"openai:<model>"`. An adapter of your own
 is a small class. The adapters are tested against recorded and stand-in exchanges, not against
-the live services; [Real models](../guides/real-models.md) explains what to check before
+the live services; [Model providers](../guides/real-models.md) explains what to check before
 you rely on one.
 
 ## Does my code have to be async?
@@ -55,9 +55,11 @@ names it; call blocking code there with `asyncio.to_thread`.
 ## What happens when a worker crashes?
 
 Another worker takes the run over and continues from the journal. A call whose result
-was recorded is not made again; a call that was in flight is made again; a governed write
-is made once. [Guarantees](../architecture/guarantees.md) lists each rule and the test
-behind it.
+was recorded is not made again, and a call that was in flight is made again. A write to
+another system that goes through a safe action is checked against the target before it
+is sent again, so a dying worker does not cause a second write.
+[Reliability guarantees](../architecture/guarantees.md) lists each rule, what it depends
+on, and the test behind it.
 
 ## Can a model talk its way past the controls?
 

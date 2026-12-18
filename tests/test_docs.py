@@ -139,3 +139,16 @@ def test_the_diagrams_are_what_their_script_draws(monkeypatch: pytest.MonkeyPatc
         assert path.read_text(encoding="utf-8") == diagrams.render(diagram), (
             f"{path.relative_to(ROOT)} is out of date: run python scripts/diagrams.py"
         )
+
+
+def test_the_published_report_pages_are_what_the_viewer_writes(tmp_path: Path) -> None:
+    spec = importlib.util.spec_from_file_location("reports", ROOT / "scripts" / "reports.py")
+    assert spec is not None
+    assert spec.loader is not None
+    reports = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(reports)
+    for page in reports.write_reports(tmp_path):
+        published = reports.REPORTS / page.name
+        assert published.read_bytes() == page.read_bytes(), (
+            f"{published.relative_to(ROOT)} is out of date: run python scripts/reports.py"
+        )

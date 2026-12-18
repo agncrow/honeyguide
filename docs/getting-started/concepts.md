@@ -50,8 +50,9 @@ Step
     before the run moves on. A step runs at least once, so make it idempotent.
 
 Agent
-:   A node that runs a model in a bounded loop. In each turn the model calls a tool,
-    hands the work to another agent, proposes an action, or gives its answer.
+:   A node that executes a bounded loop of model calls and tool calls. In each turn the
+    model calls a tool, hands the work to another agent, proposes an action, or gives
+    its answer, which is validated against the agent's output type.
 
 Tool
 :   A function that an agent's model may call, async or plain, with or without `@tool`.
@@ -64,8 +65,15 @@ Handoff
 Action
 :   A typed proposal to change a record in another system, such as a CRM. The action
     plane validates it, works out the exact change, asks policy, waits for a person when
-    policy says so, writes once and reads the record back. Every stage goes into the
-    action ledger.
+    policy says so, writes, and reads the record back. Every stage goes into the action
+    ledger.
+
+Safe actions, governed writes and write-back
+:   *Write-back* is what an agent does when it writes its results into a system of
+    record. In Honeyguide, write-back goes through *actions*, and *safe actions* is the
+    name of that area of the framework and of its [guide](../guides/write-back.md). A
+    *governed write* is one write that went through the action plane, as opposed to a
+    write a tool or a step makes on its own, which nothing checks.
 
 Connector
 :   The adapter between Honeyguide and a system of record. The simulated CRM and a
@@ -92,8 +100,9 @@ Worker
 
 Pause and resume
 :   A run that waits for a signal or an approval, or for a timer of more than about two
-    seconds, is *parked*: its status becomes `waiting` and no worker is held. It is
-    picked up again when the wait is over, by whichever worker is free.
+    seconds, pauses: its state is already in the journal, its status becomes `waiting`,
+    and no worker is held. The journal records the pause as `run.parked`. The run
+    resumes when the wait is over, on whichever worker is free.
 
 Signal
 :   A named message for a run, such as a person's answer, delivered with
@@ -148,4 +157,6 @@ Router and catalog
 ## Next
 
 - [Crash recovery](../tutorials/crash-recovery.md) shows the journal at work.
-- [Architecture](../architecture/index.md) shows how the parts fit together.
+- [Architecture](../architecture/index.md) shows how the parts fit together, and
+  [Execution journal](../architecture/journal.md) the record at its centre.
+- [A learning path](../tutorials/index.md#a-learning-path) puts every page in order.

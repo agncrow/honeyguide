@@ -1,8 +1,8 @@
 # honeyguide.actions
 
-Governed write-back: the action plane, the registry of actions, policy engines,
+Safe actions: the action plane, the registry of actions, policy engines,
 approvals, the ledger, the simulated CRM and the test helpers. The
-[write-back guide](../guides/write-back.md) explains how the parts work together.
+[safe actions guide](../guides/write-back.md) explains how the parts work together.
 
 ```python
 from honeyguide.actions import ActionPlane, ActionRegistry, Check, PlaneSettings, SimulatedCrm, Write

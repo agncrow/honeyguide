@@ -1,52 +1,104 @@
-# Real models
+# Model providers
 
 The examples in this documentation use scripted models, so they run without a key and
-print the same thing every time. This page connects a workflow to a real model: Claude
-through the official SDK, or any server that speaks the OpenAI chat format, including a
-model server on your own machine.
+print the same every time. This page connects agents and workflows to real models,
+provider by provider: Claude, OpenAI, other servers that speak the OpenAI chat format,
+a model on your own machine, and an adapter of your own.
 
 !!! warning "How the adapters are tested"
     The adapters for Claude and for OpenAI-compatible servers are tested against recorded
     HTTP exchanges, through the real client libraries. They are not run against the live
-    services in this project's CI. Try your set-up with a few calls before you rely on
-    it.
+    services in this project's CI. The scripts here and on
+    [First agent](../getting-started/first-agent.md) run in CI without a key:
+    `real_model.py` builds its router and sends nothing, and the first-agent scripts run
+    with a scripted model in place of the provider. Try your set-up with a few calls
+    before you rely on it.
 
-## A model by name
+## At a glance
 
-The shortest set-up names the model as `provider:model`, for one agent or for a whole
-runtime:
+<div class="hg-compare" markdown>
 
-```python
-result = triager.run_sync(ticket, model="anthropic:claude-opus-5-5")
+| | Claude | OpenAI | Another OpenAI-compatible server | A model on your machine |
+|---|---|---|---|---|
+| Adapter | `AnthropicProvider` | `OpenAICompatibleProvider` | The same | The same |
+| Install | The [`anthropic` extra](../getting-started/installation.md#extras) | Nothing more | Nothing more | Nothing more |
+| Credentials | Found by the Claude SDK: `ANTHROPIC_API_KEY`, or a profile from `ant auth login` | `OPENAI_API_KEY` | `api_key` or `api_key_env` | Usually none |
+| By name | `anthropic:<model>` | `openai:<model>` | No: build a router | No: build a router |
+| Tool calls | Yes | Yes | If the server supports them | If the server and the model support them |
+| Structured answers | A JSON schema as the output format | A JSON schema in `response_format` | `json_schema`, `json_object` or the prompt | The same |
+| Streaming | Yes. Every call streams underneath. | Yes, with token counts at the end | Yes, if the server streams | The same |
+| Embeddings | No: the API has none | Yes | If the server has `/embeddings` | The same |
+| Prices | From your catalog | From your catalog | From your catalog | From your catalog |
+| Tested against | Recorded exchanges through the official SDK | Recorded exchanges | Recorded exchanges and a stand-in server | Not tried against Ollama or vLLM |
 
-runtime = await Runtime.open("postgresql://...", model="anthropic:claude-opus-5-5")
-```
+</div>
 
-`anthropic:<model>` needs the `anthropic` extra and a key that the SDK finds, in
-`ANTHROPIC_API_KEY` for example. `openai:<model>` calls OpenAI's API with the key in
-`OPENAI_API_KEY`. The router a name builds has that one model, no prices and no
-fallback; [A model by name](routing.md#a-model-by-name) has the details. The rest of this
-page builds the router itself, which you need for prices, a local server or more than one
-model.
+Prices are never read from a provider. A model without a price in your catalog costs
+nothing as far as a budget in money can tell; [Costs](#costs) has the details.
 
-## One model from the environment
+## Claude
 
-For real models, the model gateway of the runtime is the router. A router has a catalog of
-models and one adapter per provider. This one has a single model, chosen by what the
-environment holds:
+**Install and sign in.** The adapter needs the `anthropic` extra, which `uv sync` in the
+repository installs. The Claude SDK finds the credentials itself: sign in with
+`ant auth login`, or set `ANTHROPIC_API_KEY`.
+
+**By name.** `model="anthropic:claude-opus-5-5"`, on an agent, on `run_sync` or on
+`Runtime.open`, builds a router with that one model.
+[First agent](../getting-started/first-agent.md#the-whole-script) has a complete script.
+
+**With prices and settings.** Build the catalog entry yourself. This is the router of
+the script below, when it finds `ANTHROPIC_API_KEY`:
 
 ```python title="examples/routing/real_model.py"
 --8<-- "examples/routing/real_model.py:router"
 ```
 
-The workflow does not change. The router is passed to the runtime:
+`forced_tool_choice=False` tells the router that the model rejects a request that forces
+a tool call. The adapter's settings, such as effort, thinking, prompt caching and
+fallbacks when the model declines a request, are in
+[Model routing](routing.md#claude). To reach Claude on a cloud platform, build that
+platform's async client from the `anthropic` package and pass it as `client=`.
 
-```python
---8<-- "examples/routing/real_model.py:run"
-```
+## OpenAI
 
-Without `--live` the script sends nothing. It builds the router and prints where the
-agent's call would go:
+**By name.** `model="openai:<model>"` calls OpenAI's Chat Completions API with the key in
+`OPENAI_API_KEY`. No extra is needed.
+[First agent](../getting-started/first-agent.md#the-whole-script) has a complete script.
+
+**With prices and settings.** A name builds an `OpenAICompatibleProvider` named
+`"openai"` with `base_url="https://api.openai.com/v1"`, `api_key_env="OPENAI_API_KEY"`
+and `max_tokens_param="max_completion_tokens"`. Build the same provider yourself, and
+give the model's catalog entry its `Pricing`, as the in-house server in
+[Model routing](routing.md#claude) shows. Every option of the adapter is in
+[OpenAI-compatible servers](routing.md#openai-compatible-servers).
+
+## Another OpenAI-compatible server
+
+Many hosted APIs speak the OpenAI chat format. Point `OpenAICompatibleProvider` at the
+address, up to and including the version path, and name the key's environment variable
+with `api_key_env`. Servers differ in small ways, and three options cover the common
+ones: `max_tokens_param`, `structured_output` and `stream_usage`.
+
+## A model on your machine
+
+A local model server that speaks the OpenAI chat format, such as Ollama
+(`http://localhost:11434/v1`) or vLLM (`http://localhost:8000/v1`), needs no key: without
+`api_key` no `Authorization` header is sent. Agents need a model that can call tools.
+[First agent](../getting-started/first-agent.md#the-whole-script) has a complete script
+for Ollama. If the server rejects a JSON schema in `response_format`, pass
+`structured_output="json_object"`: the schema then goes into the prompt, and the answer
+is still checked against it.
+
+## An adapter of your own
+
+For any other API, subclass `BaseProvider` and implement one method that turns a request
+into an answer. [Your own adapter](routing.md#your-own-adapter) shows one, and which
+exceptions tell the router what to do after a failure.
+
+## Try a provider with one script
+
+`examples/routing/real_model.py` runs a small workflow on a real model. Without `--live`
+it sends nothing: it builds the router and prints where the agent's call would go:
 
 ```bash
 uv run python examples/routing/real_model.py
@@ -54,6 +106,12 @@ uv run python examples/routing/real_model.py
 
 ```text
 --8<-- "examples/routing/expected/real_model.txt"
+```
+
+The workflow does not change. The router is passed to the runtime:
+
+```python
+--8<-- "examples/routing/real_model.py:run"
 ```
 
 With `--live` it calls the model, and a run costs what your provider charges for one short
@@ -66,9 +124,6 @@ question.
     uv run python examples/routing/real_model.py --live
     ```
 
-    The adapter needs the `anthropic` package. `uv sync` in the repository installs it.
-    In a project of your own, install the extra: `pip install "honeyguide[anthropic]"`.
-
 === "An OpenAI-compatible server"
 
     ```bash
@@ -78,19 +133,13 @@ question.
     uv run python examples/routing/real_model.py --live
     ```
 
-    `base_url` goes up to and including the version path. The adapter adds
-    `/chat/completions`.
-
 === "A model on your machine"
 
     ```bash
-    export MODEL_BASE_URL=http://localhost:8000/v1
+    export MODEL_BASE_URL=http://localhost:11434/v1
     export MODEL_NAME=the-name-the-server-uses
     uv run python examples/routing/real_model.py --live
     ```
-
-    A local model server that implements the OpenAI chat format needs no key. Without
-    `MODEL_API_KEY` no `Authorization` header is sent.
 
 ## Keys
 
@@ -105,7 +154,7 @@ question.
 - **With the gateway service**, the provider keys live in the service only, and the
   workers hold a key for the service. See [the gateway service](routing.md#the-gateway-service).
 
-## When a call fails
+## When a call fails: troubleshooting { #when-a-call-fails }
 
 What a run does depends on the kind of failure. These are the outcomes for one model,
 tried while this page was written: against a stand-in OpenAI-compatible server, and
@@ -113,10 +162,10 @@ against the Claude API without a key and with a wrong one:
 
 | Failure | What the router reports | What the run does |
 |---|---|---|
-| The server cannot be reached | `ModelsUnavailableError`: "provider 'server' is unreachable: ConnectError" | The runtime tries the call three times with a growing pause. A pause of more than two seconds parks the run in between. After the third failure the run fails. |
+| The server cannot be reached | `ModelsUnavailableError`: "provider 'server' is unreachable: ConnectError" | The runtime tries the call three times with a growing pause. A pause of more than two seconds pauses the run in between. After the third failure the run fails. |
 | The key is wrong (HTTP 401) | `AllModelsFailedError`: "provider 'server' answered 401: ..." with the provider's message | Fails at once. A wrong key does not get better by trying again. |
 | The model or the path does not exist (HTTP 404) | `AllModelsFailedError` with the provider's answer | Fails at once. |
-| Every model is rate limited | `ModelsRateLimitedError`, with the shortest wait | Waits for that time and tries again. A wait of more than two seconds parks the run. |
+| Every model is rate limited | `ModelsRateLimitedError`, with the shortest wait | Waits for that time and tries again. A wait of more than two seconds pauses the run. |
 | No key for Claude | `ModelsUnavailableError` with the SDK's "Could not resolve authentication method" | Tried three times like an unreachable server, then fails. |
 | A wrong key for Claude | `AllModelsFailedError`: "provider 'anthropic' answered 401: ... invalid x-api-key" | Fails at once. |
 
@@ -146,6 +195,13 @@ catalog, in dollars per million tokens. It does not read the provider's bill, so
 the prices against the provider's price list. Budgets and the spend ledger use the same
 numbers. A model call whose answer had not reached the journal when a worker died is made
 again, and the provider may bill both.
+
+A model named by a string, such as `"anthropic:claude-opus-5-5"`, has no price, so its
+calls cost nothing as far as a limit in money can tell: `max_cost_usd` of an agent's
+budget and a tenant's spending limit never stop it, while limits in tokens and turns
+still do. For limits in money, build the catalog with prices, as
+[Claude](#claude) shows: `Pricing(input=..., output=..., cache_read=..., cache_write=...)`,
+in dollars per million tokens.
 
 ## Before you rely on a set-up
 

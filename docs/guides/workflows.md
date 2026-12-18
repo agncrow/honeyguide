@@ -215,7 +215,7 @@ the journal, so they must be values that convert to JSON. Pydantic models do.
 
 Only transient failures are retried: `TransientError`, timeouts and connection errors. A
 `PermanentError`, or any other exception, fails the step at once. A retry delay longer
-than a couple of seconds parks the run instead of holding a worker.
+than a couple of seconds pauses the run instead of holding a worker.
 
 ### What happens after a crash
 
@@ -232,7 +232,8 @@ journal, so the node quickly reaches the point where the first worker stopped.
 
 A step therefore runs *at least* once. Make steps idempotent, and keep writes to systems
 of record out of steps. A write to another system goes through
-[governed write-back](write-back.md), which makes sure it happens once.
+a [safe action](write-back.md), which finds out whether a write landed before it sends
+it again.
 `examples/quickstart/crash_and_resume.py` shows the first two rows with a real killed
 process.
 
@@ -276,7 +277,7 @@ the runtime notices that the call does not match the journal and fails the run w
 own, as [parallel branches](#parallel-branches-and-joins) or a
 [fan-out](#fan-out-over-a-list). Each of those is a visit with its own numbering.
 
-When one of the calls has to wait, the run parks: for a timer, a signal, an approval,
+When one of the calls has to wait, the run pauses: for a timer, a signal, an approval,
 or a model that asks to be left alone for a minute. The calls beside it that are in
 flight are finished and recorded first, so none of them is made again when the run
 wakes. A call that had not begun is made then. Two waits side by side wake the run for
@@ -302,7 +303,7 @@ if answer is None:
     ...  # nobody answered in time
 ```
 
-A sleep or a wait of more than a couple of seconds *parks* the run: its status becomes
+A sleep or a wait of more than a couple of seconds *pauses* the run: its status becomes
 `waiting`, the worker moves on to other runs, and a worker picks the run up again when
 the timer is due or the signal arrives. The deadline is stored in the journal, so it does
 not move when the run is resumed.
@@ -363,7 +364,7 @@ Other operations on a run:
 |---|---|
 | `queued` | Ready for a worker. |
 | `running` | Leased by a worker. |
-| `waiting` | Parked on a timer or a signal. No worker is held. |
+| `waiting` | Paused on a timer or a signal. No worker is held. |
 | `completed` | Reached `END`. |
 | `stopped` | Ended on purpose before the goal, for example by a budget or by `Stop`. |
 | `escalated` | Handed to a person or an operator. |
@@ -489,7 +490,7 @@ runtime.register(build_v2())
 A worker that does not have a run's version gives the run back to the queue for a worker
 that does.
 
-To move a parked run to a new version on purpose, use `migrate_run`. It converts the
+To move a paused run to a new version on purpose, use `migrate_run`. It converts the
 state and renames the node the run is waiting at:
 
 ```python
@@ -599,7 +600,7 @@ runtime = await Runtime.open(url, settings=RuntimeSettings(lease_seconds=60, hea
 |---|---|---|
 | `lease_seconds` | 30 | How long a worker owns a run without renewing. A dead worker's runs are taken over after this. |
 | `heartbeat_seconds` | 10 | How often a worker renews its leases. |
-| `inline_wait_seconds` | 2 | Waits up to this long are waited out in the worker. Longer waits park the run. |
+| `inline_wait_seconds` | 2 | Waits up to this long are waited out in the worker. Longer waits pause the run. |
 | `max_call_restarts` | 5 | How often one call may be found in flight after a worker death before it is failed. |
 | `journal_inputs` | `True` | Store call inputs in the journal. Turn off to keep only their hashes. |
 | `default_budget` | none | The run budget when neither the run nor the graph sets one. |
@@ -608,8 +609,8 @@ runtime = await Runtime.open(url, settings=RuntimeSettings(lease_seconds=60, hea
 ## Limits
 
 - **A step runs at least once.** A step that was in flight when its worker died is
-  executed again. Only a write through [governed write-back](write-back.md) is made
-  once. [What happens after a crash](#what-happens-after-a-crash) has the cases.
+  executed again. A write through a [safe action](write-back.md) is checked against the
+  target before it is sent again. [What happens after a crash](#what-happens-after-a-crash) has the cases.
 - **Workers look at the queue; nothing calls them.** A run that becomes runnable is
   picked up at a worker's next look, half a second apart by default (`poll_interval`).
   That is the delay to expect after a signal, a timer or an approval.

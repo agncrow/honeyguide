@@ -1,4 +1,4 @@
-# Human in the loop
+# Human-in-the-loop
 
 **Goal:** a run that waits for a person's answer, for up to three days, and routes on it.
 **Target time:** 10 minutes.
@@ -27,7 +27,7 @@ uv run python examples/quickstart/wait_for_a_person.py
 
 ## What happened
 
-`ctx.wait_signal("review", timeout=THREE_DAYS)` parks the run. Its status becomes
+`ctx.wait_signal("review", timeout=THREE_DAYS)` pauses the run. Its status becomes
 `waiting`, and the worker is free for other runs.
 
 `runtime.signal` delivers the answer. Any process that reaches the database can send it,

@@ -9,7 +9,7 @@ database server or an API key.
 | [`first_workflow.py`](#a-first-workflow) | State, steps, nodes, a graph and the journal. |
 | [`first_agent.py`](#a-first-agent) | The smallest agent: a plain function as a tool, a typed answer, and `run_sync`. |
 | [`crash_and_resume.py`](#crash-and-resume) | A worker process is killed and another one finishes the run. |
-| [`wait_for_a_person.py`](#wait-for-a-person) | A run parks until a person answers, then routes on the answer. |
+| [`wait_for_a_person.py`](#wait-for-a-person) | A run pauses until a person answers, then routes on the answer. |
 | [`parallel_branches.py`](#parallel-branches) | Parallel branches, fan-out over a list, and a join. |
 | [`agent_with_tools.py`](#an-agent-with-tools) | An agent with a tool, a typed answer and a budget. |
 | [`two_agents.py`](#two-agents) | Two agents and a typed handoff between them. |

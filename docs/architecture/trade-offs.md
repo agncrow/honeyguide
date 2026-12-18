@@ -1,0 +1,43 @@
+# Design trade-offs
+
+Every design choice in Honeyguide buys something and costs something. This page lists
+the main ones, so you can judge whether the costs fit your system. The
+[design article](https://www.aggnr.com/honeyguide-agent-framework) explains the
+reasoning at more length.
+
+## Execution
+
+| Choice | What it gives | What it costs |
+|---|---|---|
+| A library, not a server | Nothing to operate besides the database. Workflows are ordinary Python. | Every process that runs workflows needs the code and the database. There is no HTTP API for runs. |
+| A journal entry for every call | A run resumes exactly where it stopped, and the same record serves audit, debugging, replay and evaluation. | Two entries per call and one checkpoint per cycle: more writes than an engine that only saves state, and a table that grows with every run. This release removes nothing. |
+| Calls that run at least once | A crash never loses work, and nothing has to know whether a call finished. | A call that was in flight runs again, so steps and tools have to be safe to repeat, or be marked `idempotent=False`, which escalates instead. |
+| Leases with fencing tokens | No lock service and no coordinator: the database decides who owns a run, and a worker that lost its lease cannot write. | Ownership is not exclusive execution. A stalled worker can still run code that another worker is running too, and a dead worker's runs wait for its lease to expire, 30 seconds by default. |
+| Workers that poll | No message broker. A worker that dies loses nothing. | A run waits up to the poll interval, half a second by default, before a worker sees it. |
+| Deterministic nodes | A node can be executed again and reach the same point, which is what resume and replay rest on. | Time, randomness and I/O have to go through the context, and changed code under a run in flight raises `NonDeterminismError` instead of guessing. |
+
+## Data
+
+| Choice | What it gives | What it costs |
+|---|---|---|
+| One database for everything | Transactions across the journal, the ledger and memory. One thing to back up and secure. | The database carries the whole load. 0.1.0 has not been load-tested. |
+| The same SQL on SQLite and Postgres | Development, tests and examples run on SQLite without a server, on the same code paths as production. | Timestamps are stored as numbers and JSON as text or `jsonb`, not in Postgres-specific types. SQLite is for development only. |
+| Row-level security for memory only | A second line of defence where retrieval meets text from many tenants. | Runs and actions rely on the scope the code passes. |
+
+## Writes to other systems
+
+| Choice | What it gives | What it costs |
+|---|---|---|
+| Agents propose, the action plane writes | One place for validation, policy, approval, guards and the audit trail. A model cannot write by itself. | Every write is declared as an action with its fields and rules, which is more work than calling an API from a tool. |
+| Outcomes settled by reading the target | Works with targets that offer little: a lost response is checked, not repeated blindly. | Protection depends on what the target offers. Without idempotency keys or conditional writes, a stalled worker can write twice, and an outcome the record cannot tell goes to a person. |
+| Approval bound to the exact change | A person approves what will be written, not a description of it. | A record that changed in the meantime means asking the person again. |
+| Reads before and after each write | The change is previewed against the current record and verified after the write. | Two reads per write at least, which counts against the target's rate limits. |
+
+## Models
+
+| Choice | What it gives | What it costs |
+|---|---|---|
+| Routing as a library in each process | No extra service to run. Fallbacks, budgets and caches work out of the box. | Cool-downs, circuit breakers and caches are per process, unless the workers share the gateway service. |
+| A catalog you own | Prices, quality figures and requirements are yours to set and check. | Prices are not read from providers. A model without a price costs nothing as far as a budget in money can tell. |
+| Scripted models in tests and documentation | Every example and test runs without a key and prints the same every time. | The provider adapters are tested against recorded HTTP exchanges, not against the live services. |
+| Python only | One language for workflows, agents, policies, checks and tests. | A gateway service in another language is planned and is not available. |

@@ -17,7 +17,7 @@ is not, and the known limits.
 
 ## A quick look
 
-An agent with a tool and an answer of a fixed shape, run with one call:
+An agent with a tool and a validated, structured answer, run with one call:
 
 ```python
 from typing import Literal

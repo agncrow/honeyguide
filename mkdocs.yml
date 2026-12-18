@@ -119,7 +119,7 @@ nav:
   - Tutorials:
       - tutorials/index.md
       - Crash recovery: tutorials/crash-recovery.md
-      - Human in the loop: tutorials/human-in-the-loop.md
+      - Human-in-the-loop: tutorials/human-in-the-loop.md
       - Safe actions: tutorials/safe-actions.md
       - Memory and retrieval: tutorials/memory.md
       - Model routing: tutorials/model-routing.md
@@ -128,23 +128,26 @@ nav:
   - User guides:
       - Durable workflows: guides/workflows.md
       - Agents and tools: guides/agents.md
-      - Governed write-back: guides/write-back.md
+      - Safe actions: guides/write-back.md
       - Memory and retrieval: guides/memory.md
       - Model routing: guides/routing.md
       - Evaluation: guides/evals.md
       - Testing: guides/testing.md
-      - Real models: guides/real-models.md
-      - Debugging a run: guides/debugging.md
+      - Model providers: guides/real-models.md
+      - Debugging and tracing: guides/debugging.md
       - CLI reference: guides/commands.md
   - Architecture:
       - System overview: architecture/index.md
+      - Component interactions: architecture/components.md
+      - Execution journal: architecture/journal.md
       - Execution lifecycle: architecture/lifecycle.md
-      - Guarantees: architecture/guarantees.md
+      - Reliability guarantees: architecture/guarantees.md
       - Security model: architecture/security.md
+      - Design trade-offs: architecture/trade-offs.md
   - Examples:
       - examples/index.md
       - Quickstart: examples/quickstart.md
-      - Write-back: examples/write-back.md
+      - Safe actions: examples/write-back.md
       - Memory: examples/memory.md
       - Routing: examples/routing.md
       - Evaluation: examples/evals.md
@@ -166,7 +169,7 @@ nav:
       - honeyguide.evals: reference/evals.md
   - Project:
       - Status: status.md
-      - Questions and answers: project/faq.md
+      - FAQ: project/faq.md
       - Changelog: project/changelog.md
       - Help and contributing: project/help.md
       - RFCs:

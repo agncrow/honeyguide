@@ -17,7 +17,7 @@ write.
 
 `examples/testing/test_routing.py` tests a workflow whose model calls go through the
 router: which model answered, a model that is down, an answer that does not fit the
-schema, a rate limit that parks the run, and a tenant that has used up its budget.
+schema, a rate limit that pauses the run, and a tenant that has used up its budget.
 
 The [testing guide](../guides/testing.md) walks through all four.
 

@@ -10,17 +10,20 @@ simulated CRM that ships with Honeyguide.
 |---|---|---|
 | [Installation](installation.md) | 2 minutes | Honeyguide in a virtual environment, and the examples |
 | [Five-minute quickstart](quickstart.md) | 5 minutes | A workflow that ran, and the journal of what it did |
-| [First agent](first-agent.md) | 10 minutes | An agent with a tool, a typed answer and a budget |
+| [First agent](first-agent.md) | 10 minutes | An agent with a tool, a validated, structured answer and a budget, on a scripted or a real model |
 | [Core concepts](concepts.md) | 5 minutes | The vocabulary the rest of the documentation uses |
 
 The times are targets for a first read. They were not measured with readers.
 
 ## After that
 
-The [tutorials](../tutorials/index.md) each add one capability to what you have built:
+The [tutorials](../tutorials/index.md) each add one capability to what you have built.
+[A learning path](../tutorials/index.md#a-learning-path) puts every page in order, from
+the first workflow to production, with the concepts and the API each one uses.
+
 
 - [Crash recovery](../tutorials/crash-recovery.md) kills a worker in the middle of a run.
-- [Human in the loop](../tutorials/human-in-the-loop.md) parks a run until a person answers.
+- [Human-in-the-loop](../tutorials/human-in-the-loop.md) pauses a run until a person answers.
 - [Safe actions](../tutorials/safe-actions.md) changes a record in another system.
 - [Memory and retrieval](../tutorials/memory.md) gives a workflow something to read.
 - [Model routing](../tutorials/model-routing.md) chooses a model for each call.

@@ -7,7 +7,7 @@ only what is listed here as available.
 ## Capabilities at a glance
 
 All five areas are in 0.1.0, in these packages: orchestration and durable execution in
-`honeyguide-core` and `honeyguide-runtime`, governed write-back in `honeyguide-actions`,
+`honeyguide-core` and `honeyguide-runtime`, safe actions in `honeyguide-actions`,
 memory and retrieval in `honeyguide-context`, model routing in `honeyguide-routing`, and
 evaluation and trace debugging in `honeyguide-evals`.
 
@@ -21,11 +21,11 @@ evaluation and trace debugging in `honeyguide-evals`.
 | Agents | Tools, typed answers, budgets, handoffs, a supervisor | Yes | Scripted models |
 | Agents | One agent without a graph, a model named by one string, plain functions as tools | Yes | Scripted models, and the provider adapters over mocked HTTP |
 | Agents | Tools from MCP servers | No | |
-| Write-back | Actions, policy, approval, guards, a ledger | Yes | The simulated CRM, with injected failures and crashes on both sides of a write |
-| Write-back | Policy in Open Policy Agent | Yes | A stand-in OPA server |
-| Write-back | Policy in Cedar | Yes | The Cedar library |
-| Write-back | Salesforce connector | Yes | A mocked Salesforce org, not a live one |
-| Write-back | Deletes, and writes that span records | No | |
+| Safe actions | Actions, policy, approval, guards, a ledger | Yes | The simulated CRM, with injected failures and crashes on both sides of a write |
+| Safe actions | Policy in Open Policy Agent | Yes | A stand-in OPA server |
+| Safe actions | Policy in Cedar | Yes | The Cedar library |
+| Safe actions | Salesforce connector | Yes | A mocked Salesforce org, not a live one |
+| Safe actions | Deletes, and writes that span records | No | |
 | Memory | Keyword and vector search, access lists, accounts | Yes | SQLite and Postgres |
 | Memory | pgvector and an approximate index | Yes | Postgres with pgvector in CI |
 | Memory | Row-level security | Yes, on the memory tables | Postgres, as a role that is not a superuser |
@@ -59,7 +59,7 @@ and resume after a worker dies. Completed calls are not repeated. Workers with l
 and heartbeats. A worker that lost its lease cannot write. Retries with backoff for
 transient failures. A node may start several calls side by side, and each is made once.
 
-**Waiting.** Timers and signals that park a run without holding a worker, with deadlines
+**Waiting.** Timers and signals that pause a run without holding a worker, with deadlines
 that survive restarts. Signals can be de-duplicated.
 
 **Operating runs.** Idempotent start, cancel, retry, priorities, delayed start, fair
@@ -72,7 +72,7 @@ and runs, and a step limit on every graph.
 **Triggers.** Application events with de-duplication, and schedules by interval or cron.
 
 **Versions.** Runs pinned to the workflow version they started with, several versions
-registered side by side, explicit migration of a parked run, and detection of code that
+registered side by side, explicit migration of a paused run, and detection of code that
 changed without a new version number.
 
 **Agents.** A bounded model loop with validated tool calls, typed answers, typed
@@ -83,7 +83,7 @@ a plain function.
 
 **Text from outside.** Labels follow data from a tool, a lookup or memory through the
 state into every proposal. A quarantine block and a constrained handoff let such text
-inform a change without reaching it: only values of a fixed shape get out.
+inform a change without reaching it: only values of a declared type get out.
 
 **Traces and replay.** The journal as a trace with calls, visits, usage and
 OpenTelemetry spans. Recorded replay, partial replay, forking a run at one call, and
@@ -98,7 +98,7 @@ Policy sees the change, the risk, how much was changed recently and where the da
 behind the proposal came from. Policy engines fail closed.
 
 **Approval.** A person approves one exact change. Quorums, delegation, batches, timeouts
-that expire or escalate, and a run that parks without a worker while it waits. An
+that expire or escalate, and a run that pauses without a worker while it waits. An
 approval does not carry over to a record that has changed.
 
 **Safe execution.** A ledger with one row per action, idempotency keys, conditional
@@ -141,7 +141,7 @@ available without a call.
 
 **When providers fail.** Fallback to the next model, cool-downs after rate limits, a
 circuit breaker per model, timeouts, and hedging of slow interactive calls. Errors tell
-the runtime whether to retry, to park the run or to stop it. A run stays on the model it
+the runtime whether to retry, to pause the run or to stop it. A run stays on the model it
 started with.
 
 **Cost of models.** Budgets per tenant and per workflow in money or tokens, a spend
@@ -222,7 +222,7 @@ inbox on them.
 [command line](guides/commands.md). There is no server for runs, no event stream and no
 development server.
 
-**Adapters for other agent frameworks.** Governed write-back and evaluation can be called
+**Adapters for other agent frameworks.** Safe actions and evaluation can be called
 from code outside a Honeyguide workflow. Ready-made adapters for LangGraph, Pydantic AI
 and the OpenAI Agents SDK are planned and are not in this release.
 
@@ -255,14 +255,14 @@ that matter most:
 
 | Area | Limit | More |
 |---|---|---|
-| Durable execution | A step that was in flight when its worker died runs again. Only a governed write is made once. | [Workflows](guides/workflows.md#limits) |
+| Durable execution | A step or tool that was in flight when its worker died runs again. A governed write is checked against the target before it is sent again. | [Workflows](guides/workflows.md#limits) |
 | Durable execution | Workers look at the queue every half second by default. Nothing wakes them. | [Workflows](guides/workflows.md#limits) |
 | Durable execution | Only single calls may run side by side in a node. Chains of calls belong in nodes of their own. | [Workflows](guides/workflows.md#calls-side-by-side) |
 | Agents | Trust labels are kept per node visit, not per value. That errs on the side of asking a person. | [Agents](guides/agents.md#limits) |
-| Agents | What leaves a quarantine block or crosses a constrained handoff is checked for its shape, not for its truth. | [Write-back](guides/write-back.md#constrained-values) |
-| Write-back | The Salesforce connector is tested against a mocked org, not a live one. | [Write-back](guides/write-back.md#limits) |
-| Write-back | On a target without idempotency keys, a program cannot find out every outcome of a write. Such an action ends as `needs_human`. | [Write-back](guides/write-back.md#limits) |
-| Write-back | The write rate limit and the circuit breaker are per process. Kill switches and blast-radius caps hold across processes. | [Write-back](guides/write-back.md#limits) |
+| Agents | What leaves a quarantine block or crosses a constrained handoff is checked for its shape, not for its truth. | [Safe actions](guides/write-back.md#constrained-values) |
+| Safe actions | The Salesforce connector is tested against a mocked org, not a live one. | [Safe actions](guides/write-back.md#limits) |
+| Safe actions | On a target without idempotency keys, a program cannot find out every outcome of a write. Such an action ends as `needs_human`. | [Safe actions](guides/write-back.md#limits) |
+| Safe actions | The write rate limit and the circuit breaker are per process. Kill switches and blast-radius caps hold across processes. | [Safe actions](guides/write-back.md#limits) |
 | Memory | The default embedder compares wording, not meaning. Use an embedding model in production. | [Memory](guides/memory.md#limits) |
 | Memory | Row-level security in Postgres covers the memory tables. The other tables rely on the tenant filter that every query carries. | [Memory](guides/memory.md#who-can-read-what) |
 | Model routing | Health, cool-downs and caches live in one process. The gateway service is the way to share them. | [Routing](guides/routing.md#limits) |

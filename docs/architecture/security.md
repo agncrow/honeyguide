@@ -98,7 +98,7 @@ The default policy, `default_policy()`:
 - asks a person for medium-risk actions influenced by free text from outside the tenant;
 - allows everything else.
 
-[Governed write-back](../guides/write-back.md) covers each control.
+[Safe actions](../guides/write-back.md) covers each control.
 
 ## Memory
 
@@ -113,7 +113,7 @@ The default policy, `default_policy()`:
 Row-level security only works for a database role that is not a superuser and has no
 `BYPASSRLS`. It covers the memory tables only. The other tables rely on the framework's
 own queries, which filter by the scope they are given.
-[Who can read what](../guides/memory.md#who-can-read-what) has the example.
+[Access control and authorization](../guides/memory.md#who-can-read-what) has the example.
 
 ## Secrets and personal data
 

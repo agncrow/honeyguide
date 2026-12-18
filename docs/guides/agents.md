@@ -9,7 +9,7 @@ An agent only *proposes*. The runtime validates every tool call, records it in t
 journal, and decides what is executed. Model calls and tool calls are journaled like
 steps: a call whose answer reached the journal is not made, or paid for, again when the
 run resumes after a crash. A call that was in flight when the worker died is made again,
-and the provider may bill both. [Guarantees](../architecture/guarantees.md) has the full
+and the provider may bill both. [Reliability guarantees](../architecture/guarantees.md) has the full
 list.
 
 ## Defining an agent
@@ -143,7 +143,7 @@ model gets the error as the tool's result and can try again. The agent does not 
 | `idempotent` | `True` | Set to `False` for a tool that must not run twice after a crash. |
 
 Tools read and compute. Anything that changes an external system is an action and goes
-through governed write-back, not through a tool. See
+through the action plane as a safe action, not through a tool. See
 [Proposing changes](#proposing-changes).
 
 ### Trust levels
@@ -162,7 +162,7 @@ been written by someone who wants to manipulate the agent.
 
 The labels are what lets a policy say "a change that was influenced by external free
 text needs a person's approval". That is the default policy of
-[governed write-back](write-back.md#where-the-data-came-from).
+[safe actions](write-back.md#where-the-data-came-from).
 
 An agent that reads such text and an agent that writes are therefore best kept apart.
 The first passes its findings on in a [constrained handoff](#constrained-handoffs), a
@@ -186,7 +186,7 @@ policy, waits for a person if policy wants one, and writes. The model gets the o
 back as the tool's result, including the reasons for a refusal.
 
 The runtime needs an action plane for this: `Runtime(db, actions=plane, ...)`. The
-[write-back guide](write-back.md) shows the setup and everything the plane does.
+[safe actions guide](write-back.md) shows the setup and everything the plane does.
 
 ## Typed answers
 
@@ -262,7 +262,7 @@ handoff does not offer them.
 
 In return the receiver starts with the sender's sources marked as constrained. They
 stay on record as sources of whatever the receiver proposes, and the default policy of
-governed write-back no longer counts them as free text from outside. The run in
+the action plane no longer counts them as free text from outside. The run in
 [When text should inform a change](write-back.md#constrained-values) shows these two
 agents next to the same two with a handoff that has a text field.
 

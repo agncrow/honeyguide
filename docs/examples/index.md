@@ -20,14 +20,14 @@ where a model is involved, and the simulated CRM where a system of record is inv
 
     [:octicons-arrow-right-24: Quickstart examples](quickstart.md)
 
--   :material-shield-check-outline:{ .lg .middle } **Write-back**
+-   :material-shield-check-outline:{ .lg .middle } **Safe actions**
 
     ---
 
     Changing records in another system through the action plane: approval, untrusted
     text, guards, a target that misbehaves and a crash during a write.
 
-    [:octicons-arrow-right-24: Write-back examples](write-back.md)
+    [:octicons-arrow-right-24: Safe action examples](write-back.md)
 
 -   :material-database-search-outline:{ .lg .middle } **Memory**
 
@@ -95,10 +95,10 @@ where a model is involved, and the simulated CRM where a system of record is inv
 | Wait for a person | `examples/quickstart/wait_for_a_person.py` | [Quickstart](quickstart.md#wait-for-a-person) |
 | Give an agent tools and a budget | `examples/quickstart/agent_with_tools.py` | [Quickstart](quickstart.md#an-agent-with-tools) |
 | Hand work from one agent to another | `examples/quickstart/two_agents.py` | [Quickstart](quickstart.md#two-agents) |
-| Change a record in another system | `examples/write-back/first_action.py` | [Write-back](write-back.md#a-first-governed-write) |
-| Have a person approve a change | `examples/write-back/approve_a_change.py` | [Write-back](write-back.md#approve-a-change) |
-| Keep text from a stranger from steering a write | `examples/write-back/constrained_values.py` | [Write-back](write-back.md#constrained-values) |
-| Write once, even when the worker dies mid-write | `examples/write-back/crash_during_a_write.py` | [Write-back](write-back.md#a-crash-during-a-write) |
+| Change a record in another system | `examples/write-back/first_action.py` | [Safe actions](write-back.md#a-first-governed-write) |
+| Have a person approve a change | `examples/write-back/approve_a_change.py` | [Safe actions](write-back.md#approve-a-change) |
+| Keep untrusted external content from steering a write | `examples/write-back/constrained_values.py` | [Safe actions](write-back.md#constrained-values) |
+| Write once, even when the worker dies mid-write | `examples/write-back/crash_during_a_write.py` | [Safe actions](write-back.md#a-crash-during-a-write) |
 | Retrieve with sources and trust labels | `examples/memory/first_retrieval.py` | [Memory](memory.md#a-first-retrieval) |
 | Keep tenants and users apart in memory | `examples/memory/who_can_read.py` | [Memory](memory.md#who-can-read-what) |
 | Erase everything about one person | `examples/memory/episodes_and_erasure.py` | [Memory](memory.md#episodes-and-erasure) |

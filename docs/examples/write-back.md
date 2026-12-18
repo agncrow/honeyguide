@@ -1,11 +1,11 @@
-# Write-back examples
+# Safe action examples
 
 Run the commands from the repository root after
 [installing Honeyguide](../getting-started/installation.md#install). None of them needs a
 database server or an API key.
 
 These scripts change records in the simulated CRM through the action plane. The
-[write-back guide](../guides/write-back.md) explains each behaviour they show.
+[safe actions guide](../guides/write-back.md) explains each behaviour they show.
 
 | Example | What it shows |
 |---|---|
@@ -108,7 +108,7 @@ uv run python examples/write-back/outside_a_workflow.py
 --8<-- "examples/write-back/expected/outside_a_workflow.txt"
 ```
 
-## When the target misbehaves
+## When the target system fails { #when-the-target-misbehaves }
 
 ```bash
 uv run python examples/write-back/when_the_target_misbehaves.py

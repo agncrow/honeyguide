@@ -3,6 +3,11 @@
   white-space: nowrap;
 }
 
+/* In a comparison of short cells, names are not broken in the middle. */
+.md-typeset .hg-compare table:not([class]) code {
+  word-break: normal;
+}
+
 /* A diagram is an inline SVG file from docs/assets/diagrams, drawn by scripts/diagrams.py. */
 .md-typeset figure.hg-diagram {
   margin: 1.6em auto;

@@ -47,7 +47,7 @@ reads, what you debug with and what you evaluate.
     where you require it, and after a crash the plane checks whether the write landed
     before it sends anything again.
 
-    [:octicons-arrow-right-24: Governed write-back](guides/write-back.md)
+    [:octicons-arrow-right-24: Safe actions](guides/write-back.md)
 
 -   :material-database-search-outline:{ .lg .middle } **Context and memory**
 
@@ -106,8 +106,8 @@ reads, what you debug with and what you evaluate.
     --8<-- "examples/quickstart/wait_for_a_person.py:workflow"
     ```
 
-    This workflow parks until a person answers, for up to three days, and holds no
-    worker while it waits. [Human in the loop](tutorials/human-in-the-loop.md) runs it.
+    This workflow pauses until a person answers, for up to three days, and holds no
+    worker while it waits. [Human-in-the-loop](tutorials/human-in-the-loop.md) runs it.
 
 === "A safe write"
 

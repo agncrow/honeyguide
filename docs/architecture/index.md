@@ -63,22 +63,21 @@ In Honeyguide they are one record:
 
 ## Trade-offs
 
-These are the choices behind the design, and what they cost.
-
-| Choice | What it gives | What it costs |
-|---|---|---|
-| A library, not a server | Nothing to operate besides the database. Workflows are ordinary Python. | Every process that runs workflows needs the code and the database. There is no HTTP API for runs. |
-| One database for everything | Transactions across the journal, the ledger and memory. One thing to back up. | The database carries the whole load. Honeyguide 0.1.0 has not been load-tested. |
-| Workers that poll | No message broker. A worker that dies loses nothing. | A run waits up to the poll interval, half a second by default, before a worker sees it. |
-| Calls that run at least once | A crash never loses work. | A step that was in flight runs again, so steps have to be idempotent. Writes to systems of record go through the action plane for that reason. |
-| Deterministic nodes | A node can be executed again and reach the same point. | Time, randomness and I/O have to go through the context. |
-| Python only | One language for workflows, agents, policies, checks and tests. | A gateway service in another language is planned and is not available. |
+Each of these choices has a cost: a library and not a server, one database for
+everything, workers that poll, calls that run at least once, leases that fence writes
+but not execution, and writes that are reconciled by reading the target.
+[Design trade-offs](trade-offs.md) lists them with what each one gives and what it costs.
 
 ## Read on
 
+- [Component interactions](components.md): how the packages connect, and what each one
+  does in one run.
+- [Execution journal](journal.md): what the record holds, how it is stored and replayed,
+  with real report pages.
 - [Execution lifecycle](lifecycle.md): the states of a run and what moves it between them.
-- [Guarantees](guarantees.md): what holds after a crash, and how it is tested.
+- [Reliability guarantees](guarantees.md): what holds after a crash, and how it is tested.
 - [Security model](security.md): tenants, identities, untrusted text and secrets.
+- [Design trade-offs](trade-offs.md): the choices behind the design, and their costs.
 - The design article,
   [Honeyguide: Architecture of a Reliable Agentic AI Framework](https://www.aggnr.com/honeyguide-agent-framework),
   explains the reasoning behind the design at more length.

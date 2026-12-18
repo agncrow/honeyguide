@@ -200,7 +200,7 @@ A write to another system is the part of an agent that most needs tests, and the
 that is hardest to test against the real thing. The action plane and the simulated CRM
 both run on the test database and the fake clock, so a test can say exactly what was
 written, what was refused, what waits for a person, and what happens when the target
-fails or the worker dies. The [write-back guide](write-back.md) explains the behaviour
+fails or the worker dies. The [safe actions guide](write-back.md) explains the behaviour
 these tests check.
 
 The tests in this section are `examples/testing/test_lead_actions.py`. They use a plane
@@ -235,7 +235,7 @@ Nothing drives an action that was proposed outside a run, so the test calls
 ### A target that fails
 
 `crm.inject` makes the next matching call fail in a chosen way. The
-[list of faults](write-back.md#the-simulated-crm) is in the write-back guide.
+[list of faults](write-back.md#the-simulated-crm) is in the safe actions guide.
 
 ```python
 --8<-- "examples/testing/test_lead_actions.py:faults"
@@ -366,7 +366,7 @@ test can check the fallback and not only the result:
 ```
 
 The last test has every model rate limited for a minute. That is longer than the runtime
-waits inside a step, so the run is parked in the database, and `drive` finishes it once
+waits inside a step, so the run is paused in the database, and `drive` finishes it once
 the clock has passed the wait. [When a model fails](routing.md#when-a-model-fails) and
 [On the runtime](routing.md#on-the-runtime) describe the behaviour these tests check.
 

@@ -51,14 +51,14 @@ reaches either ends as `stopped`.
 
 ## Waiting
 
-A call that has to wait parks the run: a signal or an approval that has not arrived, or a
+A call that has to wait pauses the run: a signal or an approval that has not arrived, or a
 timer, a retry delay or a rate-limit wait of more than two seconds (`inline_wait_seconds`).
 The calls that the node started beside it are finished first. Then the run writes
 `run.parked` with what it waits for, its status becomes `waiting`, and the worker lets go
 of it.
 
 When the timer is due or the signal arrives, a worker claims the run again. The node that
-parked is executed again from its beginning. Every call it had completed is answered from
+paused is executed again from its beginning. Every call it had completed is answered from
 the journal, and the call that waited now gets its answer.
 
 ## Crashes
@@ -75,7 +75,7 @@ are answered from the journal where they completed:
 | Between the end of a node and the commit of its cycle | Does not execute the node again. |
 
 A call that kills its worker every time is failed for good after five restarts
-(`max_call_restarts`). [Guarantees](guarantees.md) lists what holds at each point, and
+(`max_call_restarts`). [Reliability guarantees](guarantees.md) lists what holds at each point, and
 how it is tested.
 
 ## The end
@@ -100,7 +100,7 @@ that completed are not made again.
 A run stays on the version of the workflow it started with. A worker that does not have
 that version registered hands the run back to the queue, so that a worker that has it can
 take it, and a deployment can roll out while runs are in flight. `runtime.migrate_run`
-moves a parked run to a new version on purpose. The
+moves a paused run to a new version on purpose. The
 [workflows guide](../guides/workflows.md#versions) has the details.
 
 ## The events of a run

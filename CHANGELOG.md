@@ -20,13 +20,23 @@ interfaces.
 ### Documentation
 
 - The site is organised around learning it: Getting started (installation, a
-  five-minute quickstart, a first agent, core concepts), tutorials, user guides,
-  architecture (system overview, execution lifecycle, guarantees, security model),
-  deployment, examples as a gallery, and a project section with questions and answers,
-  this changelog and how to get help.
-- New guides for real models and for debugging a run, with screenshots of real runs.
-- New examples: `quickstart/first_agent.py`, `routing/real_model.py` and
-  `evals/evaluate_an_agent.py`.
+  five-minute quickstart, a first agent, core concepts), tutorials with a learning path,
+  user guides, architecture (system overview, component interactions, execution journal,
+  execution lifecycle, reliability guarantees, security model, design trade-offs),
+  deployment, examples as a gallery, and a project section with an FAQ, this changelog
+  and how to get help.
+- Installation says how to install from wheels built from the repository until the
+  packages are on PyPI, and which extra each provider needs.
+- The first agent is shown as a whole script for a scripted model, Claude, OpenAI and a
+  model on your own machine. Each script runs in CI with a scripted model in place of
+  the provider.
+- The reliability guarantees separate owning a run, committing to its journal and
+  running its code, and say for each kind of target what a write to another system can
+  promise. Budgets in money say that they need prices in the catalog.
+- New guides for model providers, organised by provider, and for debugging and tracing,
+  with screenshots and published pages of real runs and of an eval suite.
+- New examples: `quickstart/first_agent.py`, `providers/first_agent_*.py`,
+  `routing/real_model.py` and `evals/evaluate_an_agent.py`.
 - The README starts with an agent example and says where to ask questions, report bugs
   and request features. There is an issue form for feature requests.
 

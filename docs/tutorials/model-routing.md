@@ -49,7 +49,7 @@ is made of.
 
 ## Next
 
-- [Real models](../guides/real-models.md) puts a real provider into the catalog.
+- [Model providers](../guides/real-models.md) puts a real provider into the catalog.
 - [Model routing](../guides/routing.md) covers failures and fallbacks, rules per tenant
   such as data residency, budgets, answers that must fit a schema, cascades, caches and
   measured quality.

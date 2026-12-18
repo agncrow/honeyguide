@@ -207,7 +207,7 @@ CONCEPTS = Diagram(
         Box("app", 210, 12, 300, 52, "Your application", ("starts runs, sends signals",), "outside"),
         Box("workflow", 150, 104, 420, 52, "Workflow", ("a graph of nodes over a typed state",)),
         Box("function", 60, 196, 270, 52, "Function node", ("your code",)),
-        Box("agent", 390, 196, 270, 52, "Agent node", ("a model in a bounded loop",)),
+        Box("agent", 390, 196, 270, 52, "Agent node", ("a bounded loop of model and tool calls",)),
         Box(
             "calls",
             60,

@@ -797,9 +797,9 @@ small model, and a run that starts afterwards uses the large one.
 - **A tenant that is out of budget stops the run.** `BudgetExceededError` from the
   router ends the run as `stopped`, like any other [budget](agents.md#budgets), with the
   state it had. It is not a failure, and nothing is retried.
-- **A long rate limit parks the run.** When every model is rate limited, the runtime
+- **A long rate limit pauses the run.** When every model is rate limited, the runtime
   waits for the time the router names. A wait of more than two seconds
-  (`inline_wait_seconds`) parks the run in the database and frees the worker. A worker
+  (`inline_wait_seconds`) pauses the run in the database and frees the worker. A worker
   picks the run up again when the wait is over.
 - **Passing failures are retried.** `ModelsUnavailableError` is retried with backoff,
   three attempts by default (`model_retry`). Each retry runs the whole chain again.
@@ -1103,7 +1103,7 @@ application without a network:
 --8<-- "examples/routing/gateway_service.py:remote"
 ```
 
-Errors cross the service as the same exception types, so retries, parked runs and
+Errors cross the service as the same exception types, so retries, paused runs and
 stopped runs behave as they do in-process:
 
 ```python
