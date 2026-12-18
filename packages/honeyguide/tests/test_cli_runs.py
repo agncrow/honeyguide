@@ -206,6 +206,29 @@ def test_a_recorded_run_is_exported_and_replayed(shell: Shell, tmp_path: Path) -
     assert "same path and same results as the recording" in in_memory.output
 
 
+def test_a_replay_on_the_recorded_evidence_asks_the_models_and_writes_again(
+    shell: Shell, tmp_path: Path
+) -> None:
+    run = start(shell, "L-1001", "--here")
+    golden = tmp_path / "L-1001.json"
+    shell("trace", "export", run["run_id"], "-o", str(golden), app=False)
+
+    # The writes are made again, so the replay needs the data as it was before the run:
+    # a second database with the demonstration data, in which the lead has no owner yet.
+    before = f"sqlite:///{tmp_path / 'before.db'}"
+    asyncio.run(demo(before, seed_only=True))
+    replayed = Shell(before)("replay", str(golden), "--mode", "evidence")
+
+    # The models took another time to answer than in the recording, and the writes have
+    # other ids. Neither is a difference.
+    assert "6 calls answered from the recording, 6 made live" in replayed.output
+    assert "same path and same results as the recording" in replayed.output
+
+    # On the database of the recorded run the lead has its owner already, and the replay says so.
+    differs = shell("replay", str(golden), "--mode", "evidence", code=1)
+    assert "The runs differ from call 5 (shortlist / lead.set_qualification)" in differs.output
+
+
 def test_a_replay_that_takes_another_path_ends_with_exit_code_1(shell: Shell, tmp_path: Path) -> None:
     run = start(shell, "L-1001", "--here")
     golden = tmp_path / "L-1001.json"

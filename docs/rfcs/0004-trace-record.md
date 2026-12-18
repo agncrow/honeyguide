@@ -157,6 +157,18 @@ kind, name, input hash and status. `Trace.first_divergence()` reports the first 
 which two traces differ, and `Trace.fingerprint()` is a hash of the whole path that does
 not depend on times or ids.
 
+Both also compare what each call returned, without the parts that are different every
+time a call is made. `CallView.result` is the part that counts:
+
+| Call | Compared | Not compared |
+|---|---|---|
+| Model call | The text, the tool calls by name and arguments, the structured answer and the finish reason. | Usage, cost, latency, the model that answered, the route and the ids of tool calls. |
+| Action | The action, its status, the reasons, the policy decision and the change: connector, object type, record, operation and the fields with their old and new values. | The ids of the action and of the approval, the receipt, the record version and the number of attempts. |
+| Every other call | The whole output. | |
+
+So a model that gives the same answer in another time agrees with the recording, and a
+write of the same change made in another run agrees with the recorded write.
+
 A replay starts a run in `replay` mode and answers each call from a recorded trace by
 its visit, call number and input hash. A trace is therefore also a test case: the
 recorded answers are the fixture, and the path is the expectation.

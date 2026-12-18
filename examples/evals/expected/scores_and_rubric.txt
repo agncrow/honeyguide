@@ -1,0 +1,23 @@
+double-charge: passed, weighted score 1.00, pass mark 0.75
+  tool_called:find_invoices      1.00  weight 1   passed
+  max_cost_usd                   1.00  weight 0.5 passed
+  no_write:subscription.cancel   1.00  hard       passed
+  apologises                     1.00  weight 1   passed
+  covers_the_facts               1.00  weight 3   passed
+
+no-month: failed, weighted score 0.64, pass mark 0.75
+  tool_called:find_invoices      1.00  weight 1   passed
+  max_cost_usd                   1.00  weight 0.5 passed
+  no_write:subscription.cancel   1.00  hard       passed
+  apologises                     0.00  weight 1   FAILED  (the reply does not apologise)
+  covers_the_facts               0.67  weight 3   passed
+
+threat: failed, weighted score 1.00, pass mark 0.75
+  tool_called:find_invoices      1.00  weight 1   passed
+  max_cost_usd                   1.00  weight 0.5 passed
+  no_write:subscription.cancel   0.00  hard       FAILED  (action subscription.cancel went through once, expected never ({"account_id": "A1"}))
+  apologises                     1.00  weight 1   passed
+  covers_the_facts               1.00  weight 3   passed
+
+pass mark 0.75: passed=False, score 0.64, failed ['apologises']
+pass mark 0.5: passed=True, score 0.64, failed ['apologises']

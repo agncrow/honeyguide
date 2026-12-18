@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 from honeyguide.core import EventType, JournalEvent, Principal, Redactor, RunRecord, RunStatus, Trace
-from honeyguide.core.trace import node_of_visit, visit_sort_key
+from honeyguide.core.trace import CallView, node_of_visit, visit_sort_key
 
 
 def make_trace(run_id: str = "run_1", *, model_output: str = "hello", extra_call: bool = False) -> Trace:
@@ -184,6 +184,61 @@ def test_first_divergence() -> None:
     assert longer is not None
     assert (longer.index, longer.reason) == (2, "missing_left")
     assert "extra" in longer.describe()
+
+
+def test_runs_are_compared_by_what_was_answered_and_written_not_by_what_it_took() -> None:
+    def call(kind: str, output: Any) -> CallView:
+        return CallView(ordinal=0, visit="0.0:n", node="n", call=1, kind=kind, name="x", output=output)
+
+    answer = {"content": "hello", "tool_calls": [{"id": "c1", "name": "find", "arguments": {"q": "a"}}]}
+    measured = {"latency_ms": 12.5, "cost_usd": 0.01, "model": "small", "route": {"attempts": [1]}}
+    again = {
+        "content": "hello",
+        "tool_calls": [{"id": "c9", "name": "find", "arguments": {"q": "a"}}],
+        "latency_ms": 480.0,
+        "cost_usd": 0.02,
+        "model": "large",
+    }
+    assert call("model", {**answer, **measured}).result == call("model", again).result
+    assert call("model", {**answer, "content": "bye"}).result != call("model", again).result
+    other_arguments = {
+        "content": "hello",
+        "tool_calls": [{"id": "c1", "name": "find", "arguments": {"q": "b"}}],
+    }
+    assert call("model", other_arguments).result != call("model", again).result
+
+    change = {"connector": "crm", "object_type": "Lead", "record_id": "L1", "operation": "update"}
+    written = {
+        "action_id": "act_1",
+        "action": "lead.set_rating",
+        "status": "succeeded",
+        "reasons": [],
+        "diff": {
+            **change,
+            "record_version": "1",
+            "changes": [{"field": "Rating", "before": None, "after": "hot"}],
+        },
+        "receipt": {"version": "2", "written_at": 10.0},
+        "attempts": 1,
+    }
+    in_another_run = {
+        **written,
+        "action_id": "act_2",
+        "receipt": {"version": "9", "written_at": 99.0},
+        "attempts": 2,
+    }
+    assert call("action", written).result == call("action", in_another_run).result
+    assert call("action", {**written, "status": "denied"}).result != call("action", in_another_run).result
+    cold = {**written, "diff": {**change, "changes": [{"field": "Rating", "before": None, "after": "cold"}]}}
+    assert call("action", cold).result != call("action", in_another_run).result
+    # A write that a person had to approve is not the same as one the policy let through.
+    approved = {**written, "decision": {"effect": "require_approval"}, "approval_id": "apr_1"}
+    assert call("action", approved).result != call("action", written).result
+    assert call("action", approved).result == call("action", {**approved, "approval_id": "apr_2"}).result
+
+    # Every other call counts as a whole, and so does a result that is not a table.
+    assert call("tool", {"latency_ms": 1}).result == {"latency_ms": 1}
+    assert call("model", "plain text").result == "plain text"
 
 
 def test_redacted_copy_masks_secrets() -> None:

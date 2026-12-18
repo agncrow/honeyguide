@@ -1,0 +1,27 @@
+case           passed  rate   95% interval   failed checks
+double-charge   1/1    100%   0.21 to 1.00
+late-invoice    0/1      0%   0.00 to 0.79   tone (1)
+wrong-plan      1/1    100%   0.21 to 1.00
+refund-status   1/1    100%   0.21 to 1.00
+all             3/4     75%   0.30 to 0.95
+  double-charge: 0.9  The reply apologises.
+  late-invoice: 0.2  The reply does not apologise.
+  wrong-plan: 0.9  The reply apologises.
+  refund-status: 0.9  The reply apologises.
+
+4 attempts wait for a person, 0 are decided
+  double-charge: Would you send this reply as it is?  'We are sorry for the double charge. The second payment has been refunded.'
+  late-invoice: Would you send this reply as it is?  'The invoice was sent on the first of the month, as always.'
+  wrong-plan: Would you send this reply as it is?  'We are sorry, but the plan is named on the order form you signed.'
+  refund-status: Would you send this reply as it is?  'We are sorry for the wait. Your refund left our bank on Monday.'
+
+case           passed  rate   95% interval   failed checks
+double-charge   1/1    100%   0.21 to 1.00
+late-invoice    0/1      0%   0.00 to 0.79   human (1)
+wrong-plan      0/1      0%   0.00 to 0.79   human (1)
+refund-status   1/1    100%   0.21 to 1.00
+all             2/4     50%   0.15 to 0.85
+
+4 answers: agreement 75%, kappa 0.50
+judge passed 1 that a person failed (50%), failed 0 that a person passed (0%)
+  wrong-plan: the person failed it, the judge gave 0.9

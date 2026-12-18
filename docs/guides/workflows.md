@@ -470,7 +470,8 @@ Everything a run did is in its journal, and `runtime.trace(run_id)` returns it a
 | `trace.visits()` | One entry per node visit. |
 | `trace.usage()` | Tokens, cost and call counts for the whole run. |
 | `trace.final_state` | The state at the end. |
-| `trace.first_divergence(other)` | The first call where two traces differ. |
+| `trace.first_divergence(other)` | The first call where two traces differ. Timings, costs and ids do not count as a difference. |
+| `trace.fingerprint()` | A hash of the path and the results. Two runs that did the same have the same one. |
 | `trace.to_json()`, `Trace.from_json(text)` | A portable copy of the trace. |
 | `trace.spans()`, `trace.to_otlp()` | The run as OpenTelemetry spans. |
 | `trace.redacted()` | A copy with secrets and personal data masked. |

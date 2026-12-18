@@ -97,6 +97,48 @@ class CallView(BaseModel):
     def label(self) -> str:
         return f"{self.node}/{self.kind}:{self.name}"
 
+    @property
+    def result(self) -> Any:
+        """What the call returned, without what is different every time a call is made.
+
+        Two runs are compared by what was answered and what was written. A model that
+        gives the same answer twice still reports another latency, and the same write
+        made in two runs has two ids and two receipts. So of a model call the text, the
+        tool calls, the structured answer and the finish reason count. Of a proposed
+        write the action, how it ended, the reasons, what the policy decided and the
+        change count. Every other call counts as a whole.
+        """
+        output = self.output
+        if not isinstance(output, dict):
+            return output
+        if self.kind == CallKind.MODEL.value:
+            calls = output.get("tool_calls") or []
+            return {
+                "content": output.get("content"),
+                "tool_calls": [
+                    {"name": call.get("name"), "arguments": call.get("arguments")}
+                    for call in calls
+                    if isinstance(call, dict)
+                ],
+                "parsed": output.get("parsed"),
+                "finish_reason": output.get("finish_reason"),
+            }
+        if self.kind == CallKind.ACTION.value:
+            diff = output.get("diff")
+            change = None
+            if isinstance(diff, dict):
+                keys = ("connector", "object_type", "record_id", "operation", "changes")
+                change = {key: diff.get(key) for key in keys}
+            return {
+                "action": output.get("action"),
+                "status": output.get("status"),
+                "reasons": output.get("reasons"),
+                "shadow": output.get("shadow"),
+                "decision": output.get("decision"),
+                "diff": change,
+            }
+        return output
+
 
 class VisitView(BaseModel):
     """One execution of a node."""
@@ -183,10 +225,11 @@ class Trace(BaseModel):
         """A hash of the run's trajectory: which calls were made, with which inputs and results.
 
         Two runs with the same fingerprint took the same path and saw the same data.
-        Timestamps and ids do not affect it.
+        Timestamps and ids do not affect it, and neither does what a call reports
+        besides its result, such as the latency of a model call (see :attr:`CallView.result`).
         """
         items = [
-            [c.visit, c.call, c.kind, c.name, c.input_hash, c.status, content_hash(c.output)]
+            [c.visit, c.call, c.kind, c.name, c.input_hash, c.status, content_hash(c.result)]
             for c in self.ordered_calls()
         ]
         return content_hash({"calls": items, "status": self.run.status.value, "result": self.run.result})
@@ -360,7 +403,12 @@ class Trace(BaseModel):
     # -- comparison -----------------------------------------------------------------------
 
     def first_divergence(self, other: Trace, *, compare_outputs: bool = True) -> Divergence | None:
-        """Find the first call at which this run and ``other`` differ, or ``None`` if they agree."""
+        """Find the first call at which this run and ``other`` differ, or ``None`` if they agree.
+
+        Calls are compared in order: which call it was, its input, how it ended and, with
+        ``compare_outputs``, its result. The result is :attr:`CallView.result`, so two
+        runs in which a model gave the same answer agree, whatever the calls took and cost.
+        """
         left, right = self.ordered_calls(), other.ordered_calls()
         for index in range(max(len(left), len(right))):
             a = left[index] if index < len(left) else None
@@ -375,7 +423,7 @@ class Trace(BaseModel):
                 return Divergence(index=index, reason="input", left=a, right=b)
             if a.status != b.status:
                 return Divergence(index=index, reason="status", left=a, right=b)
-            if compare_outputs and canonical_json(a.output) != canonical_json(b.output):
+            if compare_outputs and canonical_json(a.result) != canonical_json(b.result):
                 return Divergence(index=index, reason="output", left=a, right=b)
         return None
 

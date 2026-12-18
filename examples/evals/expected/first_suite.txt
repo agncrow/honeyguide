@@ -1,0 +1,15 @@
+case              passed  rate   95% interval   failed checks
+double-charge      5/5    100%   0.57 to 1.00
+signed-out         5/5    100%   0.57 to 1.00
+invoice-download   0/5      0%   0.00 to 0.43   output.kind (5)
+discount           5/5    100%   0.57 to 1.00
+all               15/20    75%   0.53 to 0.89
+
+15 of 20 attempts passed: 75%
+95% interval of the pass rate: 53% to 89%
+
+invoice-download: 0 of 5, failed checks {'output.kind': 5}
+attempt 1 answered 'billing'
+  output.kind: output.kind is billing, expected technical
+
+read back: ticket-sorting, 4 cases, 20 attempts

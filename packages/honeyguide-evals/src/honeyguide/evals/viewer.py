@@ -765,7 +765,7 @@ def _difference(left: CallView | None, right: CallView | None) -> str:
         return "input"
     if left.status != right.status:
         return "status"
-    if canonical_json(left.output) != canonical_json(right.output):
+    if canonical_json(left.result) != canonical_json(right.result):
         return "output"
     return "same"
 
