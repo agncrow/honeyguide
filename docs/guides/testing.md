@@ -113,9 +113,43 @@ The crash points of the runtime:
 A test with `runtime.after_call_executed` shows what your workflow does when a step runs
 twice. That is the test that tells you whether a step is really idempotent.
 
-The same crash points can kill a real process. Set the environment variable
-`HONEYGUIDE_CRASHPOINT` to a crash point's name and the process exits at that point
-without any cleanup, like `kill -9`. `examples/quickstart/crash_and_resume.py` does this.
+### Killing a real process
+
+`crash_at` raises an exception inside the test process. The same crash points can kill a
+real process, which is the harder test: the operating system closes the connections in
+the middle of whatever was going on, nothing is cleaned up, and the process that takes
+over knows nothing of the first one.
+
+Set the environment variable `HONEYGUIDE_CRASHPOINT` to a crash point's name, and the
+process exits at that point with exit code 137, without any cleanup, like `kill -9`.
+`runtime.after_call_completed:3` dies the third time the point is reached, and several
+points can be given with commas between them.
+
+```bash
+HONEYGUIDE_CRASHPOINT=actions.after_write python my_worker.py   # dies right after the write
+python my_worker.py                                             # takes the run over
+```
+
+Such a test has two parts. A worker script starts the run with an idempotency key, so
+that a second process finds the run of the first, drives it, and prints what it found at
+the end. The test starts the script with the variable set, checks that it died with exit
+code 137, starts it again without the variable, and compares the report with that of a
+run nobody disturbed.
+
+Use short leases in such a test. A dead worker keeps its run for the length of a lease
+(`RuntimeSettings(lease_seconds=...)`) and its write for the length of a claim
+(`PlaneSettings(claim_seconds=...)`), and the process that takes over has to wait that
+long.
+
+`examples/quickstart/crash_and_resume.py` and
+`examples/write-back/crash_during_a_write.py` are two small scripts of this kind.
+Honeyguide's own suite does it for the
+[reference application](../examples.md#reference-application): `tests/crash_worker.py`
+and `tests/test_crash_in_processes.py` kill a worker at each of the 55 places where the
+run of one lead passes a crash point, around an approved write, together with a failing
+target, and seven times in a row on the same run. Afterwards the run has the result of
+an undisturbed one, the CRM has each write once, nobody was asked twice for an approval,
+and no model call that the journal had recorded was made again.
 
 ## One node on its own
 
@@ -367,4 +401,31 @@ assert recorded_trace.first_divergence(await runtime.trace(record.run_id)) is No
 ```
 
 A trace is saved with `trace.to_json()` and loaded with `Trace.from_json(text)`, so
-recorded runs can be kept as files next to the tests.
+recorded runs can be kept as files next to the tests. `honeyguide replay TRACE` does the
+same from a terminal and ends with exit code 1 when the replay differs, and an
+[eval suite of recorded runs](evals.md#recorded-runs-as-cases) replays many of them and
+says which differ and where.
+
+## Eval suites in a test
+
+A unit test asserts one run. An [eval suite](evals.md) runs many cases, several times
+each, and a gate decides whether the pass rates are still good enough. A suite is run
+from pytest with `run_suite`, and `assert_gate` fails the test when the gate refuses the
+result. These are the tests of the reference application's three suites:
+
+```python
+--8<-- "examples/lead-assignment/tests/test_lead_assignment.py:suites"
+```
+
+`clock=FakeClock` gives every attempt a fake clock of its own, which a case moves with
+`advance` events while its run waits. `assert_gate(result, baseline)` compares with a baseline file,
+and without one every attempt has to pass unless the policy sets a minimum pass rate.
+The failure message lists the gate's reasons and the table of the cases.
+
+`honeyguide.evals.testing` is a pytest plugin too. It provides the fixture
+`review_queue`, a review queue on the test database, for suites with checks that ask a
+person.
+
+```python
+pytest_plugins = ["honeyguide.core.testing", "honeyguide.evals.testing"]
+```

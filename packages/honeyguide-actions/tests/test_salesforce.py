@@ -16,7 +16,7 @@ from typing import Any
 
 import httpx
 import pytest
-from pydantic import BaseModel
+from pydantic import BaseModel, SecretStr
 
 from honeyguide.actions import (
     ActionPlane,
@@ -46,6 +46,7 @@ OTHER = Scope.system("other")
 LEAD_ID = "00Q000000000001AAA"
 USER_ID = "005000000000001AAA"
 
+# --8<-- [start:objects]
 LEAD = ObjectSpec.of(
     "Lead",
     FieldSpec(name="Company"),
@@ -55,6 +56,7 @@ LEAD = ObjectSpec.of(
     FieldSpec(name="Rating", writable=True),
 )
 USER = ObjectSpec.of("User", FieldSpec(name="Name"), FieldSpec(name="IsActive", type="boolean"))
+# --8<-- [end:objects]
 
 
 def stamp(moment: dt.datetime) -> str:
@@ -514,6 +516,7 @@ async def test_an_org_without_https_is_refused() -> None:
 
 # -- on the action plane -----------------------------------------------------------------------------
 
+# --8<-- [start:action]
 actions = ActionRegistry()
 
 
@@ -528,6 +531,9 @@ class AssignOwner(BaseModel):
 def assign_owner(p: AssignOwner) -> Write:
     """Assign the lead to a user."""
     return Write.update(p.lead_id, {"OwnerId": p.owner_id})
+
+
+# --8<-- [end:action]
 
 
 async def plane_on(sf: Setup, db: Database, clock: FakeClock) -> ActionPlane:
@@ -572,3 +578,52 @@ async def test_a_lost_answer_is_looked_up_in_salesforce_not_sent_again(
     assert result.status is ActionStatus.SUCCEEDED
     assert sf.org.records["Lead"][LEAD_ID]["OwnerId"] == USER_ID
     assert sum(request.method == "PATCH" for request in sf.org.requests) == 1
+
+
+# -- the set-up that the write-back guide shows ---------------------------------------------------------
+
+ORGS = {"acme": {"access_token": "token-1", "instance_url": "https://acme.my.salesforce.example"}}
+
+
+# --8<-- [start:setup]
+async def token_for(name: str, scope: Scope) -> Credential:
+    """Called when a call needs a tenant's token. Read it from your vault or your OAuth client."""
+    org = ORGS[scope.tenant_id]
+    return Credential(
+        name=name,
+        secret=SecretStr(org["access_token"]),
+        attributes={"instance_url": org["instance_url"]},
+    )
+
+
+def connect(**options: Any) -> SalesforceConnector:
+    return SalesforceConnector(
+        CallableCredentials(token_for),
+        objects=[LEAD, USER],
+        key_field="Honeyguide_Key__c",  # a unique external ID field that you add to Lead
+        max_api_usage=0.8,  # leave a fifth of the org's daily API calls to everybody else
+        **options,
+    )
+
+
+# --8<-- [end:setup]
+
+
+async def test_the_set_up_of_the_guide_writes_through_the_plane(db: Database, fake_clock: FakeClock) -> None:
+    org = Org()
+    salesforce = connect(client=httpx.AsyncClient(transport=httpx.MockTransport(org.handle)))
+    # --8<-- [start:plane]
+    plane = ActionPlane(db, registry=actions, connectors={"salesforce": salesforce}, clock=fake_clock)
+    await plane.migrate()
+
+    result = await plane.propose(
+        "lead.assign_owner", {"lead_id": LEAD_ID, "owner_id": USER_ID}, scope=ACME, idempotency_key="assign-1"
+    )
+    # --8<-- [end:plane]
+
+    assert result.status is ActionStatus.SUCCEEDED
+    assert org.records["Lead"][LEAD_ID]["OwnerId"] == USER_ID
+    assert org.records["Lead"][LEAD_ID]["Honeyguide_Key__c"] == result.action_id  # the write's key
+    assert salesforce.usage["acme"].limit == 100
+    assert salesforce.capabilities.idempotency_keys and salesforce.capabilities.conditional_writes
+    await salesforce.aclose()

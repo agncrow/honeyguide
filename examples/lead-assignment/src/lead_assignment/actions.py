@@ -43,6 +43,7 @@ def set_qualification(p: SetQualification) -> Write:
     )
 
 
+# --8<-- [start:assign]
 class AssignOwner(BaseModel):
     lead_id: str
     owner_id: str
@@ -79,3 +80,6 @@ async def owner_can_take_the_lead(check: Check[AssignOwner]) -> str | None:
     if region and owner.get("Region") != region:
         return f"the new owner must cover the lead's region ({region})"
     return None
+
+
+# --8<-- [end:assign]

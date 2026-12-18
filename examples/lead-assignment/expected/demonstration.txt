@@ -1,0 +1,25 @@
+L-1001  Initech GmbH
+          enterprise, emea, hot (95)
+          owner: ada. Ada Okafor covers the lead and has the fewest open leads (7).
+L-1002  Bright Bakery
+          smb, amer, warm (45)
+          owner: leo. Leo Martin covers the lead and has the fewest open leads (4).
+L-1003  Globex UK
+          mid_market, emea, hot (70)
+          owner: ada. The lead belongs to an existing customer, so the account owner gets it.
+L-1004  Tanaka Heavy Industries
+          enterprise, apac, hot (90)
+          owner: nobody. No rep for enterprise leads in apac can take the lead.
+L-1005  Northwind Traders
+          waits for a person: update Lead/L-1005 (Rating: None -> 'warm', Region: None -> 'emea', Score: None -> 45, Segment: None -> 'mid_market')
+            because the data behind this proposal was flagged as a suspected prompt injection
+            dana approves
+          waits for a person: update Lead/L-1005 (OwnerId: None -> 'chiara', RoutingReason: None -> 'Chiara Russo covers the lead and has the fewest open leads (5).', Status: 'new' -> 'working')
+            because the data behind this proposal was flagged as a suspected prompt injection
+            dana approves
+          mid_market, emea, warm (45)
+          owner: chiara. Chiara Russo covers the lead and has the fewest open leads (5).
+
+lead_qualification on the small model: 10 calls, $0.0011
+lead_assignment on the large model: 9 calls, $0.0258
+writes to the CRM: 9

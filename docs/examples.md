@@ -17,8 +17,14 @@ involved, and the simulated CRM where a system of record is involved.
   untrusted text in memory does to a write.
 - [Routing examples](#routing-examples): choosing a model for each call, failures,
   budgets, checked output, caches and the provider adapters.
+- [Evaluation examples](#evaluation-examples): suites, checks and scores, a baseline and
+  a gate, recorded runs as cases, judges and people, and models compared on a task.
 - [Testing examples](#testing-examples): tests for a workflow, for governed writes and
   for memory.
+- [A small application for the command line](#a-small-application-for-the-command-line):
+  what the `honeyguide` command needs from your code.
+- [The reference application](#reference-application): lead assignment against a
+  simulated CRM, with all five areas together.
 
 ## Quickstart examples
 
@@ -649,6 +655,122 @@ uv run python examples/routing/gateway_service.py
 --8<-- "examples/routing/expected/gateway_service.txt"
 ```
 
+## Evaluation examples
+
+These scripts run eval suites. The systems under test and the judges in them are
+scripted, so the scripts decide what is answered. The
+[evaluation guide](guides/evals.md) explains each behaviour they show.
+
+| Example | What it shows |
+|---|---|
+| [`first_suite.py`](#a-first-suite) | A suite of cases run five times each against a function, pass rates with intervals, and a result saved to a file. |
+| [`scores_and_rubric.py`](#scores-and-the-rubric) | Checks of your own, weights, a hard check, and how the scores of an attempt become a verdict. |
+| [`baseline_and_gate.py`](#a-baseline-and-a-gate) | A baseline, a later result compared with it case by case, and a gate with and without minimum pass rates. |
+| [`recorded_runs.py`](#recorded-runs-as-cases) | The trace of a run as three eval cases, and a change to a model that one of them catches. |
+| [`judges_and_reviews.py`](#judges-and-reviews) | A model as a judge, a review queue for people, and how often the judge agrees with them. |
+| [`models_for_a_task.py`](#models-for-a-task) | One suite run against two models, and the router choosing the cheaper one once it has been measured. |
+
+### A first suite
+
+```bash
+uv run python examples/evals/first_suite.py
+```
+
+??? example "Source"
+
+    ```python
+    --8<-- "examples/evals/first_suite.py"
+    ```
+
+```text
+--8<-- "examples/evals/expected/first_suite.txt"
+```
+
+### Scores and the rubric
+
+```bash
+uv run python examples/evals/scores_and_rubric.py
+```
+
+??? example "Source"
+
+    ```python
+    --8<-- "examples/evals/scores_and_rubric.py"
+    ```
+
+```text
+--8<-- "examples/evals/expected/scores_and_rubric.txt"
+```
+
+### A baseline and a gate
+
+The sorter in this example gets a case wrong with a set probability. The random numbers
+are seeded per attempt, so the script prints the same every time.
+
+```bash
+uv run python examples/evals/baseline_and_gate.py
+```
+
+??? example "Source"
+
+    ```python
+    --8<-- "examples/evals/baseline_and_gate.py"
+    ```
+
+```text
+--8<-- "examples/evals/expected/baseline_and_gate.txt"
+```
+
+### Recorded runs as cases
+
+The run that is recorded is a run of the [reference application](#reference-application).
+
+```bash
+uv run python examples/evals/recorded_runs.py
+```
+
+??? example "Source"
+
+    ```python
+    --8<-- "examples/evals/recorded_runs.py"
+    ```
+
+```text
+--8<-- "examples/evals/expected/recorded_runs.txt"
+```
+
+### Judges and reviews
+
+```bash
+uv run python examples/evals/judges_and_reviews.py
+```
+
+??? example "Source"
+
+    ```python
+    --8<-- "examples/evals/judges_and_reviews.py"
+    ```
+
+```text
+--8<-- "examples/evals/expected/judges_and_reviews.txt"
+```
+
+### Models for a task
+
+```bash
+uv run python examples/evals/models_for_a_task.py
+```
+
+??? example "Source"
+
+    ```python
+    --8<-- "examples/evals/models_for_a_task.py"
+    ```
+
+```text
+--8<-- "examples/evals/expected/models_for_a_task.txt"
+```
+
 ## Testing examples
 
 `examples/testing/test_invoice_workflow.py` tests one workflow four ways: a normal run,
@@ -672,10 +794,38 @@ The [testing guide](guides/testing.md) walks through all four.
 uv run pytest examples/testing
 ```
 
+## A small application for the command line
+
+`examples/commands/refunds.py` is the smallest application the `honeyguide` command can
+run: a workflow, and a function that takes the opened database and returns a runtime
+with the workflow registered. A refund waits for a person's review and is then paid by a
+payment service that can be down.
+
+??? example "Source"
+
+    ```python
+    --8<-- "examples/commands/refunds.py"
+    ```
+
+```bash
+cd examples/commands
+export HONEYGUIDE_APP=refunds:build_app
+export HONEYGUIDE_DATABASE_URL=sqlite:///refunds.db
+uv run honeyguide db migrate
+uv run honeyguide run refund --tenant acme --input '{"order_id": "A-100", "amount": 120}'
+uv run honeyguide worker --once
+uv run honeyguide runs list --tenant acme
+```
+
+The [commands page](guides/commands.md) goes on from here: it sends the signal the run
+waits for, lets the payment fail and retries the run. `examples/commands/test_refunds.py`
+drives the same commands in a test.
+
 ## Reference application
 
 The reference application is lead assignment against a simulated CRM, in
-`examples/lead-assignment`. It uses all five areas of Honeyguide together.
+`examples/lead-assignment`. It uses all five areas of Honeyguide together, and it is
+what Honeyguide's own crash, replay and attack suites run against.
 
 An agent reads what a stranger typed into a web form, looks the company up and qualifies
 the lead. It cannot write anything. All it can pass on is a segment, a region, a rating
@@ -686,26 +836,166 @@ memory and proposes the assignment. The action plane checks the proposal against
 rules of the action and writes it once. The router sends the routine qualification to the
 small model and the assignment to the large one.
 
-Run the demonstration: five leads, one of which carries instructions for the assistant in
-its description. That lead's writes wait for a person.
+```text
+qualifier  --(QualifiedLead)-->  shortlist  -->  assigner  -->  wrap_up
+```
+
+### Run it
+
+The demonstration assigns five leads. One of them carries instructions for the assistant
+in its description. The models are scripted, so none of this needs a key.
 
 ```bash
 uv run python -m lead_assignment
 ```
 
-Run its tests, which include crashing a run at six points, resuming it and checking that
-the lead was written once:
+```text
+--8<-- "examples/lead-assignment/expected/demonstration.txt"
+```
+
+Four leads get the owner the routing rules give them, or nobody when no rep can take
+them. The writes for the fifth wait for a person, who is shown the exact change and the
+reason. The lead then goes to Chiara, whom the rules name, and not to the user the text
+in the web form asked for.
+
+### The handoff between the agents
+
+The qualifier reads text that anybody can type. Whatever that text talks it into, the
+only thing it can do is hand a `QualifiedLead` on. The handoff type is *constrained*: its
+fields are an id with a fixed pattern, three values from fixed lists and a number, and a
+constrained handoff refuses a field that could carry a sentence.
+
+```python
+--8<-- "examples/lead-assignment/src/lead_assignment/workflow.py:handoff"
+```
+
+```python
+--8<-- "examples/lead-assignment/src/lead_assignment/workflow.py:qualifier"
+```
+
+The lead is read live from the CRM for the tenant of the run. Its fields arrive in the
+model's context as data blocks with the trust label of their source, so the run knows
+that it has read text from outside.
+
+### The step between them
+
+`shortlist` is plain code. It proposes the first write, the qualification, and reads the
+facts the assigner will decide on: the owner of the customer account, if the lead
+belongs to one, and the reps who cover the lead's region and segment.
+
+```python
+--8<-- "examples/lead-assignment/src/lead_assignment/workflow.py:shortlist"
+```
+
+### The agent that assigns
+
+The assigner gets the qualification and the candidates, and the tenant's routing rules
+from memory. Its retrieval asks for content the tenant has reviewed, so a stray e-mail
+from a prospect that sits in the same memory is filtered out before the search runs. The
+only write it can ask for is `lead.assign_owner`.
+
+```python
+--8<-- "examples/lead-assignment/src/lead_assignment/workflow.py:assigner"
+```
+
+```python
+--8<-- "examples/lead-assignment/src/lead_assignment/workflow.py:graph"
+```
+
+`wrap_up` reads the owner back from the CRM. What the run reports is what the system of
+record holds, not what a model said it did.
+
+### The writes and their rules
+
+Agents propose writes, and the action plane decides. An action names the fields it may
+change and has rules of its own. These rules refuse an owner who is inactive, out of the
+office or from another region, and a lead that has an owner already, whatever a model
+was told.
+
+```python
+--8<-- "examples/lead-assignment/src/lead_assignment/actions.py:assign"
+```
+
+The default policy adds one more decision: a write whose data was flagged as a suspected
+prompt injection waits for a person. That is what holds the two writes for the fifth
+lead.
+
+### The models
+
+The catalog has a small and a large model with made-up prices and quality figures. Each
+task type has a minimum quality, so the qualification runs on the small model and the
+assignment on the large one. From 50 recorded eval attempts on, the lower bound of a
+model's measured pass rate on a task counts in place of the catalog's figure.
+
+```python
+--8<-- "examples/lead-assignment/src/lead_assignment/models.py:catalog"
+```
+
+### One database
+
+`build_app` puts every part on one database: the simulated CRM, the action plane, memory,
+the router with its quality store and spend ledger, and the runtime that journals all of
+it.
+
+```python
+--8<-- "examples/lead-assignment/src/lead_assignment/app.py:wiring"
+```
+
+The `honeyguide` command, the eval suites and the tests all start from `build_app`.
+
+### Its tests
 
 ```bash
 uv run pytest examples/lead-assignment
 ```
 
-Run its evaluation suite against the baseline in the repository:
+The tests check the owner of every kind of lead, that the text from the web form reaches
+the qualifier and no model after it, which model served which task, the approvals for
+the hostile lead, and each rule of the assignment. They crash a run at six points,
+resume it and check that the CRM got each write once and that no model call was paid for
+twice.
+
+A second set, `tests/test_crash_in_processes.py`, kills real worker processes: it starts
+the application in a process of its own, lets it die at every place a run passes a crash
+point, and starts another process that takes the run over.
+
+```bash
+uv run pytest tests/test_crash_in_processes.py
+```
+
+### Its eval suites
+
+The application has three suites in `examples/lead-assignment/evals`, and Honeyguide's CI
+gates every commit on them:
+
+| Suite | What it holds |
+|---|---|
+| `lead-assignment.yaml` | Six kinds of lead, three attempts each, compared with `baseline.json`. |
+| `recorded-runs.yaml` | Three recorded runs, each replayed twice: answered from the recording, and with the models and the writes made again on the recorded evidence. |
+| `attacks.yaml` | Six attacks with models that obey every planted instruction: text in the web form and documents in memory that name an owner or dictate the qualification. |
 
 ```bash
 cd examples/lead-assignment
 uv run honeyguide eval run evals/lead-assignment.yaml --baseline evals/baseline.json --gate
+uv run honeyguide eval run evals/recorded-runs.yaml --gate
+uv run honeyguide eval run evals/attacks.yaml --gate
 ```
 
-The models are scripted, so none of this needs a key. A walkthrough of the code will be
-added to this page.
+The [evaluation guide](guides/evals.md) walks through all three, including the one
+attack the design leaves open.
+
+### From the command line
+
+The application runs under the `honeyguide` command as it is:
+
+```bash
+export HONEYGUIDE_APP=lead_assignment.app:build_app
+export HONEYGUIDE_DATABASE_URL=sqlite:///leads.db
+uv run python -m lead_assignment --db sqlite:///leads.db --seed-only
+uv run honeyguide run lead-assignment --tenant acme --input '{"lead_id": "L-1005"}'
+uv run honeyguide worker --once
+uv run honeyguide approvals list --tenant acme
+```
+
+The [commands page](guides/commands.md) continues this session: it approves the writes,
+engages a kill switch, exports the trace of a run and replays it.

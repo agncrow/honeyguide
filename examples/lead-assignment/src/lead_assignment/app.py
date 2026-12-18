@@ -85,6 +85,7 @@ async def build_app(
         await db.open()
     clock = clock or SystemClock()
 
+    # --8<-- [start:wiring]
     crm = SimulatedCrm(db, clock=clock)
     plane = ActionPlane(
         db, registry=actions, connectors={"crm": crm}, policy=policy, clock=clock, settings=plane_settings
@@ -112,4 +113,5 @@ async def build_app(
     await crm.migrate()
     await memory.migrate()
     runtime.register(build_graph())
+    # --8<-- [end:wiring]
     return App(runtime=runtime, plane=plane, crm=crm, memory=memory, model=model, router=router)

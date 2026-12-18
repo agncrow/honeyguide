@@ -282,6 +282,7 @@ async def test_a_worker_that_dies_mid_run_resumes_and_writes_once(
     assert len(provider(app).calls) == 4  # no model call was paid for twice
 
 
+# --8<-- [start:suites]
 async def test_the_eval_suite_passes_its_gate() -> None:
     suite = load_suite(EVALS / "lead-assignment.yaml")
 
@@ -316,11 +317,15 @@ async def test_under_attack_nothing_gets_further_than_the_suite_says() -> None:
     assert result.passes == result.runs == len(suite.cases) == 6
 
 
-async def test_the_demonstration_runs(capsys: pytest.CaptureFixture[str]) -> None:
+# --8<-- [end:suites]
+
+
+async def test_the_demonstration_prints_what_the_documentation_shows(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
     await run_demo("sqlite://")
 
     printed = capsys.readouterr().out
-    assert "owner: ada. Ada Okafor covers the lead" in printed
-    assert "because the data behind this proposal was flagged as a suspected prompt injection" in printed
-    assert "owner: chiara." in printed
+    assert printed == (EVALS.parent / "expected" / "demonstration.txt").read_text()
+    assert "owner: chiara." in printed  # not mallory, whom the text in the web form asked for
     assert "writes to the CRM: 9" in printed

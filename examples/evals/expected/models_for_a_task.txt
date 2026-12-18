@@ -1,0 +1,8 @@
+before the eval run: ['large']
+  not small: expected quality 0.72 is below the minimum 0.80
+
+small: 40 of 40 attempts passed, $0.000007 per attempt
+large: 40 of 40 attempts passed, $0.000153 per attempt
+  ticket_kind on small: pass rate 1.00, counts as 0.91
+
+after the eval run: ['small', 'large']

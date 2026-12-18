@@ -12,7 +12,7 @@ what is listed here as available.
 | Governed write-back | `honeyguide-actions` | Available on `main` |
 | Memory and retrieval | `honeyguide-context` | Available on `main` |
 | Model routing | `honeyguide-routing` | Available on `main` |
-| Evaluation and trace debugging | `honeyguide-evals` | On `main`, its guide is being written |
+| Evaluation and trace debugging | `honeyguide-evals` | Available on `main` |
 
 ## Available today
 
@@ -73,8 +73,8 @@ write as a new governed action.
 a rate limit, a circuit breaker per connector, and shadow mode.
 
 **The simulated CRM.** A system of record on the same database, with versions,
-idempotency keys, an audit log and faults that can be injected. It is the only connector
-in the repository today.
+idempotency keys, an audit log and faults that can be injected. It is what the examples
+and the tests write to.
 
 **Retrieval.** Memory on the same database as the journal. Keyword and vector search
 merged into one ranking, an optional reranker, de-duplication and a token budget. Full
@@ -120,6 +120,30 @@ format, a scripted provider, and a one-method interface for an adapter of your o
 Streaming and embeddings. The gateway in-process or as an HTTP service, configured in
 Python or from a TOML, JSON or YAML file.
 
+**Evaluation.** Suites of cases in Python or in YAML, run against a workflow, one model
+or any function, every case several times. Checks that need no model on the answer, the
+path, the tools, the writes and the cost, and checks of your own. Pass rates with
+confidence intervals, a baseline in the repository, and a gate that refuses a change
+which makes a case worse by more than chance explains.
+
+**Recorded runs as cases.** The trace of a run becomes an eval case that is answered from
+the recording, or that asks the models again on the recorded evidence.
+
+**Judges, people and attacks.** A model as a judge with calibration against decisions of
+people, a review queue for checks that ask a person, and helpers that plant injected
+instructions in what a run reads, with a model that obeys all of them.
+
+**Results for routing.** Pass counts per model and task type from eval results go into
+the quality store that model routing decides on.
+
+**Pages to look at.** The result of a suite, one run, and two runs side by side, each as
+a single HTML file.
+
+**The command line.** The `honeyguide` command creates the tables, starts runs and
+workers, lists and steers runs, sends signals, decides approvals, sets kill switches,
+exports, shows and compares traces, replays a recorded run on today's code, and runs,
+gates and reports eval suites. The [commands page](guides/commands.md) has every command.
+
 **Testing.** A scripted model, a scripted model provider, a fake clock, crash points that
 can kill a real process, a simulated CRM that fails on request, a memory fixture, and
 pytest fixtures for all of them.
@@ -151,20 +175,6 @@ describes, not against a live org. For another system you implement the
 
 **A screen for approvals and reviews.** Approvals of writes and reviews of memory are
 APIs. An application builds its own inbox on them.
-
-**A guide to evaluation.** The evaluation package is on `main` with its tests: suites of
-cases, checks, repeated runs with statistics, a gate against a baseline, recorded runs as
-cases, judges, reviews by people, attacks, and pages that show a result, a run and the
-difference between two runs. Its guide and its reference pages are being written, so the
-rest of this documentation does not describe it yet.
-
-**A guide to the command line tool.** The `honeyguide` command starts runs and workers
-(`honeyguide run`, `honeyguide worker`), lists and steers runs (`honeyguide runs`,
-`honeyguide signal`), decides approvals (`honeyguide approvals`), sets kill switches
-(`honeyguide kill-switch`), replays a recorded run on today's code (`honeyguide replay`),
-exports, shows and compares traces (`honeyguide trace`), runs evaluation suites
-(`honeyguide eval`) and creates the tables (`honeyguide db migrate`). Every command
-explains itself with `--help`. Its page in this documentation is being written.
 
 **Packages on PyPI.** Until 0.1.0 is released, install from the repository as described
 in [Getting started](getting-started.md#install).

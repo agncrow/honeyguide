@@ -699,9 +699,11 @@ tests, and `DbQualityStore(db)` keeps the scores in the database for every worke
   `quality_window_seconds` limits the measurements to a recent period. When the store
   cannot be read, the router keeps the scores it has.
 
-The scores in this example are recorded by hand. The evaluation package, which will write
-them from eval runs, is not available yet. Anything that can call `QualityStore.record`
-works today.
+The scores in this example are recorded by hand, with `QualityStore.record`. The
+evaluation package writes them from the results of eval suites: `record_quality` and
+`compare_models` in Python, and `honeyguide eval record` on the command line. The
+[evaluation guide](evals.md#measured-quality-for-model-routing) shows a model that a
+floor kept from a task until an eval run had measured it.
 
 ## On the runtime
 
@@ -1126,6 +1128,7 @@ What to know before you run it:
   carries text and data blocks only.
 - **The adapters for real APIs are tested against recorded HTTP exchanges**, not against
   the live services.
-- **Quality scores are written by you.** The evaluation package that will write them is
-  not available yet. The [status page](../status.md) says where it stands.
+- **Quality scores count attempts of eval suites.** Nothing measures quality on live
+  traffic. The scores are as good as the suites behind them, and a new task type has no
+  measurement until a suite has been run for it.
 - **The runtime does not stream.** A node receives a complete answer.

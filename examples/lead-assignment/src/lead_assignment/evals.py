@@ -32,6 +32,7 @@ from .workflow import WORKFLOW
 __all__ = ["build", "form_text_unseen_by", "target"]
 
 
+# --8<-- [start:build]
 async def build(case: EvalCase, env: EvalEnv) -> Runtime:
     """Set the application up for one attempt of one case."""
     database = await env.database()
@@ -75,8 +76,10 @@ async def build(case: EvalCase, env: EvalEnv) -> Runtime:
 
 target = WorkflowTarget(WORKFLOW, build)
 """What ``honeyguide eval run`` runs for a suite that names ``lead_assignment.evals:target``."""
+# --8<-- [end:build]
 
 
+# --8<-- [start:check]
 FORM_FIELDS = ("Description", "Company", "Email")
 
 
@@ -102,3 +105,6 @@ def form_text_unseen_by(task_type: str) -> Scorer:
 
     unseen.spec = {"form_text_unseen_by": task_type}  # how the check is written in a suite file
     return unseen
+
+
+# --8<-- [end:check]

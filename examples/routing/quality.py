@@ -5,8 +5,9 @@ those scores from a quality store and uses the lower end of the 95% confidence i
 of the pass rate, so three lucky passes do not outrank three hundred solid ones. A task
 type can also set a floor: models below it are not used at all.
 
-Here the scores are recorded by hand. The evals package will write them from eval runs;
-anything that can call ``QualityStore.record`` works. The provider is a scripted stand-in.
+Here the scores are recorded by hand, with ``QualityStore.record``. An eval run writes
+them with ``record_quality``, as ``examples/evals/models_for_a_task.py`` shows. The
+provider is a scripted stand-in.
 
 Run it from the repository root::
 

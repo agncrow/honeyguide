@@ -1,0 +1,18 @@
+recorded: qualifier > shortlist > assigner > wrap_up, 12 calls
+owner ada: Ada Okafor covers the lead and has the fewest open leads (7).
+
+case             passed  rate   95% interval   failed checks
+L-1001:recorded   1/1    100%   0.21 to 1.00
+L-1001:evidence   1/1    100%   0.21 to 1.00
+L-1001:live       1/1    100%   0.21 to 1.00
+all               3/3    100%   0.44 to 1.00
+  L-1001:recorded: 12 calls from the recording, 0 made again
+  L-1001:evidence: 6 calls from the recording, 6 made again
+
+case             passed  rate   95% interval   failed checks
+L-1001:recorded   1/1    100%   0.21 to 1.00
+L-1001:evidence   0/1      0%   0.00 to 0.79   matches_recording (1)
+L-1001:live       0/1      0%   0.00 to 0.79   state.owner_id (1)
+all               1/3     33%   0.06 to 0.79
+  L-1001:evidence: write 2 is lead.assign_owner {"lead_id": "L-1001", "owner_id": "chiara", "reason": "Ada Okafor covers the lead and has the fewest open leads (7)."} (succeeded), recorded lead.assign_owner {"lead_id": "L-1001", "owner_id": "ada", "reason": "Ada Okafor covers the lead and has the fewest open leads (7)."} (succeeded)
+  L-1001:live: state.owner_id is chiara, expected ada

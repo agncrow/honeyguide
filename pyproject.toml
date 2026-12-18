@@ -116,6 +116,7 @@ mypy_path = [
     "examples/memory",
     "examples/routing",
     "examples/evals",
+    "examples/commands",
     "examples/testing",
 ]
 plugins = ["pydantic.mypy"]
@@ -134,6 +135,7 @@ files = [
     "examples/memory",
     "examples/routing",
     "examples/evals",
+    "examples/commands",
     "examples/testing",
 ]
 

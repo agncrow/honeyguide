@@ -105,7 +105,9 @@ nav:
       - Governed write-back: guides/write-back.md
       - Memory and retrieval: guides/memory.md
       - Model routing: guides/routing.md
+      - Evaluation: guides/evals.md
       - Testing: guides/testing.md
+      - The command line: guides/commands.md
   - Examples: examples.md
   - Reference:
       - honeyguide.core: reference/core.md
@@ -113,6 +115,7 @@ nav:
       - honeyguide.actions: reference/actions.md
       - honeyguide.context: reference/context.md
       - honeyguide.routing: reference/routing.md
+      - honeyguide.evals: reference/evals.md
   - RFCs:
       - Overview: rfcs/index.md
       - "0001: Action contract": rfcs/0001-action-contract.md

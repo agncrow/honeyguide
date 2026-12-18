@@ -8,9 +8,9 @@ and model routing, all on one journal.
 [Examples](examples.md){ .md-button }
 
 !!! note "The first release is being built"
-    Durable workflows, agents, governed write-back, memory and model routing work today
-    and are documented here. Evaluation is on its way. The [status page](status.md) says
-    exactly what is available.
+    All five areas work today and are documented here: durable workflows and agents,
+    governed write-back, memory, model routing and evaluation. The
+    [status page](status.md) says exactly what is available and what is not.
 
 ## What it looks like
 
@@ -42,14 +42,20 @@ the middle of a run to show what the journal is for.
 - [Model routing](guides/routing.md): a catalog of models, rules per tenant and task,
   fallbacks, budgets, structured output, cascades, caches, measured quality, and the
   provider adapters.
+- [Evaluation](guides/evals.md): suites of cases, checks, pass rates with intervals, a
+  baseline and a gate for CI, recorded runs as cases, judges, reviews by people, and
+  suites under attack.
 - [Testing](guides/testing.md): testing a workflow, including what it does when a
   worker dies.
+- [The command line](guides/commands.md): starting runs and workers, approvals, kill
+  switches, traces, replay and eval suites from a terminal.
 - [Examples](examples.md): every runnable example, with its output.
 - Reference: [`honeyguide.core`](reference/core.md),
   [`honeyguide.runtime`](reference/runtime.md),
   [`honeyguide.actions`](reference/actions.md),
-  [`honeyguide.context`](reference/context.md) and
-  [`honeyguide.routing`](reference/routing.md).
+  [`honeyguide.context`](reference/context.md),
+  [`honeyguide.routing`](reference/routing.md) and
+  [`honeyguide.evals`](reference/evals.md).
 - [RFCs](rfcs/index.md): the contracts that other code may rely on: actions, handoffs,
   workflow state and the trace record.
 - [Status](status.md): what is available today.

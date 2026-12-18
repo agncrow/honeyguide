@@ -21,6 +21,7 @@ from honeyguide.routing import MockProvider, ModelCatalog, ModelSpec, Pricing, R
 
 __all__ = ["CATALOG", "POLICY", "qualify", "scripted_provider"]
 
+# --8<-- [start:catalog]
 CATALOG = ModelCatalog(
     [
         ModelSpec(id="small", provider="scripted", price=Pricing(input=0.2, output=0.8), quality=0.80),
@@ -35,6 +36,7 @@ POLICY = RoutingPolicy(
         "lead_assignment": TaskPolicy(min_quality=0.90, min_runs=50),
     }
 )
+# --8<-- [end:catalog]
 
 REGIONS = {
     "US": "amer", "CA": "amer", "BR": "amer",

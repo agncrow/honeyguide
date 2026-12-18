@@ -612,6 +612,94 @@ Honeyguide write to, and a stand-in for your system while you build.
 operation. Pass `capabilities=` to the constructor to simulate a target with fewer
 safety features, and `quota_per_window=` for a request quota.
 
+### Salesforce
+
+`SalesforceConnector` reads and writes sObject records over Salesforce's REST API. It is
+the first connector to a real system, and it shows what a connector has to do with the
+safety features a target offers.
+
+The connector touches only the object types and fields that you list. A field whose
+content people outside the tenant can write, such as the description of a web-to-lead
+form, is labelled `EXTERNAL`, and that label travels with the text into the policy
+decision about a later write.
+
+```python
+--8<-- "packages/honeyguide-actions/tests/test_salesforce.py:objects"
+```
+
+Each tenant has its own org. The access token and the URL of the org come from a
+credential source, per tenant, at the moment of each call. The connector does not obtain
+tokens: use the OAuth flow that fits your deployment in the source.
+
+```python
+--8<-- "packages/honeyguide-actions/tests/test_salesforce.py:setup"
+```
+
+An action names the connector, and the plane is given the connector under that name:
+
+```python
+--8<-- "packages/honeyguide-actions/tests/test_salesforce.py:action"
+```
+
+```python
+--8<-- "packages/honeyguide-actions/tests/test_salesforce.py:plane"
+```
+
+What the connector does with what the REST API offers:
+
+- **Conditional updates.** An update carries `If-Unmodified-Since` with the record's
+  `LastModifiedDate` as it was when the change was previewed. Salesforce answers 412 when
+  the record changed in the meantime, and the plane previews the change again. HTTP
+  dates have a resolution of one second, so an edit in the same second as the read is
+  not seen by the condition. The plane reads every write back for that reason.
+- **Writes that happen once.** Salesforce has no idempotency keys of its own. With
+  `key_field`, the API name of a custom text field that is unique and an external ID,
+  the connector stamps every write with the key of its action. A create that is sent
+  twice is refused by the unique field and answered with the first record. A write whose
+  response was lost is looked up by its key and not sent again. Without `key_field` the
+  connector says in its capabilities that it has no idempotency keys, and the plane
+  falls back to comparing field values.
+- **The org's API allowance.** Every response of Salesforce reports how many API calls
+  the org has used today. `connector.usage[tenant_id]` holds the latest figures, and
+  with `max_api_usage` the connector stops sending once that share is used, which leaves
+  the rest to people and to other integrations. The plane treats that like a rate limit
+  and tries again later.
+- **Expired tokens.** After a 401 the connector asks the credential source for a fresh
+  token and sends the request once more.
+
+How the answers of Salesforce reach the plane:
+
+| Salesforce answers | The plane sees | What happens |
+|---|---|---|
+| 412 to a conditional update | `VersionConflictError` | The change is previewed and decided again on the new record. |
+| `REQUEST_LIMIT_EXCEEDED`, or 429 | `RateLimitedError` | The action waits and is sent again. |
+| `UNABLE_TO_LOCK_ROW`, `SERVER_UNAVAILABLE`, `REQUEST_RUNNING_TOO_LONG`, or 503 | `TransientError` | The write is retried with backoff. |
+| 500 or 502 to a write, or no answer to a write | `UncertainOutcomeError` | The plane looks the write up before it sends anything again. |
+| 404, `NOT_FOUND`, `ENTITY_IS_DELETED` | `NotFoundError` | The action fails. |
+| Any other refusal, such as a validation rule | `PermanentError` with Salesforce's message | The action fails with that reason. |
+
+`await connector.describe(scope, "Lead", external=["Description"])` builds the schema of
+an object from the org's own description of it, and `connector.add_object(spec)` adds it.
+Salesforce cannot say which fields outsiders can write, so name them in `external`.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `objects` | required | The schema of every object type the connector may touch. |
+| `key_field` | none | The field that holds the write's key: one name for every object, or a mapping from object type to field. |
+| `credential` | `salesforce` | The name the credential source is asked for. |
+| `instance_url` | from the credential | The URL of the org, for a deployment with one org. It has to be an `https` URL. |
+| `api_version` | `v68.0` | The version of the REST API. |
+| `version_field` | `LastModifiedDate` | The field that serves as the record's version. |
+| `max_api_usage` | none | The share of the org's daily API allowance at which the connector stops sending. |
+| `retry_after` | 60 | Seconds to wait after a rate limit that names no time. |
+| `timeout` | 30 | Seconds before a request is abandoned. |
+
+The connector is tested against a mocked org that answers the way Salesforce's REST API
+documentation describes: sObject rows, conditional request headers, the query resource,
+the limit header and the error responses. It has not been run against a live org, so try
+it in a sandbox first. It reads and writes single records. The composite and bulk APIs
+are not used, and it does not delete.
+
 ## Settings
 
 `ActionPlane(..., settings=PlaneSettings(...))`:
@@ -640,9 +728,9 @@ safety features, and `quota_per_window=` for a request quota.
 
 ## Limits
 
-- **No connector to a real system ships yet.** The simulated CRM is the only connector
-  in the repository. For your own system you implement the six members above. A
-  Salesforce connector is planned; the [status page](../status.md) says where it stands.
+- **One connector to a real system.** The [Salesforce connector](#salesforce) is tested
+  against a mocked org, not against a live one. For any other system you implement the
+  six members above.
 - **Updates and creates only.** There is no delete, and an action writes one record.
 - **A target with no safety features can be written twice.** If the target has neither
   conditional writes nor idempotency keys, a worker that stalls for longer than
@@ -657,5 +745,6 @@ safety features, and `quota_per_window=` for a request quota.
   are outcomes that no program can find out. The plane stops there on purpose.
 - **The rate limit and the circuit breaker are per process.** Kill switches and
   blast-radius caps are in the database and hold across processes.
-- **There is no approval screen.** Approvals are an API. A command line for them comes
-  with the `honeyguide` command.
+- **There is no approval screen.** Approvals are an API, and
+  [`honeyguide approvals`](commands.md#approvals) lists and decides them from a terminal.
+  An application builds its own inbox on the API.

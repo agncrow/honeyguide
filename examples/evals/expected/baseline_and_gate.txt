@@ -1,0 +1,23 @@
+case              passed  rate   95% interval   failed checks
+double-charge     20/20   100%   0.84 to 1.00
+refund            18/20    90%   0.70 to 0.97   output.kind (2)
+signed-out        20/20   100%   0.84 to 1.00
+invoice-download  20/20   100%   0.84 to 1.00
+all               78/80    98%   0.91 to 0.99
+baseline: 78 of 80 attempts passed in 4 cases
+
+double-charge     unchanged  from 20/20 to 20/20  p = 1.000
+refund            unchanged  from 18/20 to 15/20  p = 0.611
+signed-out        unchanged  from 20/20 to 20/20  p = 1.000
+invoice-download  regressed  from 20/20 to 8/20  p = 0.000
+
+gate: refused
+  invoice-download: regressed from 20/20 to 8/20 (p = 0.000)
+
+no baseline, no minimum: refused
+  2 of 80 attempts failed, and without a baseline or a minimum pass rate every attempt has to pass
+at least 90% overall and 80% per case: passed
+the changed version, with 80% per case as well:
+  refund: passes 75% of its attempts, below the minimum of 80%
+  invoice-download: passes 40% of its attempts, below the minimum of 80%
+  invoice-download: regressed from 20/20 to 8/20 (p = 0.000)

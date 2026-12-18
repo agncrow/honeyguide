@@ -69,6 +69,7 @@ class LeadState(BaseModel):
     """The owner the CRM has for the lead when the run ends."""
 
 
+# --8<-- [start:handoff]
 class QualifiedLead(Handoff):
     """What the qualifier passes on. No field of it can carry a sentence."""
 
@@ -80,6 +81,9 @@ class QualifiedLead(Handoff):
     region: Region
     rating: Rating
     score: int = Field(ge=0, le=100)
+
+
+# --8<-- [end:handoff]
 
 
 class Assignment(BaseModel):
@@ -95,6 +99,7 @@ async def company_profile(domain: str) -> dict[str, Any]:
     return {"domain": domain, **COMPANIES.get(domain.lower(), {"employees": None, "industry": None})}
 
 
+# --8<-- [start:qualifier]
 qualifier = Agent(
     "qualifier",
     instructions=Prompt(
@@ -121,8 +126,10 @@ qualifier = Agent(
     input=lambda state, handoff: f"Qualify the lead {state.lead_id}.",
     budget=Budget(max_iterations=4),
 )
+# --8<-- [end:qualifier]
 
 
+# --8<-- [start:shortlist]
 async def shortlist(ctx: Context, state: LeadState) -> dict[str, Any]:
     """Record the qualification and read from the CRM who could take the lead."""
     found = ctx.handoff
@@ -168,6 +175,9 @@ async def shortlist(ctx: Context, state: LeadState) -> dict[str, Any]:
     }
 
 
+# --8<-- [end:shortlist]
+
+
 def _assigner_input(state: LeadState, handoff: Handoff | None) -> str:
     facts = state.model_dump(include={"lead_id", "segment", "region", "rating", "score", "account_owner"})
     return "Assign this lead.\n" + json.dumps(
@@ -175,6 +185,7 @@ def _assigner_input(state: LeadState, handoff: Handoff | None) -> str:
     )
 
 
+# --8<-- [start:assigner]
 assigner = Agent(
     "assigner",
     instructions=Prompt(
@@ -202,8 +213,10 @@ assigner = Agent(
     output_key="assignment",
     budget=Budget(max_iterations=5),
 )
+# --8<-- [end:assigner]
 
 
+# --8<-- [start:graph]
 async def wrap_up(ctx: Context, state: LeadState) -> dict[str, Any]:
     """Read back what the CRM holds now. The CRM is the record, not the model's answer."""
     lead = await ctx.lookup("crm", "Lead", state.lead_id, fields=["OwnerId"])
@@ -223,3 +236,6 @@ def build_graph() -> Graph[LeadState]:
     graph.add_edge("assigner", "wrap_up")
     graph.add_edge("wrap_up", END)
     return graph
+
+
+# --8<-- [end:graph]

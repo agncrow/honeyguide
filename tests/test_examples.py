@@ -66,7 +66,10 @@ EXAMPLES: dict[str, list[object]] = {
     "evals": [
         "first_suite",
         "scores_and_rubric",
+        "baseline_and_gate",
+        "recorded_runs",
         "judges_and_reviews",
+        "models_for_a_task",
     ],
 }
 

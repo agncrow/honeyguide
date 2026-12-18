@@ -6,14 +6,21 @@ A page pulls a file, or a named section of one, into a code block with a snippet
 
 A marker that is slightly wrong is not an error for the site generator: the page is built
 and shows the marker instead of the code. So the markers are checked here.
+
+The command line page is checked against the commands themselves: every command and every
+option is on it, and it names no option that does not exist.
 """
 
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
 from pathlib import Path
 
+import click
 import pytest
+
+from honeyguide.cli.main import cli
 
 ROOT = Path(__file__).resolve().parent.parent
 PAGES = sorted((ROOT / "docs").rglob("*.md"))
@@ -45,3 +52,74 @@ def test_every_include_points_at_code_that_exists(page: Path) -> None:
             assert f"[end:{section}]" in text, (
                 f"{where}: section {section!r} of {match['path']} is not closed"
             )
+
+
+# -- the command line page ------------------------------------------------------------------------
+
+COMMANDS_PAGE = ROOT / "docs" / "guides" / "commands.md"
+SHARED_OPTIONS = {"--app", "--db", "--schema"}
+OPTION = re.compile(r"(?<![\w-])--[a-z][a-z-]*")
+
+
+def _leaves(
+    command: click.Command, path: tuple[str, ...] = ()
+) -> Iterator[tuple[tuple[str, ...], click.Command]]:
+    if isinstance(command, click.Group):
+        context = click.Context(command)
+        for name in command.list_commands(context):
+            sub = command.get_command(context, name)
+            assert sub is not None
+            yield from _leaves(sub, (*path, name))
+    else:
+        yield path, command
+
+
+def _long_options(command: click.Command) -> set[str]:
+    names: set[str] = set()
+    for parameter in command.params:
+        if isinstance(parameter, click.Option):
+            names.update(
+                name for name in (*parameter.opts, *parameter.secondary_opts) if name.startswith("--")
+            )
+    return names
+
+
+def _sections(page: str) -> dict[str, str]:
+    """The text under every second-level heading, by the heading's text without its anchor."""
+    sections: dict[str, str] = {}
+    for part in re.split(r"^## ", page, flags=re.MULTILINE)[1:]:
+        heading, _, body = part.partition("\n")
+        sections[heading.split("{")[0].strip()] = body
+    return sections
+
+
+LEAVES = list(_leaves(cli))
+
+
+def test_the_command_line_page_has_a_section_for_every_command_group() -> None:
+    sections = _sections(COMMANDS_PAGE.read_text())
+    for name in cli.list_commands(click.Context(cli)):
+        assert f"honeyguide {name}" in sections, f"docs/guides/commands.md has no section for {name}"
+
+
+@pytest.mark.parametrize(("path", "command"), LEAVES, ids=[" ".join(path) for path, _ in LEAVES])
+def test_the_command_line_page_names_every_command_and_option(
+    path: tuple[str, ...], command: click.Command
+) -> None:
+    page = COMMANDS_PAGE.read_text()
+    section = _sections(page)[f"honeyguide {path[0]}"]
+    name = "honeyguide " + " ".join(path)
+    assert name in section, f"the section of {path[0]} does not name `{name}`"
+    for option in sorted(_long_options(command)):
+        if option in SHARED_OPTIONS:
+            assert f"`{option}" in _sections(page)["Your application and the database"]
+        else:
+            assert f"`{option}`" in section, f"the section of {path[0]} does not explain {option} of `{name}`"
+
+
+def test_the_command_line_page_names_no_option_that_does_not_exist() -> None:
+    known = {"--help", "--version"}
+    for _, command in LEAVES:
+        known |= _long_options(command)
+    named = set(OPTION.findall(COMMANDS_PAGE.read_text()))
+    assert named <= known, f"docs/guides/commands.md names options no command has: {sorted(named - known)}"
