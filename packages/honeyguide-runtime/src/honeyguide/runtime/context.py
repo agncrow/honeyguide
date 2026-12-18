@@ -1,0 +1,1057 @@
+"""The durable context: every effect a node performs is journaled and memoized.
+
+A node visit numbers its calls in the order it makes them. The journal stores each call
+under ``(visit id, call number)`` with a hash of its input. When a visit is executed
+again (after a crash, or after the run was parked on a timer or a signal), calls that
+already finished are answered from the journal and the node code simply runs forward to
+the point where it stopped. If the re-executed code asks for a different call than the
+journal recorded, that is a determinism bug and the run fails with
+:class:`~honeyguide.core.errors.NonDeterminismError` instead of silently taking a new path.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import random
+from collections.abc import Awaitable, Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from typing import Any, Literal, ParamSpec, TypeVar, cast
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from honeyguide.core.actions import (
+    ActionDescription,
+    ActionGateway,
+    ActionOrigin,
+    ActionProposal,
+    ActionResult,
+    ActionStatus,
+)
+from honeyguide.core.budget import Budget, BudgetUsage
+from honeyguide.core.canonical import content_hash, to_jsonable
+from honeyguide.core.clock import Clock
+from honeyguide.core.connectors import Connector, Record
+from honeyguide.core.context import Context, RunMode, TaintCell
+from honeyguide.core.crashpoints import crashpoint
+from honeyguide.core.errors import (
+    BudgetExceededError,
+    CallFailedError,
+    ConfigurationError,
+    LeaseLostError,
+    NonDeterminismError,
+    NotFoundError,
+    RunCancelledError,
+    UncertainOutcomeError,
+)
+from honeyguide.core.handoff import Handoff
+from honeyguide.core.ids import stable_id
+from honeyguide.core.journal import CallKind, EventType, JournalEvent, RunRecord
+from honeyguide.core.llm import CallContext, ModelGateway, ModelRequest, ModelResponse
+from honeyguide.core.memory import (
+    ContextBundle,
+    ContextProvider,
+    ContextQuery,
+    MemoryWrite,
+    MemoryWriteResult,
+)
+from honeyguide.core.provenance import Provenance
+from honeyguide.core.redaction import Redactor
+from honeyguide.core.refs import ContextRef
+from honeyguide.core.step import RetryPolicy, StepFunction
+from honeyguide.core.tools import Tool
+
+from .replay import ReplaySource
+from .store import Lease, NewEvent, RunStore
+
+__all__ = [
+    "Memo",
+    "MemoCall",
+    "ParkRequest",
+    "RunContext",
+    "RunControl",
+    "RunEnv",
+    "RuntimeSettings",
+    "Services",
+    "VisitMemo",
+    "VisitState",
+]
+
+P = ParamSpec("P")
+R = TypeVar("R")
+
+
+class RuntimeSettings(BaseModel):
+    """Tunable behaviour of the runtime. The defaults suit production."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    lease_seconds: float = Field(default=30.0, gt=0)
+    """How long a worker owns a run without renewing. A dead worker's runs are taken over after this."""
+    heartbeat_seconds: float = Field(default=10.0, gt=0)
+    inline_wait_seconds: float = Field(default=2.0, ge=0)
+    """Sleeps, retry delays and backoffs up to this long are waited out in the worker.
+    Longer waits park the run and free the worker."""
+    model_retry: RetryPolicy = RetryPolicy(max_attempts=3, initial_delay=1.0)
+    model_timeout: float | None = 300.0
+    read_retry: RetryPolicy = RetryPolicy(max_attempts=3, initial_delay=0.5)
+    read_timeout: float | None = 60.0
+    max_call_restarts: int = Field(default=5, ge=1)
+    """How many times one call may be found in flight after a worker death before the
+    call is failed for good. This stops a call that kills its worker from looping forever."""
+    pin_models: bool = True
+    """Keep each task type on the model the run first used for it, across resumes."""
+    journal_inputs: bool = True
+    """Store call inputs in the journal. Turn off to keep only their hashes."""
+    default_budget: Budget | None = None
+    """Run-level budget applied when neither the run nor the graph sets one."""
+    action_retry_seconds: float = Field(default=30.0, gt=0)
+    """Wait before resubmitting an action that reported ``pending_retry`` without a time."""
+    version_retry_seconds: float = Field(default=5.0, ge=0)
+    """How long a run goes back to the queue when this worker does not have its graph version."""
+    on_code_change: Literal["error", "warn", "allow"] = "warn"
+    """What to do when a registered graph version has different code than the database remembers."""
+
+
+@dataclass
+class Services:
+    """The collaborators a run needs. One instance is shared by all runs of a runtime."""
+
+    store: RunStore
+    clock: Clock
+    settings: RuntimeSettings = field(default_factory=RuntimeSettings)
+    model: ModelGateway | None = None
+    actions: ActionGateway | None = None
+    memory: ContextProvider | None = None
+    connectors: dict[str, Connector] = field(default_factory=dict)
+    redactor: Redactor = field(default_factory=Redactor)
+
+
+class ParkRequest(BaseException):
+    """Raised inside a node visit to release the worker until a timer fires or a signal arrives.
+
+    It derives from ``BaseException`` so that ``except Exception`` in node code cannot
+    swallow it.
+    """
+
+    def __init__(self, *, wake_at: float | None, signals: Sequence[str] = (), reason: str = "") -> None:
+        super().__init__(reason)
+        self.wake_at = wake_at
+        self.signals = tuple(signals)
+        self.reason = reason
+
+
+# -- memo: what the journal already knows about the superstep in flight -----------------------
+
+_WAITING_KINDS = frozenset({CallKind.TIMER.value, CallKind.SIGNAL.value, CallKind.ACTION.value})
+_STARTED_KEYS = frozenset({"call", "kind", "name", "input_hash", "input", "attempt", "resumed", "replayed"})
+
+
+@dataclass
+class MemoCall:
+    call: int
+    kind: str
+    name: str
+    input_hash: str
+    status: Literal["started", "completed", "failed"] = "started"
+    output: Any = None
+    error: dict[str, Any] | None = None
+    starts: int = 1
+    failures: int = 0
+    started_ts: float = 0.0
+    ts: float = 0.0
+    """When the call finished (or started, while it is in flight)."""
+    extra: dict[str, Any] = field(default_factory=dict)
+    force: bool = False
+    """Set when an operator retried the run: an in-flight non-idempotent call may run again."""
+
+
+@dataclass
+class VisitMemo:
+    calls: dict[int, MemoCall] = field(default_factory=dict)
+    completed: dict[str, Any] | None = None
+    failed: bool = False
+    started_ts: float | None = None
+    starts: int = 0
+    emitted: set[int] = field(default_factory=set)
+
+    def apply_retry(self) -> None:
+        """An operator asked for the run to be retried: forget the failure that stopped it."""
+        if self.completed is not None:
+            return
+        self.failed = False
+        if self.calls:
+            last = self.calls[max(self.calls)]
+            if last.status == "failed":
+                del self.calls[last.call]
+        for call in self.calls.values():
+            if call.status == "started":
+                call.force = True
+                call.starts = 0
+                call.failures = 0
+
+
+class Memo:
+    """Journal events of the superstep in flight, indexed by visit and call number."""
+
+    def __init__(self) -> None:
+        self.visits: dict[str, VisitMemo] = {}
+
+    def visit(self, visit_id: str) -> VisitMemo:
+        memo = self.visits.get(visit_id)
+        if memo is None:
+            memo = self.visits[visit_id] = VisitMemo()
+        return memo
+
+    def __bool__(self) -> bool:
+        return bool(self.visits)
+
+    @classmethod
+    def build(cls, events: Sequence[JournalEvent]) -> Memo:
+        memo = cls()
+        for event in events:
+            kind = event.type
+            payload = event.payload
+            if kind == EventType.RUN_RETRIED:
+                if payload.get("discard_in_flight"):
+                    memo.visits.clear()
+                else:
+                    for visit_memo in memo.visits.values():
+                        visit_memo.apply_retry()
+                continue
+            if event.visit is None:
+                continue
+            visit = memo.visit(event.visit)
+            if kind == EventType.NODE_STARTED:
+                visit.starts += 1
+                if visit.started_ts is None:
+                    visit.started_ts = event.ts
+            elif kind == EventType.NODE_COMPLETED:
+                visit.completed = dict(payload)
+            elif kind == EventType.NODE_FAILED:
+                visit.failed = True
+            elif kind == EventType.CALL_STARTED:
+                number = int(payload.get("call", -1))
+                call = visit.calls.get(number)
+                if call is None:
+                    visit.calls[number] = MemoCall(
+                        call=number,
+                        kind=str(payload.get("kind", "")),
+                        name=str(payload.get("name", "")),
+                        input_hash=str(payload.get("input_hash", "")),
+                        started_ts=event.ts,
+                        ts=event.ts,
+                        extra={k: v for k, v in payload.items() if k not in _STARTED_KEYS},
+                    )
+                else:
+                    call.starts += 1
+            elif kind == EventType.CUSTOM:
+                visit.emitted.add(int(payload.get("n", -1)))
+            elif kind in (EventType.CALL_RETRY, EventType.CALL_COMPLETED, EventType.CALL_FAILED):
+                call = visit.calls.get(int(payload.get("call", -1)))
+                if call is None:
+                    continue
+                if kind == EventType.CALL_RETRY:
+                    call.failures += 1
+                elif kind == EventType.CALL_COMPLETED:
+                    call.status = "completed"
+                    call.output = payload.get("output")
+                    call.ts = event.ts
+                else:
+                    call.status = "failed"
+                    call.error = dict(payload.get("error") or {})
+                    call.ts = event.ts
+        return memo
+
+
+# -- per-run and per-visit state ------------------------------------------------------------
+
+
+class RunControl:
+    """Lets the worker tell a running engine that the run should be cancelled."""
+
+    def __init__(self) -> None:
+        self.cancel_requested = False
+
+
+class RunEnv:
+    """What all node visits of one claimed run share."""
+
+    def __init__(
+        self,
+        services: Services,
+        lease: Lease,
+        record: RunRecord,
+        *,
+        budget: Budget | None,
+        committed: BudgetUsage,
+        replay: ReplaySource | None = None,
+        control: RunControl | None = None,
+    ) -> None:
+        self.services = services
+        self.lease = lease
+        self.record = record
+        self.budget = budget
+        self.replay = replay
+        self.control = control or RunControl()
+        self.pins: dict[str, Any] = dict(record.pins)
+        self.spent = committed.model_copy()
+        """Committed usage plus everything spent in the superstep in flight."""
+        self.active_since = services.clock.now()
+        self._pin_lock = asyncio.Lock()
+
+    @property
+    def store(self) -> RunStore:
+        return self.services.store
+
+    @property
+    def clock(self) -> Clock:
+        return self.services.clock
+
+    @property
+    def settings(self) -> RuntimeSettings:
+        return self.services.settings
+
+    async def append(
+        self, event_type: EventType | str, visit: str | None, payload: Mapping[str, Any]
+    ) -> JournalEvent:
+        name = event_type.value if isinstance(event_type, EventType) else event_type
+        return await self.store.append(self.lease, NewEvent(name, visit, payload))
+
+    def spend(self, usage: BudgetUsage) -> None:
+        self.spent.tokens += usage.tokens
+        self.spent.cost_usd += usage.cost_usd
+        self.spent.tool_calls += usage.tool_calls
+        self.spent.model_calls += usage.model_calls
+
+    def current_usage(self) -> BudgetUsage:
+        usage = self.spent.model_copy()
+        usage.seconds = self.spent.seconds + max(0.0, self.clock.now() - self.active_since)
+        return usage
+
+    def check_budget(self) -> None:
+        """Raise if the run has used up its run-level budget."""
+        if self.budget is not None:
+            self.current_usage().check(self.budget, scope="run")
+
+    def check_live(self) -> None:
+        if self.control.cancel_requested:
+            raise RunCancelledError(f"run {self.record.run_id} was cancelled")
+
+    def pinned_models(self) -> dict[str, str]:
+        return {
+            key.removeprefix("model:"): str(value)
+            for key, value in self.pins.items()
+            if key.startswith("model:") and value
+        }
+
+    async def set_pin(self, key: str, value: Any) -> Any:
+        async with self._pin_lock:
+            if key in self.pins:
+                return self.pins[key]
+            actual = await self.store.set_pin(self.lease, key, value)
+            self.pins[key] = actual
+            return actual
+
+
+class VisitState:
+    """Mutable state of one node visit, shared by the visit's context and its quarantine copies."""
+
+    def __init__(self, run_id: str, visit_id: str, memo: VisitMemo, started_ts: float) -> None:
+        self.visit_id = visit_id
+        self.memo = memo
+        self.calls = 0
+        self.emits = 0
+        self.uuids = 0
+        self.usage = BudgetUsage()
+        self.started_ts = started_ts
+        self.last_ts = started_ts
+        self.waited = 0.0
+        """Seconds this visit spent parked on timers, signals and approvals."""
+        self.rng = random.Random(stable_id("seed", run_id, visit_id))
+
+    def next_call(self) -> int:
+        self.calls += 1
+        return self.calls
+
+
+def describe_error(exc: BaseException) -> dict[str, Any]:
+    """An exception as a journal payload."""
+    details: dict[str, Any] = {}
+    if isinstance(exc, BudgetExceededError):
+        details = {"limit": exc.limit, "used": exc.used, "allowed": exc.allowed, "scope": exc.scope}
+    elif isinstance(exc, CallFailedError):
+        return {"type": exc.error_type, "message": exc.message, "details": to_jsonable(exc.details)}
+    else:
+        raw = getattr(exc, "details", None)
+        if isinstance(raw, Mapping):
+            details = to_jsonable(dict(raw))
+        retry_after = getattr(exc, "retry_after", None)
+        if isinstance(retry_after, int | float):
+            details = {**details, "retry_after": float(retry_after)}
+    message = str(exc) or type(exc).__name__
+    return {"type": type(exc).__name__, "message": message[:4000], "details": details}
+
+
+def error_to_exception(name: str, error: Mapping[str, Any]) -> Exception:
+    """Rebuild the exception a failed call raised, from its journal payload."""
+    error_type = str(error.get("type", "Error"))
+    message = str(error.get("message", ""))
+    details = dict(error.get("details") or {})
+    if error_type == "BudgetExceededError" and "limit" in details:
+        return BudgetExceededError(
+            str(details["limit"]),
+            used=float(details.get("used", 0.0)),
+            allowed=float(details.get("allowed", 0.0)),
+            scope=str(details.get("scope", "run")),
+        )
+    return CallFailedError(name, error_type, message, details=details)
+
+
+@dataclass
+class _Call:
+    seq: int
+    kind: CallKind
+    name: str
+    input_hash: str
+    memo: MemoCall | None
+    done: bool = False
+    output: Any = None
+    started_at: float = 0.0
+
+
+class RunContext(Context):
+    """The :class:`~honeyguide.core.context.Context` implementation backed by the journal."""
+
+    def __init__(
+        self,
+        env: RunEnv,
+        visit: VisitState,
+        *,
+        node: str,
+        handoff: Handoff | None,
+        taint: Provenance | None = None,
+    ) -> None:
+        self._env = env
+        self._v = visit
+        record = env.record
+        self.run_id = record.run_id
+        self.workflow = record.workflow
+        self.workflow_version = record.workflow_version
+        self.node = node
+        self.visit_id = visit.visit_id
+        self.scope = record.scope
+        self.mode = cast(
+            RunMode, record.mode if record.mode in ("live", "shadow", "eval", "replay") else "live"
+        )
+        self.handoff = handoff
+        self._taint_cell = TaintCell(taint)
+
+    # -- the call protocol ----------------------------------------------------------------
+
+    async def _begin(
+        self,
+        seq: int,
+        kind: CallKind,
+        name: str,
+        payload: Any,
+        *,
+        idempotent: bool = True,
+        reentrant: bool = False,
+        extra: Mapping[str, Any] | None = None,
+    ) -> _Call:
+        """Look the call up in the journal and the replay source, or journal that it started."""
+        env, visit = self._env, self._v
+        input_hash = content_hash(payload)
+        memo = visit.memo.calls.get(seq)
+        call = _Call(seq=seq, kind=kind, name=name, input_hash=input_hash, memo=memo)
+
+        if memo is not None:
+            if (memo.kind, memo.name) != (kind.value, name) or memo.input_hash != input_hash:
+                raise NonDeterminismError(
+                    f"run {self.run_id}, visit {self.visit_id}, call {seq}: the journal recorded "
+                    f"{memo.kind}:{memo.name} (input {memo.input_hash[:12]}) but the code now asks for "
+                    f"{kind.value}:{name} (input {input_hash[:12]}). Workflow code changed under an "
+                    "in-flight run, or it depends on something outside ctx (time, randomness, ordering)."
+                )
+            if memo.status == "completed":
+                visit.last_ts = max(visit.last_ts, memo.ts)
+                if memo.kind in _WAITING_KINDS:
+                    visit.waited += max(0.0, memo.ts - memo.started_ts)
+                call.done, call.output = True, memo.output
+                return call
+            if memo.status == "failed":
+                visit.last_ts = max(visit.last_ts, memo.ts)
+                raise error_to_exception(name, memo.error or {})
+
+        env.check_live()
+        if env.replay is not None:
+            hit = env.replay.lookup(
+                visit=self.visit_id, call=seq, kind=kind.value, name=name, input_hash=input_hash
+            )
+            if hit is not None:
+                if memo is None:
+                    await self._journal_started(
+                        call, payload, attempt=1, extra={**(extra or {}), "replayed": True}
+                    )
+                meta = {"replayed": True, "source": hit.source}
+                if hit.status == "completed":
+                    output = to_jsonable(hit.output)
+                    event = await env.append(
+                        EventType.CALL_COMPLETED,
+                        self.visit_id,
+                        {"call": seq, "output": output, "duration_ms": 0.0, "meta": meta},
+                    )
+                    visit.last_ts = max(visit.last_ts, event.ts)
+                    call.done, call.output = True, output
+                    return call
+                error = dict(hit.error or {})
+                await env.append(
+                    EventType.CALL_FAILED, self.visit_id, {"call": seq, "error": error, "meta": meta}
+                )
+                raise error_to_exception(name, error)
+
+        if memo is not None:
+            # The call was in flight when the previous execution of this visit ended.
+            if reentrant:
+                call.started_at = memo.started_ts
+                return call
+            if not idempotent and not memo.force:
+                raise UncertainOutcomeError(
+                    f"{kind.value} {name!r} is marked idempotent=False and was in flight when its worker "
+                    "stopped. It may or may not have taken effect, so it was not run again. Check the "
+                    "target system, then retry the run."
+                )
+            if memo.starts >= env.settings.max_call_restarts:
+                error = {
+                    "type": "WorkerCrashLoop",
+                    "message": f"{kind.value} {name!r} was in flight at {memo.starts} worker failures",
+                    "details": {},
+                }
+                await env.append(EventType.CALL_FAILED, self.visit_id, {"call": seq, "error": error})
+                raise error_to_exception(name, error)
+            await self._journal_started(
+                call, payload, attempt=memo.starts + 1, extra={**(extra or {}), "resumed": True}
+            )
+        else:
+            await self._journal_started(call, payload, attempt=1, extra=extra)
+        crashpoint("runtime.after_call_started")
+        return call
+
+    async def _journal_started(
+        self, call: _Call, payload: Any, *, attempt: int, extra: Mapping[str, Any] | None = None
+    ) -> None:
+        env = self._env
+        body: dict[str, Any] = {
+            "call": call.seq,
+            "kind": call.kind.value,
+            "name": call.name,
+            "input_hash": call.input_hash,
+            "attempt": attempt,
+        }
+        if env.settings.journal_inputs:
+            body["input"] = env.services.redactor.redact(payload)
+        if extra:
+            body.update(extra)
+        event = await env.append(EventType.CALL_STARTED, self.visit_id, body)
+        call.started_at = event.ts
+
+    async def _complete(self, call: _Call, output: Any, meta: Mapping[str, Any] | None = None) -> Any:
+        env = self._env
+        jsonable = to_jsonable(output)
+        duration = max(0.0, (env.clock.now() - call.started_at) * 1000.0)
+        event = await env.append(
+            EventType.CALL_COMPLETED,
+            self.visit_id,
+            {"call": call.seq, "output": jsonable, "duration_ms": duration, "meta": dict(meta or {})},
+        )
+        self._v.last_ts = max(self._v.last_ts, event.ts)
+        if call.kind.value in _WAITING_KINDS:
+            self._v.waited += max(0.0, event.ts - call.started_at)
+        crashpoint("runtime.after_call_completed")
+        return jsonable
+
+    async def _call(
+        self,
+        seq: int,
+        kind: CallKind,
+        name: str,
+        payload: Any,
+        execute: Callable[[], Awaitable[Any]],
+        *,
+        retry: RetryPolicy | None = None,
+        timeout: float | None = None,
+        idempotent: bool = True,
+        charge: bool = False,
+    ) -> Any:
+        """Run one journaled call and return its result as JSON types."""
+        env = self._env
+        call = await self._begin(seq, kind, name, payload, idempotent=idempotent)
+        if call.done:
+            return call.output
+        if charge:
+            env.check_budget()
+        failures = call.memo.failures if call.memo is not None else 0
+        while True:
+            try:
+                if timeout is not None:
+                    raw = await asyncio.wait_for(execute(), timeout)
+                else:
+                    raw = await execute()
+                break
+            except (LeaseLostError, RunCancelledError):
+                raise
+            except Exception as exc:
+                failures += 1
+                error = describe_error(exc)
+                if retry is not None and failures < retry.max_attempts and RetryPolicy.is_retryable(exc):
+                    delay = retry.delay(failures, random.random())
+                    retry_after = getattr(exc, "retry_after", None)
+                    if isinstance(retry_after, int | float):
+                        delay = max(delay, float(retry_after))
+                    await env.append(
+                        EventType.CALL_RETRY,
+                        self.visit_id,
+                        {"call": seq, "attempt": failures, "error": error, "delay": delay},
+                    )
+                    if delay > env.settings.inline_wait_seconds:
+                        raise ParkRequest(
+                            wake_at=env.clock.now() + delay, reason=f"retry of {kind.value} {name}"
+                        ) from None
+                    await env.clock.sleep(delay)
+                    continue
+                await env.append(EventType.CALL_FAILED, self.visit_id, {"call": seq, "error": error})
+                raise error_to_exception(name, error) from exc
+        crashpoint("runtime.after_call_executed")
+        return await self._complete(call, raw, {"attempts": failures + 1})
+
+    def _charge(self, usage: BudgetUsage) -> None:
+        mine = self._v.usage
+        mine.tokens += usage.tokens
+        mine.cost_usd += usage.cost_usd
+        mine.tool_calls += usage.tool_calls
+        mine.model_calls += usage.model_calls
+        self._env.spend(usage)
+
+    # -- steps, models, tools -------------------------------------------------------------
+
+    async def step(self, fn: StepFunction[P, R], /, *args: P.args, **kwargs: P.kwargs) -> R:
+        seq = self._v.next_call()
+        payload = fn.bind(args, kwargs)
+
+        async def run() -> Any:
+            return await fn.fn(*args, **kwargs)
+
+        output = await self._call(
+            seq,
+            CallKind.STEP,
+            fn.name,
+            payload,
+            run,
+            retry=fn.retry,
+            timeout=fn.timeout,
+            idempotent=fn.idempotent,
+        )
+        if fn.trust is not None:
+            self.add_taint(Provenance.single(f"step:{fn.name}", fn.trust))
+        try:
+            return cast(R, fn.result_adapter.validate_python(output))
+        except Exception:
+            return cast(R, output)
+
+    async def model(self, request: ModelRequest) -> ModelResponse:
+        seq = self._v.next_call()
+        env = self._env
+        gateway = env.services.model
+        if gateway is None:
+            raise ConfigurationError("this runtime has no model gateway; pass model=... to Runtime")
+        payload = request.model_dump(mode="json", exclude_defaults=True)
+        context = CallContext(
+            run_id=self.run_id,
+            workflow=self.workflow,
+            node=self.node,
+            agent=str(request.metadata.get("agent") or "") or None,
+            pinned_models=env.pinned_models(),
+        )
+
+        async def run() -> ModelResponse:
+            return await gateway.complete(request, scope=self.scope, context=context)
+
+        output = await self._call(
+            seq,
+            CallKind.MODEL,
+            request.task_type,
+            payload,
+            run,
+            retry=env.settings.model_retry,
+            timeout=env.settings.model_timeout,
+            charge=True,
+        )
+        response = ModelResponse.model_validate(output)
+        self._charge(BudgetUsage(model_calls=1, tokens=response.usage.total, cost_usd=response.cost_usd))
+        if env.settings.pin_models and response.model:
+            key = f"model:{request.task_type}"
+            if key not in env.pins:
+                await env.set_pin(key, response.model)
+        return response
+
+    async def tool(self, tool: Tool, arguments: Mapping[str, Any]) -> Any:
+        seq = self._v.next_call()
+        validated = tool.validate_arguments(arguments)
+        payload = validated.model_dump(mode="json")
+
+        async def run() -> Any:
+            return await tool.invoke(validated)
+
+        output = await self._call(
+            seq,
+            CallKind.TOOL,
+            tool.name,
+            payload,
+            run,
+            retry=tool.retry,
+            timeout=tool.timeout,
+            idempotent=tool.idempotent,
+            charge=True,
+        )
+        self._charge(BudgetUsage(tool_calls=1))
+        self.add_taint(Provenance.single(f"tool:{tool.name}", tool.trust))
+        try:
+            return tool.result_adapter.validate_python(output)
+        except Exception:
+            return output
+
+    # -- actions ----------------------------------------------------------------------------
+
+    def _action_gateway(self) -> ActionGateway:
+        gateway = self._env.services.actions
+        if gateway is None:
+            raise ConfigurationError("this runtime has no action plane; pass actions=... to Runtime")
+        return gateway
+
+    def describe_action(self, action: str) -> ActionDescription:
+        return self._action_gateway().describe(action)
+
+    async def propose(
+        self,
+        action: str,
+        params: Mapping[str, Any] | BaseModel,
+        *,
+        rationale: str = "",
+        evidence: Sequence[ContextRef] = (),
+    ) -> ActionResult:
+        seq = self._v.next_call()
+        env = self._env
+        gateway = self._action_gateway()
+        body = params.model_dump(mode="json") if isinstance(params, BaseModel) else to_jsonable(dict(params))
+        proposal = ActionProposal(
+            action=action,
+            params=body,
+            rationale=rationale,
+            evidence=tuple(evidence),
+            provenance=self.taint,
+            proposed_by=self.node,
+        )
+        payload = {
+            "action": action,
+            "params": body,
+            "rationale": rationale,
+            "evidence": to_jsonable(list(evidence)),
+        }
+        action_id = stable_id("act", self.run_id, self.visit_id, str(seq))
+        call = await self._begin(
+            seq,
+            CallKind.ACTION,
+            action,
+            payload,
+            reentrant=True,
+            extra={"action_id": action_id, "provenance": proposal.provenance.summary()},
+        )
+        if call.done:
+            return ActionResult.model_validate(call.output)
+
+        origin = ActionOrigin(
+            run_id=self.run_id,
+            workflow=self.workflow,
+            workflow_version=self.workflow_version,
+            node=self.node,
+            visit=self.visit_id,
+            call_seq=seq,
+            mode=self.mode,
+        )
+
+        async def emit(stage: str, data: Mapping[str, Any]) -> None:
+            await env.append(
+                EventType.ACTION_STAGE,
+                self.visit_id,
+                {"call": seq, "action_id": action_id, "stage": stage, **to_jsonable(dict(data))},
+            )
+
+        while True:
+            env.check_live()
+            result = await gateway.submit(
+                proposal, scope=self.scope, action_id=action_id, origin=origin, emit=emit
+            )
+            crashpoint("runtime.after_action_submitted")
+            now = env.clock.now()
+            if result.status == ActionStatus.AWAITING_APPROVAL:
+                signal = f"approval:{action_id}"
+                found, _ = await env.store.take_signal(self.run_id, signal)
+                if found:
+                    continue
+                raise ParkRequest(
+                    wake_at=result.retry_after, signals=(signal,), reason=f"approval of {action}"
+                )
+            if result.status == ActionStatus.PENDING_RETRY:
+                wake_at = (
+                    result.retry_after
+                    if result.retry_after is not None
+                    else now + env.settings.action_retry_seconds
+                )
+                if wake_at - now <= env.settings.inline_wait_seconds:
+                    await env.clock.sleep(max(0.0, wake_at - now))
+                    continue
+                raise ParkRequest(wake_at=wake_at, reason=f"retry of {action}")
+            break
+
+        output = await self._complete(call, result, {"action_id": action_id})
+        return ActionResult.model_validate(output)
+
+    # -- reads ------------------------------------------------------------------------------
+
+    def _connector(self, name: str) -> Connector:
+        try:
+            return self._env.services.connectors[name]
+        except KeyError:
+            known = ", ".join(sorted(self._env.services.connectors)) or "none"
+            raise NotFoundError(f"no connector named {name!r} (registered: {known})") from None
+
+    async def lookup(
+        self, connector: str, object_type: str, record_id: str, *, fields: Sequence[str] | None = None
+    ) -> Record:
+        seq = self._v.next_call()
+        conn = self._connector(connector)
+        wanted = list(fields) if fields is not None else None
+        payload = {"connector": connector, "object_type": object_type, "id": record_id, "fields": wanted}
+
+        async def run() -> Record:
+            return await conn.read(self.scope, object_type, record_id, fields=wanted)
+
+        settings = self._env.settings
+        output = await self._call(
+            seq,
+            CallKind.LOOKUP,
+            f"{connector}:{object_type}",
+            payload,
+            run,
+            retry=settings.read_retry,
+            timeout=settings.read_timeout,
+        )
+        record = Record.model_validate(output)
+        self.add_taint(record.provenance(connector, conn.object_spec(object_type)))
+        return record
+
+    async def query(
+        self,
+        connector: str,
+        object_type: str,
+        where: Mapping[str, Any],
+        *,
+        fields: Sequence[str] | None = None,
+        limit: int = 50,
+    ) -> list[Record]:
+        seq = self._v.next_call()
+        conn = self._connector(connector)
+        wanted = list(fields) if fields is not None else None
+        payload = {
+            "connector": connector,
+            "object_type": object_type,
+            "where": to_jsonable(dict(where)),
+            "fields": wanted,
+            "limit": limit,
+        }
+
+        async def run() -> list[Record]:
+            return await conn.query(self.scope, object_type, where, fields=wanted, limit=limit)
+
+        settings = self._env.settings
+        output = await self._call(
+            seq,
+            CallKind.QUERY,
+            f"{connector}:{object_type}",
+            payload,
+            run,
+            retry=settings.read_retry,
+            timeout=settings.read_timeout,
+        )
+        records = [Record.model_validate(item) for item in output or []]
+        spec = conn.object_spec(object_type)
+        for record in records:
+            self.add_taint(record.provenance(connector, spec))
+        return records
+
+    # -- memory -----------------------------------------------------------------------------
+
+    def _memory(self) -> ContextProvider:
+        memory = self._env.services.memory
+        if memory is None:
+            raise ConfigurationError("this runtime has no memory; pass memory=... to Runtime")
+        return memory
+
+    async def retrieve(self, query: ContextQuery | str, **options: Any) -> ContextBundle:
+        seq = self._v.next_call()
+        memory = self._memory()
+        if isinstance(query, str):
+            query = ContextQuery(text=query, **options)
+        elif options:
+            query = query.model_copy(update=options)
+        if query.account_id is None and self.scope.account_id is not None:
+            query = query.model_copy(update={"account_id": self.scope.account_id})
+        resolved = query
+
+        async def run() -> ContextBundle:
+            return await memory.assemble(resolved, scope=self.scope)
+
+        settings = self._env.settings
+        output = await self._call(
+            seq,
+            CallKind.RETRIEVE,
+            "memory",
+            resolved.model_dump(mode="json", exclude_defaults=True),
+            run,
+            retry=settings.read_retry,
+            timeout=settings.read_timeout,
+        )
+        bundle = ContextBundle.model_validate(output)
+        self.add_taint(bundle.provenance)
+        return bundle
+
+    async def remember(self, write: MemoryWrite) -> MemoryWriteResult:
+        seq = self._v.next_call()
+        memory = self._memory()
+        origin = f"{self.run_id}/{self.visit_id}#{seq}"
+        provenance = self.taint
+
+        async def run() -> MemoryWriteResult:
+            return await memory.remember(write, scope=self.scope, provenance=provenance, origin=origin)
+
+        output = await self._call(
+            seq,
+            CallKind.REMEMBER,
+            write.layer.value,
+            write.model_dump(mode="json", exclude_defaults=True),
+            run,
+            retry=self._env.settings.read_retry,
+        )
+        return MemoryWriteResult.model_validate(output)
+
+    # -- time, timers and signals -----------------------------------------------------------
+
+    async def sleep(self, seconds: float) -> None:
+        seq = self._v.next_call()
+        env = self._env
+        seconds = max(0.0, float(seconds))
+        proposed_wake = env.clock.now() + seconds
+        call = await self._begin(
+            seq,
+            CallKind.TIMER,
+            "sleep",
+            {"seconds": seconds},
+            reentrant=True,
+            extra={"wake_at": proposed_wake},
+        )
+        if call.done:
+            return
+        wake_at = (
+            float(call.memo.extra.get("wake_at", proposed_wake)) if call.memo is not None else proposed_wake
+        )
+        remaining = wake_at - env.clock.now()
+        if remaining > env.settings.inline_wait_seconds:
+            raise ParkRequest(wake_at=wake_at, reason="sleep")
+        if remaining > 0:
+            await env.clock.sleep(remaining)
+        await self._complete(call, None)
+
+    async def wait_signal(self, name: str, *, timeout: float | None = None) -> Any:
+        seq = self._v.next_call()
+        env = self._env
+        proposed_deadline = env.clock.now() + timeout if timeout is not None else None
+        call = await self._begin(
+            seq,
+            CallKind.SIGNAL,
+            name,
+            {"name": name, "timeout": timeout},
+            reentrant=True,
+            extra={"deadline": proposed_deadline},
+        )
+        if call.done:
+            output = call.output or {}
+            return output.get("payload") if output.get("received") else None
+        deadline = (
+            call.memo.extra.get("deadline", proposed_deadline) if call.memo is not None else proposed_deadline
+        )
+
+        while True:
+            async with env.store.db.transaction():
+                found, payload = await env.store.take_signal(self.run_id, name)
+                if found:
+                    await self._complete(call, {"received": True, "payload": payload})
+            if found:
+                return payload
+            if deadline is not None:
+                remaining = float(deadline) - env.clock.now()
+                if remaining <= 0:
+                    await self._complete(call, {"received": False, "payload": None})
+                    return None
+                if remaining <= env.settings.inline_wait_seconds:
+                    await env.clock.sleep(remaining)
+                    continue
+            raise ParkRequest(
+                wake_at=float(deadline) if deadline is not None else None,
+                signals=(name,),
+                reason=f"signal {name}",
+            )
+
+    async def now(self) -> float:
+        seq = self._v.next_call()
+        clock = self._env.clock
+
+        async def run() -> float:
+            return clock.now()
+
+        return float(await self._call(seq, CallKind.TIME, "now", {}, run))
+
+    def random(self) -> float:
+        return self._v.rng.random()
+
+    def uuid(self) -> str:
+        self._v.uuids += 1
+        return stable_id("id", self.run_id, self.visit_id, str(self._v.uuids))
+
+    def elapsed(self) -> float:
+        return max(0.0, self._v.last_ts - self._v.started_ts - self._v.waited)
+
+    # -- pins and custom events -------------------------------------------------------------
+
+    async def pinned(self, key: str, loader: Callable[[], Awaitable[Any]]) -> Any:
+        env = self._env
+        if key in env.pins:
+            return env.pins[key]
+        value = to_jsonable(await loader())
+        return await env.set_pin(key, value)
+
+    async def emit(self, name: str, payload: Mapping[str, Any] | None = None) -> None:
+        self._v.emits += 1
+        number = self._v.emits
+        if number in self._v.memo.emitted:
+            return
+        await self._env.append(
+            EventType.CUSTOM,
+            self.visit_id,
+            {"name": name, "n": number, "payload": to_jsonable(dict(payload or {}))},
+        )
+
+    @property
+    def usage(self) -> BudgetUsage:
+        usage = self._v.usage.model_copy()
+        usage.seconds = self.elapsed()
+        return usage

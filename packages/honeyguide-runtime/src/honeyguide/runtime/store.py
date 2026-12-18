@@ -58,6 +58,8 @@ class Checkpoint(BaseModel):
     joins: dict[str, list[str]] = Field(default_factory=dict)
     taint: dict[str, Any] = Field(default_factory=dict)
     """Provenance per state field, as dumped :class:`~honeyguide.core.provenance.Provenance`."""
+    usage: BudgetUsage = Field(default_factory=BudgetUsage)
+    """What the run had spent when this checkpoint was committed."""
 
 
 @dataclass(frozen=True)
@@ -469,7 +471,13 @@ class RunStore:
             WHERE run_id = :run_id AND lease_owner = :owner AND lease_token = :token
             RETURNING next_seq
             """,
-            {"count": len(events), "ts": ts, "run_id": lease.run_id, "owner": lease.owner, "token": lease.token},
+            {
+                "count": len(events),
+                "ts": ts,
+                "run_id": lease.run_id,
+                "owner": lease.owner,
+                "token": lease.token,
+            },
         )
         if end is None:
             raise LeaseLostError(f"lease on run {lease.run_id} was lost")
@@ -491,12 +499,19 @@ class RunStore:
             )
             written.append(
                 JournalEvent(
-                    run_id=lease.run_id, seq=first + offset, ts=ts, type=event.type, visit=event.visit, payload=payload
+                    run_id=lease.run_id,
+                    seq=first + offset,
+                    ts=ts,
+                    type=event.type,
+                    visit=event.visit,
+                    payload=payload,
                 )
             )
         return written
 
-    async def load_events(self, run_id: str, *, after_seq: int = 0, limit: int | None = None) -> list[JournalEvent]:
+    async def load_events(
+        self, run_id: str, *, after_seq: int = 0, limit: int | None = None
+    ) -> list[JournalEvent]:
         sql = (
             "SELECT run_id, seq, ts, type, visit, payload FROM hg_journal "
             "WHERE run_id = :run_id AND seq > :after ORDER BY seq"
@@ -520,23 +535,35 @@ class RunStore:
 
     # -- state transitions ----------------------------------------------------------------
 
-    async def commit_checkpoint(
-        self, lease: Lease, checkpoint: Checkpoint, usage: BudgetUsage, event: NewEvent
-    ) -> Checkpoint:
+    async def commit_checkpoint(self, lease: Lease, checkpoint: Checkpoint, event: NewEvent) -> Checkpoint:
         """Commit a superstep: write the event and the new checkpoint in one transaction."""
         async with self.db.transaction():
             (written,) = await self._append_locked(lease, [event], self.clock.now())
             committed = checkpoint.model_copy(update={"seq": written.seq})
             await self.db.execute(
                 "UPDATE hg_runs SET checkpoint = :checkpoint, usage = :usage WHERE run_id = :run_id",
-                {"checkpoint": to_json(committed), "usage": to_json(usage), "run_id": lease.run_id},
+                {
+                    "checkpoint": to_json(committed),
+                    "usage": to_json(committed.usage),
+                    "run_id": lease.run_id,
+                },
             )
         return committed
 
     async def park(
-        self, lease: Lease, *, wake_at: float | None, waiting_on: Sequence[str], usage: BudgetUsage, reason: str
+        self,
+        lease: Lease,
+        *,
+        wake_at: float | None,
+        waiting_on: Sequence[str],
+        usage: BudgetUsage,
+        reason: str,
     ) -> None:
-        """Release the worker and wait for a timer or a signal."""
+        """Release the worker and wait for a timer or a signal.
+
+        ``usage`` is what the run has spent so far, for display. The committed figure the
+        engine resumes from lives in the checkpoint.
+        """
         async with self.db.transaction():
             await self._append_locked(
                 lease,
@@ -568,15 +595,28 @@ class RunStore:
         lease: Lease,
         *,
         status: RunStatus,
-        event: NewEvent,
+        events: Sequence[NewEvent],
         usage: BudgetUsage,
         result: Mapping[str, Any] | None = None,
         error: Mapping[str, Any] | None = None,
+        checkpoint: Checkpoint | None = None,
     ) -> None:
-        """Move the run to a terminal status and release the lease."""
+        """Move the run to a terminal status and release the lease.
+
+        With ``checkpoint``, the final state is stored in the same transaction, so a run
+        can never be seen as finished with a stale state or the other way round.
+        """
         now = self.clock.now()
         async with self.db.transaction():
-            await self._append_locked(lease, [event], now)
+            written = await self._append_locked(lease, events, now)
+            if checkpoint is not None:
+                await self.db.execute(
+                    "UPDATE hg_runs SET checkpoint = :checkpoint WHERE run_id = :run_id",
+                    {
+                        "checkpoint": to_json(checkpoint.model_copy(update={"seq": written[-1].seq})),
+                        "run_id": lease.run_id,
+                    },
+                )
             await self.db.execute(
                 """
                 UPDATE hg_runs
@@ -626,10 +666,13 @@ class RunStore:
                 return pins[key]
             pins[key] = value
             await self.db.execute(
-                "UPDATE hg_runs SET pins = :pins WHERE run_id = :run_id", {"pins": to_json(pins), "run_id": lease.run_id}
+                "UPDATE hg_runs SET pins = :pins WHERE run_id = :run_id",
+                {"pins": to_json(pins), "run_id": lease.run_id},
             )
             await self._append_locked(
-                lease, [NewEvent(EventType.PIN_SET.value, payload={"key": key, "value": value})], self.clock.now()
+                lease,
+                [NewEvent(EventType.PIN_SET.value, payload={"key": key, "value": value})],
+                self.clock.now(),
             )
         return value
 
@@ -701,7 +744,9 @@ class RunStore:
             )
         return True
 
-    async def replace_checkpoint(self, run_id: str, checkpoint: Checkpoint, *, workflow_version: str, event: NewEvent) -> None:
+    async def replace_checkpoint(
+        self, run_id: str, checkpoint: Checkpoint, *, workflow_version: str, event: NewEvent
+    ) -> None:
         """Rewrite a run's checkpoint and version (explicit migration). The run must not be leased."""
         now = self.clock.now()
         async with self.db.transaction():
@@ -715,7 +760,9 @@ class RunStore:
                 {"version": workflow_version, "now": now, "run_id": run_id},
             )
             if seq is None:
-                raise NotFoundError(f"run {run_id!r} is not parked or queued, so it cannot be migrated right now")
+                raise NotFoundError(
+                    f"run {run_id!r} is not parked or queued, so it cannot be migrated right now"
+                )
             committed = checkpoint.model_copy(update={"seq": int(seq)})
             await self.db.execute(
                 "UPDATE hg_runs SET checkpoint = :checkpoint WHERE run_id = :run_id",
@@ -735,7 +782,9 @@ class RunStore:
 
     # -- signals --------------------------------------------------------------------------
 
-    async def add_signal(self, run_id: str, name: str, payload: Any = None, *, dedupe_key: str | None = None) -> bool:
+    async def add_signal(
+        self, run_id: str, name: str, payload: Any = None, *, dedupe_key: str | None = None
+    ) -> bool:
         """Deliver a signal to a run and wake it. Returns False for a duplicate ``dedupe_key``."""
         now = self.clock.now()
         async with self.db.transaction():
@@ -749,7 +798,13 @@ class RunStore:
             await self.db.execute(
                 "INSERT INTO hg_signals (run_id, name, payload, dedupe_key, consumed, created_at) "
                 "VALUES (:run_id, :name, :payload, :dedupe_key, 0, :now)",
-                {"run_id": run_id, "name": name, "payload": to_json(payload), "dedupe_key": dedupe_key, "now": now},
+                {
+                    "run_id": run_id,
+                    "name": name,
+                    "payload": to_json(payload),
+                    "dedupe_key": dedupe_key,
+                    "now": now,
+                },
             )
             await self.db.execute(
                 "UPDATE hg_runs SET signal_pending = 1, updated_at = :now WHERE run_id = :run_id",
@@ -770,24 +825,7 @@ class RunStore:
             await self.db.execute("UPDATE hg_signals SET consumed = 1 WHERE id = :id", {"id": row["id"]})
         return True, from_json(row["payload"])
 
-    # -- throttles and tenant limits ----------------------------------------------------
-
-    async def set_throttle(self, resource: str, until: float, reason: str = "") -> None:
-        """Record that a resource (a provider, a tenant's connector quota) is throttled until ``until``."""
-        await self.db.execute(
-            """
-            INSERT INTO hg_throttles (resource, until_ts, reason) VALUES (:resource, :until, :reason)
-            ON CONFLICT (resource) DO UPDATE SET until_ts = excluded.until_ts, reason = excluded.reason
-            """,
-            {"resource": resource, "until": until, "reason": reason},
-        )
-
-    async def get_throttle(self, resource: str) -> float | None:
-        """Time until which the resource is throttled, or ``None`` if it is not."""
-        until = await self.db.fetch_val("SELECT until_ts FROM hg_throttles WHERE resource = :resource", {"resource": resource})
-        if until is None or float(until) <= self.clock.now():
-            return None
-        return float(until)
+    # -- tenant limits ------------------------------------------------------------------
 
     async def set_tenant_limits(
         self,
@@ -858,11 +896,14 @@ class RunStore:
             rows = await self.db.fetch_all("SELECT * FROM hg_schedules ORDER BY schedule_id")
         else:
             rows = await self.db.fetch_all(
-                "SELECT * FROM hg_schedules WHERE tenant_id = :tenant_id ORDER BY schedule_id", {"tenant_id": tenant_id}
+                "SELECT * FROM hg_schedules WHERE tenant_id = :tenant_id ORDER BY schedule_id",
+                {"tenant_id": tenant_id},
             )
         return [self._to_schedule(row) for row in rows]
 
-    async def advance_schedule(self, schedule_id: str, *, expected_fire_at: float, next_fire_at: float) -> bool:
+    async def advance_schedule(
+        self, schedule_id: str, *, expected_fire_at: float, next_fire_at: float
+    ) -> bool:
         """Move a schedule to its next fire time. Only one caller wins for each fire time."""
         changed = await self.db.execute(
             "UPDATE hg_schedules SET next_fire_at = :next WHERE schedule_id = :id AND next_fire_at = :expected",
@@ -872,7 +913,8 @@ class RunStore:
 
     async def set_schedule_last_run(self, schedule_id: str, run_id: str) -> None:
         await self.db.execute(
-            "UPDATE hg_schedules SET last_run_id = :run_id WHERE schedule_id = :id", {"run_id": run_id, "id": schedule_id}
+            "UPDATE hg_schedules SET last_run_id = :run_id WHERE schedule_id = :id",
+            {"run_id": run_id, "id": schedule_id},
         )
 
     async def delete_schedule(self, schedule_id: str) -> None:
@@ -896,7 +938,9 @@ class RunStore:
 
     # -- graph versions -----------------------------------------------------------------
 
-    async def record_graph_version(self, workflow: str, version: str, code_hash: str, description: Mapping[str, Any]) -> str | None:
+    async def record_graph_version(
+        self, workflow: str, version: str, code_hash: str, description: Mapping[str, Any]
+    ) -> str | None:
         """Remember the code hash of a registered graph version.
 
         Returns the previously recorded hash when it differs: the code changed without a

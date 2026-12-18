@@ -1,0 +1,429 @@
+"""Graphs executed by the durable engine: paths, state, handoffs, terminal states."""
+
+from __future__ import annotations
+
+from typing import Annotated, Any, ClassVar
+
+import pytest
+from pydantic import BaseModel
+
+from honeyguide.core import (
+    END,
+    START,
+    Budget,
+    Command,
+    Context,
+    Escalate,
+    Graph,
+    Handoff,
+    RunStatus,
+    Scope,
+    Send,
+    Stop,
+    append,
+    step,
+)
+from honeyguide.core.errors import NotFoundError, ValidationFailedError
+from honeyguide.runtime import Runtime
+
+SCOPE = Scope.system("tenant-a")
+
+
+class State(BaseModel):
+    value: int = 0
+    notes: Annotated[list[str], append] = []
+    route: str = ""
+
+
+class Work(Handoff):
+    schema_version: ClassVar[str] = "1"
+    item: int
+
+
+@step
+async def add_one(n: int) -> int:
+    return n + 1
+
+
+async def test_sequential_graph_runs_to_completion(runtime: Runtime) -> None:
+    async def first(ctx: Context, state: State) -> dict[str, Any]:
+        return {"value": await add_one(ctx, state.value), "notes": ["first"]}
+
+    async def second(ctx: Context, state: State) -> dict[str, Any]:
+        return {"value": await add_one(ctx, state.value), "notes": ["second"]}
+
+    graph = Graph("seq", State)
+    graph.add_node("first", first)
+    graph.add_node("second", second)
+    graph.add_edge(START, "first")
+    graph.add_edge("first", "second")
+    graph.add_edge("second", END)
+    runtime.register(graph)
+
+    record = await runtime.run("seq", {"value": 1}, scope=SCOPE)
+
+    assert record.status is RunStatus.COMPLETED
+    assert record.result == {"value": 3, "notes": ["first", "second"], "route": ""}
+    assert record.state == record.result
+    assert record.superstep == 2
+    trace = await runtime.trace(record.run_id)
+    assert trace.node_path() == ["first", "second"]
+    assert trace.trajectory() == ["first/step:add_one", "second/step:add_one"]
+    assert [e.seq for e in trace.events] == list(range(1, len(trace.events) + 1))
+    assert trace.events[0].type == "run.created"
+    assert trace.events[-1].type == "run.completed"
+
+
+async def test_parallel_branches_join_and_merge_through_reducers(runtime: Runtime) -> None:
+    order: list[str] = []
+
+    def branch(name: str) -> Any:
+        async def run(ctx: Context, state: State) -> dict[str, Any]:
+            order.append(name)
+            return {"notes": [name]}
+
+        return run
+
+    async def join(ctx: Context, state: State) -> dict[str, Any]:
+        return {"value": len(state.notes)}
+
+    graph = Graph("fan", State)
+    graph.add_node("split", branch("split"))
+    graph.add_node("left", branch("left"))
+    graph.add_node("right", branch("right"))
+    graph.add_node("join", join)
+    graph.add_edge(START, "split")
+    graph.add_edge("split", "left")
+    graph.add_edge("split", "right")
+    graph.add_edge(["left", "right"], "join")
+    graph.add_edge("join", END)
+    runtime.register(graph)
+
+    record = await runtime.run("fan", {}, scope=SCOPE)
+
+    assert record.status is RunStatus.COMPLETED
+    assert record.result is not None
+    assert record.result["notes"] == ["split", "left", "right"]
+    assert record.result["value"] == 3
+    trace = await runtime.trace(record.run_id)
+    assert [v.visit for v in trace.visits()] == ["0.0:split", "1.0:left", "1.1:right", "2.0:join"]
+
+
+async def test_two_branches_writing_one_plain_field_fail_the_run(runtime: Runtime) -> None:
+    def writer(value: int) -> Any:
+        async def run(ctx: Context, state: State) -> dict[str, Any]:
+            return {"value": value}
+
+        return run
+
+    graph = Graph("clash", State)
+    graph.add_node("a", writer(1))
+    graph.add_node("b", writer(2))
+    graph.add_edge(START, "a")
+    graph.add_edge(START, "b")
+    graph.add_edge("a", END)
+    graph.add_edge("b", END)
+    runtime.register(graph)
+
+    record = await runtime.run("clash", {}, scope=SCOPE)
+
+    assert record.status is RunStatus.FAILED
+    assert record.error is not None
+    assert record.error["type"] == "ConcurrentUpdateError"
+
+
+async def test_conditional_edges_and_command_goto(runtime: Runtime) -> None:
+    async def classify(ctx: Context, state: State) -> dict[str, Any]:
+        return {"route": "big" if state.value > 10 else "small"}
+
+    async def big(ctx: Context, state: State) -> Command:
+        return Command(update={"notes": ["big"]}, goto="finish")
+
+    async def small(ctx: Context, state: State) -> dict[str, Any]:
+        return {"notes": ["small"]}
+
+    async def finish(ctx: Context, state: State) -> dict[str, Any]:
+        return {"notes": ["finish"]}
+
+    graph = Graph("cond", State)
+    graph.add_node("classify", classify)
+    graph.add_node("big", big, destinations=["finish"])
+    graph.add_node("small", small)
+    graph.add_node("finish", finish)
+    graph.add_edge(START, "classify")
+    graph.add_conditional_edges("classify", lambda s: s.route, {"big": "big", "small": "small"})
+    graph.add_edge("small", END)
+    graph.add_edge("finish", END)
+    runtime.register(graph)
+
+    big_run = await runtime.run("cond", {"value": 50}, scope=SCOPE)
+    small_run = await runtime.run("cond", {"value": 5}, scope=SCOPE)
+
+    assert big_run.result is not None and big_run.result["notes"] == ["big", "finish"]
+    assert small_run.result is not None and small_run.result["notes"] == ["small"]
+
+
+async def test_goto_outside_declared_destinations_fails(runtime: Runtime) -> None:
+    async def rogue(ctx: Context, state: State) -> Command:
+        return Command(goto="other")
+
+    async def other(ctx: Context, state: State) -> None:
+        return None
+
+    graph = Graph("rogue", State)
+    graph.add_node("rogue", rogue)
+    graph.add_node("other", other)
+    graph.add_edge(START, "rogue")
+    graph.add_edge("rogue", "other")
+    graph.add_edge("other", END)
+    runtime.register(graph)
+
+    record = await runtime.run("rogue", {}, scope=SCOPE)
+
+    assert record.status is RunStatus.FAILED
+    assert record.error is not None
+    assert record.error["type"] == "GraphError"
+    assert "declared destinations" in record.error["message"]
+
+
+async def test_typed_handoff_is_delivered_and_journaled(runtime: Runtime) -> None:
+    received: list[Handoff | None] = []
+
+    async def sender(ctx: Context, state: State) -> Command:
+        return Command(goto="receiver", handoff=Work(item=7, reason="needs work"))
+
+    async def receiver(ctx: Context, state: State) -> dict[str, Any]:
+        received.append(ctx.handoff)
+        assert isinstance(ctx.handoff, Work)
+        return {"value": ctx.handoff.item}
+
+    graph = Graph("handoff", State)
+    graph.add_node("sender", sender, destinations=["receiver"])
+    graph.add_node("receiver", receiver, accepts=Work)
+    graph.add_edge(START, "sender")
+    graph.add_edge("receiver", END)
+    runtime.register(graph)
+
+    record = await runtime.run("handoff", {}, scope=SCOPE)
+
+    assert record.status is RunStatus.COMPLETED
+    assert record.result is not None and record.result["value"] == 7
+    assert isinstance(received[0], Work)
+    envelopes = (await runtime.trace(record.run_id)).handoffs()
+    assert len(envelopes) == 1
+    assert envelopes[0]["source"] == "sender" and envelopes[0]["target"] == "receiver"
+    assert envelopes[0]["payload"]["item"] == 7
+    assert "tenant_id" not in envelopes[0]["payload"]
+
+
+async def test_handoff_of_the_wrong_type_fails_the_sender(runtime: Runtime) -> None:
+    class Other(Handoff):
+        text: str
+
+    async def sender(ctx: Context, state: State) -> Command:
+        return Command(goto="receiver", handoff=Other(text="hello"))
+
+    async def receiver(ctx: Context, state: State) -> None:
+        return None
+
+    graph = Graph("badhandoff", State)
+    graph.add_node("sender", sender, destinations=["receiver"])
+    graph.add_node("receiver", receiver, accepts=Work)
+    graph.add_edge(START, "sender")
+    graph.add_edge("receiver", END)
+    runtime.register(graph)
+
+    record = await runtime.run("badhandoff", {}, scope=SCOPE)
+
+    assert record.status is RunStatus.FAILED
+    assert record.error is not None
+    assert record.error["node"] == "sender"
+    assert record.error["type"] == "ValidationFailedError"
+
+
+async def test_send_fans_out_one_visit_per_item(runtime: Runtime) -> None:
+    async def plan(ctx: Context, state: State) -> Command:
+        return Command(goto=[Send("work", Work(item=i)) for i in (1, 2, 3)])
+
+    async def work(ctx: Context, state: State) -> dict[str, Any]:
+        assert isinstance(ctx.handoff, Work)
+        return {"notes": [f"item-{ctx.handoff.item}"]}
+
+    graph = Graph("map", State)
+    graph.add_node("plan", plan, destinations=["work"])
+    graph.add_node("work", work, accepts=Work)
+    graph.add_edge(START, "plan")
+    graph.add_edge("work", END)
+    runtime.register(graph)
+
+    record = await runtime.run("map", {}, scope=SCOPE)
+
+    assert record.result is not None
+    assert record.result["notes"] == ["item-1", "item-2", "item-3"]
+    trace = await runtime.trace(record.run_id)
+    assert [v.visit for v in trace.visits()][1:] == ["1.0:work", "1.1:work", "1.2:work"]
+
+
+async def test_stop_and_escalate_end_the_run_in_explicit_states(runtime: Runtime) -> None:
+    async def stopper(ctx: Context, state: State) -> Stop:
+        return Stop(reason="nothing to do", update={"notes": ["stopped"]})
+
+    async def escalator(ctx: Context, state: State) -> Escalate:
+        return Escalate(reason="needs a person", to="sales-ops")
+
+    for name, node in (("stopper", stopper), ("escalator", escalator)):
+        graph = Graph(name, State)
+        graph.add_node("only", node)
+        graph.add_edge(START, "only")
+        graph.add_edge("only", END)
+        runtime.register(graph)
+
+    stopped = await runtime.run("stopper", {}, scope=SCOPE)
+    escalated = await runtime.run("escalator", {}, scope=SCOPE)
+
+    assert stopped.status is RunStatus.STOPPED
+    assert stopped.result is not None and stopped.result["notes"] == ["stopped"]
+    assert escalated.status is RunStatus.ESCALATED
+    last = (await runtime.trace(escalated.run_id)).events[-1]
+    assert last.type == "run.escalated"
+    assert last.payload == {"reason": "needs a person", "to": "sales-ops"}
+    # A run that ended on purpose cannot be retried into a different outcome.
+    assert await runtime.retry(stopped.run_id) is False
+
+
+async def test_loop_is_bounded_by_max_supersteps(runtime: Runtime) -> None:
+    async def spin(ctx: Context, state: State) -> dict[str, Any]:
+        return {"value": state.value + 1}
+
+    graph = Graph("spin", State, max_supersteps=5)
+    graph.add_node("spin", spin)
+    graph.add_edge(START, "spin")
+    graph.add_edge("spin", "spin")
+    runtime.register(graph)
+
+    record = await runtime.run("spin", {}, scope=SCOPE)
+
+    assert record.status is RunStatus.STOPPED
+    assert record.state["value"] == 5
+    assert "max_supersteps" in (await runtime.trace(record.run_id)).events[-1].payload["reason"]
+
+
+async def test_run_budget_stops_the_run(runtime: Runtime) -> None:
+    async def spin(ctx: Context, state: State) -> dict[str, Any]:
+        return {"value": state.value + 1}
+
+    graph = Graph("budgeted", State, budget=Budget(max_iterations=3))
+    graph.add_node("spin", spin)
+    graph.add_edge(START, "spin")
+    graph.add_edge("spin", "spin")
+    runtime.register(graph)
+
+    record = await runtime.run("budgeted", {}, scope=SCOPE)
+
+    assert record.status is RunStatus.STOPPED
+    assert record.state["value"] == 3
+
+
+async def test_invalid_input_and_unknown_fields_are_rejected(runtime: Runtime) -> None:
+    async def writer(ctx: Context, state: State) -> dict[str, Any]:
+        return {"nope": 1}
+
+    graph = Graph("strict", State)
+    graph.add_node("writer", writer)
+    graph.add_edge(START, "writer")
+    graph.add_edge("writer", END)
+    runtime.register(graph)
+
+    with pytest.raises(ValidationFailedError):
+        await runtime.start("strict", {"value": "not a number"}, scope=SCOPE)
+
+    record = await runtime.run("strict", {}, scope=SCOPE)
+    assert record.status is RunStatus.FAILED
+    assert record.error is not None and "unknown state fields" in record.error["message"]
+
+
+async def test_runs_are_invisible_to_other_tenants(runtime: Runtime) -> None:
+    async def noop(ctx: Context, state: State) -> None:
+        return None
+
+    graph = Graph("private", State)
+    graph.add_node("noop", noop)
+    graph.add_edge(START, "noop")
+    graph.add_edge("noop", END)
+    runtime.register(graph)
+    record = await runtime.run("private", {}, scope=SCOPE)
+
+    other = Scope.system("tenant-b")
+    assert (await runtime.get(record.run_id, scope=SCOPE)).run_id == record.run_id
+    with pytest.raises(NotFoundError):
+        await runtime.get(record.run_id, scope=other)
+    with pytest.raises(NotFoundError):
+        await runtime.trace(record.run_id, scope=other)
+    with pytest.raises(NotFoundError):
+        await runtime.signal(record.run_id, "x", scope=other)
+    assert await runtime.list_runs(scope=other) == []
+    assert [r.run_id for r in await runtime.list_runs(scope=SCOPE)] == [record.run_id]
+
+
+async def test_idempotency_key_returns_the_existing_run(runtime: Runtime) -> None:
+    async def noop(ctx: Context, state: State) -> None:
+        return None
+
+    graph = Graph("idem", State)
+    graph.add_node("noop", noop)
+    graph.add_edge(START, "noop")
+    graph.add_edge("noop", END)
+    runtime.register(graph)
+
+    first = await runtime.start("idem", {"value": 1}, scope=SCOPE, idempotency_key="lead-1")
+    second = await runtime.start("idem", {"value": 2}, scope=SCOPE, idempotency_key="lead-1")
+    other_tenant = await runtime.start("idem", {}, scope=Scope.system("tenant-b"), idempotency_key="lead-1")
+
+    assert second.run_id == first.run_id
+    assert second.input == {"value": 1}
+    assert other_tenant.run_id != first.run_id
+
+
+async def test_subgraph_runs_as_nested_visits(runtime: Runtime) -> None:
+    class Inner(BaseModel):
+        value: int = 0
+        notes: Annotated[list[str], append] = []
+
+    async def inner_a(ctx: Context, state: Inner) -> dict[str, Any]:
+        return {"value": await add_one(ctx, state.value), "notes": ["inner-a"]}
+
+    async def inner_b(ctx: Context, state: Inner) -> dict[str, Any]:
+        return {"value": state.value * 10, "notes": ["inner-b"]}
+
+    inner = Graph("inner", Inner)
+    inner.add_node("a", inner_a)
+    inner.add_node("b", inner_b)
+    inner.add_edge(START, "a")
+    inner.add_edge("a", "b")
+    inner.add_edge("b", END)
+
+    async def before(ctx: Context, state: State) -> dict[str, Any]:
+        return {"notes": ["before"]}
+
+    outer = Graph("outer", State)
+    outer.add_node("before", before)
+    outer.add_node("team", inner)
+    outer.add_edge(START, "before")
+    outer.add_edge("before", "team")
+    outer.add_edge("team", END)
+    runtime.register(outer)
+
+    record = await runtime.run("outer", {"value": 1}, scope=SCOPE)
+
+    assert record.status is RunStatus.COMPLETED
+    assert record.result is not None
+    assert record.result["value"] == 20
+    assert record.result["notes"] == ["before", "inner-a", "inner-b"]
+    trace = await runtime.trace(record.run_id)
+    assert [v.visit for v in trace.visits()] == [
+        "0.0:before",
+        "1.0:team",
+        "1.0:team/0.0:a",
+        "1.0:team/1.0:b",
+    ]
+    assert trace.trajectory() == ["a/step:add_one"]

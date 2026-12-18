@@ -1,4 +1,4 @@
-"""Database schema for the runtime: runs, the journal, signals, schedules and limits."""
+"""Database schema for the runtime: runs, the journal, signals, schedules and tenant limits."""
 
 from __future__ import annotations
 
@@ -106,13 +106,6 @@ RUNTIME_MIGRATIONS = MigrationSet(
                     max_concurrency INTEGER,
                     weight DOUBLE PRECISION NOT NULL DEFAULT 1,
                     paused_until DOUBLE PRECISION
-                )
-                """,
-                """
-                CREATE TABLE IF NOT EXISTS hg_throttles (
-                    resource TEXT PRIMARY KEY,
-                    until_ts DOUBLE PRECISION NOT NULL,
-                    reason TEXT NOT NULL DEFAULT ''
                 )
                 """,
                 """

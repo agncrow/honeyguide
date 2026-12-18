@@ -312,7 +312,19 @@ class Trace(BaseModel):
         return self.events_of(EventType.ACTION_STAGE)
 
     def handoffs(self) -> list[dict[str, Any]]:
-        return [dict(event.payload.get("envelope") or {}) for event in self.events_of(EventType.HANDOFF)]
+        """Every handoff envelope that was sent, in journal order."""
+        envelopes: list[dict[str, Any]] = []
+        for event in self.events:
+            payload = event.payload
+            if event.type == EventType.NODE_COMPLETED:
+                if payload.get("handoff"):
+                    envelopes.append(dict(payload["handoff"]))
+                for item in payload.get("goto") or []:
+                    if isinstance(item, dict) and item.get("handoff"):
+                        envelopes.append(dict(item["handoff"]))
+            elif event.type == EventType.SUPERSTEP_COMMITTED:
+                envelopes.extend(dict(item) for item in payload.get("handoffs") or [])
+        return envelopes
 
     def custom_events(self, name: str | None = None) -> list[JournalEvent]:
         events = self.events_of(EventType.CUSTOM)

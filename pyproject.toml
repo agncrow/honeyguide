@@ -77,8 +77,8 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"**/tests/**" = ["S", "B011", "PT011", "PT012", "RUF029"]
-"tests/**" = ["S", "B011", "PT011", "PT012", "RUF029"]
+"**/tests/**" = ["S", "B011", "PT011", "PT012", "PT018", "RUF029"]
+"tests/**" = ["S", "B011", "PT011", "PT012", "PT018", "RUF029"]
 "examples/**" = ["S105", "S106"]
 "scripts/**" = ["S", "T201"]
 

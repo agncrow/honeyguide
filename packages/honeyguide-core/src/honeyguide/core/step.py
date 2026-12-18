@@ -17,6 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
 from .canonical import to_jsonable
 from .errors import ConfigurationError, PermanentError, TransientError
+from .provenance import TrustLevel
 
 if TYPE_CHECKING:
     from .context import Context
@@ -67,6 +68,7 @@ class StepFunction(Generic[P, R]):
         timeout: float | None = None,
         idempotent: bool = True,
         version: str = "1",
+        trust: TrustLevel | str | None = None,
     ) -> None:
         if not inspect.iscoroutinefunction(fn):
             raise ConfigurationError(f"step {getattr(fn, '__name__', fn)!r} must be an async function")
@@ -76,6 +78,7 @@ class StepFunction(Generic[P, R]):
         self.timeout = timeout
         self.idempotent = idempotent
         self.version = version
+        self.trust = TrustLevel.parse(trust) if trust is not None else None
         self.__name__ = self.name
         self.__doc__ = fn.__doc__
         self._signature = inspect.signature(fn)
@@ -111,6 +114,7 @@ def step(
     timeout: float | None = None,
     idempotent: bool = True,
     version: str = "1",
+    trust: TrustLevel | str | None = None,
 ) -> Callable[[Callable[P, Awaitable[R]]], StepFunction[P, R]]: ...
 
 
@@ -123,6 +127,7 @@ def step(
     timeout: float | None = None,
     idempotent: bool = True,
     version: str = "1",
+    trust: TrustLevel | str | None = None,
 ) -> StepFunction[P, R] | Callable[[Callable[P, Awaitable[R]]], StepFunction[P, R]]:
     """Mark an async function as a durable step.
 
@@ -137,11 +142,21 @@ def step(
 
     Set ``idempotent=False`` for a step that must not run twice. If a worker dies while
     such a step is in flight, the run stops for attention instead of repeating it.
+
+    Set ``trust`` when the step brings data in from outside (an HTTP API, a file). Its
+    result is then labelled with that trust level, like a tool result. Leave it unset for
+    a step that only computes over its arguments.
     """
 
     def wrap(inner: Callable[P, Awaitable[R]]) -> StepFunction[P, R]:
         return StepFunction(
-            inner, name=name, retry=retry, timeout=timeout, idempotent=idempotent, version=version
+            inner,
+            name=name,
+            retry=retry,
+            timeout=timeout,
+            idempotent=idempotent,
+            version=version,
+            trust=trust,
         )
 
     if fn is not None:

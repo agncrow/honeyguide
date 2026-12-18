@@ -1,5 +1,3 @@
-"""Root pytest configuration: shared fixtures for every package."""
+"""Root pytest configuration: shared fixtures come from the packages' own test plugins."""
 
-from __future__ import annotations
-
-pytest_plugins = ["honeyguide.core.testing"]
+pytest_plugins = ["honeyguide.core.testing", "honeyguide.runtime.testing"]

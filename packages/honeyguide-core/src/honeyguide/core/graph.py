@@ -24,7 +24,6 @@ from .budget import Budget
 from .context import Context
 from .errors import GraphError
 from .handoff import Handoff
-from .step import RetryPolicy
 
 __all__ = [
     "END",
@@ -56,7 +55,8 @@ class Send:
     """Run ``node`` once with its own handoff. Several ``Send`` to one node fan out (map)."""
 
     node: str
-    handoff: Handoff | None = None
+    handoff: Any = None
+    """A :class:`~honeyguide.core.handoff.Handoff` instance for the target node."""
 
 
 @dataclass(frozen=True)
@@ -112,7 +112,6 @@ class NodeSpec:
     subgraph: CompiledGraph[Any] | None = None
     accepts: type[Handoff] | None = None
     destinations: tuple[str, ...] = ()
-    retry: RetryPolicy | None = None
     timeout: float | None = None
     subgraph_input: Callable[[Any], Mapping[str, Any]] | None = None
     subgraph_output: Callable[[Any], Mapping[str, Any]] | None = None
@@ -147,7 +146,8 @@ class TaskSpec:
     """One node visit that is due in the next superstep."""
 
     node: str
-    handoff: Handoff | None = None
+    handoff: Any = None
+    """A :class:`Handoff`, or a :class:`HandoffEnvelope` once the runtime has sealed it."""
     source: str | None = None
 
 
@@ -247,16 +247,9 @@ class CompiledGraph(Generic[S]):
         return [TaskSpec(node=name, source=START) for name in self.entry if name != END]
 
 
-@dataclass(frozen=True)
-class _Completed:
-    node: str
-    goto: tuple[str | Send, ...] | None
-    handoff: Handoff | None = None
-
-
 def resolve_next(
     graph: CompiledGraph[Any],
-    completed: Sequence[tuple[str, tuple[str | Send, ...] | None, Handoff | None]],
+    completed: Sequence[tuple[str, tuple[str | Send, ...] | None, Any]],
     state: BaseModel,
     join_progress: Mapping[str, Sequence[str]],
 ) -> tuple[list[TaskSpec], dict[str, list[str]]]:
@@ -274,7 +267,7 @@ def resolve_next(
     tasks: list[TaskSpec] = []
     seen_plain: set[str] = set()
 
-    def add_plain(target: str, source: str, handoff: Handoff | None = None) -> None:
+    def add_plain(target: str, source: str, handoff: Any = None) -> None:
         if target == END:
             return
         if target not in graph.nodes:
@@ -285,7 +278,7 @@ def resolve_next(
             seen_plain.add(target)
         tasks.append(TaskSpec(node=target, handoff=handoff, source=source))
 
-    def add_target(target: str | Send, source: str, handoff: Handoff | None = None) -> None:
+    def add_target(target: str | Send, source: str, handoff: Any = None) -> None:
         if isinstance(target, Send):
             if target.node == END:
                 return
@@ -383,7 +376,6 @@ class Graph(Generic[S]):
         *,
         accepts: type[Handoff] | None = None,
         destinations: Sequence[str] = (),
-        retry: RetryPolicy | None = None,
         timeout: float | None = None,
         input: Callable[[Any], Mapping[str, Any]] | None = None,
         output: Callable[[Any], Mapping[str, Any]] | None = None,
@@ -419,7 +411,6 @@ class Graph(Generic[S]):
                 subgraph=node,
                 accepts=accepts,
                 destinations=tuple(destinations),
-                retry=retry,
                 timeout=timeout,
                 subgraph_input=input,
                 subgraph_output=output,
@@ -433,7 +424,6 @@ class Graph(Generic[S]):
                 runnable=node,
                 accepts=runnable_accepts,
                 destinations=tuple(dict.fromkeys([*destinations, *node.destinations()])),
-                retry=retry,
                 timeout=timeout,
                 metadata=meta,
             )
@@ -446,7 +436,6 @@ class Graph(Generic[S]):
                 fn=node,
                 accepts=accepts,
                 destinations=tuple(destinations),
-                retry=retry,
                 timeout=timeout,
                 metadata=meta,
             )
@@ -461,7 +450,6 @@ class Graph(Generic[S]):
         *,
         accepts: type[Handoff] | None = None,
         destinations: Sequence[str] = (),
-        retry: RetryPolicy | None = None,
         timeout: float | None = None,
     ) -> Callable[[NodeFn], NodeFn]:
         """Decorator form of :meth:`add_node`."""
@@ -472,7 +460,6 @@ class Graph(Generic[S]):
                 fn,
                 accepts=accepts,
                 destinations=destinations,
-                retry=retry,
                 timeout=timeout,
             )
             return fn
