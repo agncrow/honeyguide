@@ -36,6 +36,7 @@ from .policy import (
     default_policy,
 )
 from .registry import ActionRegistry, ActionSpec, Check, Invariant, Write
+from .salesforce import SalesforceConnector
 from .schema import ACTION_MIGRATIONS
 from .simcrm import DEFAULT_OBJECTS, SIMCRM_MIGRATIONS, Fault, FaultKind, SimulatedCrm, SimWrite
 
@@ -78,6 +79,7 @@ __all__ = [
     "Rule",
     "RulePolicy",
     "RunSignaller",
+    "SalesforceConnector",
     "SimWrite",
     "SimulatedCrm",
     "StaticCredentials",

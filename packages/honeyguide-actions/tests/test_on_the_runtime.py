@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from typing import Any
+from typing import Annotated, Any, ClassVar
 
 import pytest
 from pydantic import BaseModel
@@ -28,13 +28,17 @@ from honeyguide.core import (
     START,
     ActionStatus,
     Agent,
+    Command,
     ConnectorCapabilities,
     Context,
     Graph,
+    Handoff,
     ModelResponse,
     PermanentError,
     RunStatus,
     Scope,
+    Send,
+    append,
 )
 from honeyguide.core.clock import FakeClock
 from honeyguide.core.db import Database
@@ -271,6 +275,83 @@ async def test_a_run_parks_for_an_approval_and_the_decision_wakes_it(
         "verified",
     ]
     assert len(trace.actions()) == 1
+
+
+class Moves(BaseModel):
+    leads: list[str]
+    region: str = "apac"
+    outcomes: Annotated[list[str], append] = []
+
+
+class OneLead(Handoff):
+    schema_version: ClassVar[str] = "1"
+    lead_id: str
+
+
+async def fan_out(ctx: Context, state: Moves) -> Command:
+    return Command(goto=[Send("move_one", OneLead(lead_id=lead)) for lead in state.leads])
+
+
+async def move_one(ctx: Context, state: Moves) -> dict[str, Any]:
+    assert isinstance(ctx.handoff, OneLead)
+    lead = ctx.handoff.lead_id
+    result = await ctx.propose("lead.move_region", {"lead_id": lead, "region": state.region})
+    return {"outcomes": [f"{lead}:{result.status.value}"]}
+
+
+def moves_graph() -> Graph[Moves]:
+    graph = Graph("moves", Moves)
+    graph.add_node("fan_out", fan_out, destinations=["move_one"])
+    graph.add_node("move_one", move_one, accepts=OneLead)
+    graph.add_edge(START, "fan_out")
+    graph.add_edge("move_one", END)
+    return graph
+
+
+async def test_branches_of_one_run_wait_for_their_approvals_side_by_side(stack: Stack) -> None:
+    for lead in ("L7", "L8", "L9"):
+        await stack.crm.seed("tenant-a", "Lead", lead, {"Region": "emea", "Status": "new"})
+    stack.runtime.register(moves_graph())
+    parked = await stack.runtime.run("moves", {"leads": ["L7", "L8", "L9"]}, scope=A)
+
+    inbox = {request.summary.split()[1]: request for request in await stack.plane.approvals.inbox(approver())}
+    assert parked.status is RunStatus.WAITING
+    assert sorted(inbox) == ["Lead/L7", "Lead/L8", "Lead/L9"]
+    assert sorted(parked.waiting_on) == sorted(f"approval:{request.action_id}" for request in inbox.values())
+
+    # The decisions arrive in any order. Each branch goes on when its own decision is in.
+    await stack.plane.approvals.approve(inbox["Lead/L9"].approval_id, scope=approver())
+    still = await stack.runtime.drive(parked.run_id)
+    assert still.status is RunStatus.WAITING and len(still.waiting_on) == 2
+    assert await stack.crm.write_count("tenant-a", "Lead", "L9") == 1
+
+    await stack.plane.approvals.reject(inbox["Lead/L7"].approval_id, scope=approver(), comment="stays")
+    still = await stack.runtime.drive(parked.run_id)
+    assert still.status is RunStatus.WAITING and len(still.waiting_on) == 1
+
+    await stack.plane.approvals.approve(inbox["Lead/L8"].approval_id, scope=approver())
+    final = await stack.runtime.drive(parked.run_id)
+    assert final.status is RunStatus.COMPLETED
+    assert sorted(final.state["outcomes"]) == ["L7:rejected", "L8:succeeded", "L9:succeeded"]
+    assert await stack.crm.write_count("tenant-a", "Lead", "L7") == 0
+    assert await stack.crm.write_count("tenant-a", "Lead", "L8") == 1
+    assert await stack.crm.write_count("tenant-a", "Lead", "L9") == 1
+
+
+async def test_one_decision_for_a_batch_lets_every_branch_go_on(stack: Stack) -> None:
+    for lead in ("L7", "L8", "L9"):
+        await stack.crm.seed("tenant-a", "Lead", lead, {"Region": "emea", "Status": "new"})
+    stack.runtime.register(moves_graph())
+    parked = await stack.runtime.run("moves", {"leads": ["L7", "L8", "L9"]}, scope=A)
+
+    decided = await stack.plane.approvals.decide_batch("region-moves", scope=approver(), approve=True)
+
+    assert len(decided) == 3
+    assert await stack.runtime.drain() == 1  # one execution continues all three branches
+    final = await stack.runtime.get(parked.run_id)
+    assert final.status is RunStatus.COMPLETED
+    assert sorted(final.state["outcomes"]) == ["L7:succeeded", "L8:succeeded", "L9:succeeded"]
+    assert sum([await stack.crm.write_count("tenant-a", "Lead", lead) for lead in ("L7", "L8", "L9")]) == 3
 
 
 async def test_a_rejection_wakes_the_run_with_the_reason(stack: Stack) -> None:

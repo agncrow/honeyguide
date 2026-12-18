@@ -142,10 +142,12 @@ against the live services. Another API needs an
 in the repository is written in Python. A Go service for deployments with many workers is
 planned for a later release.
 
-**Connectors to real systems.** Governed write-back works against any connector, and
-the simulated CRM is the only one in the repository. A Salesforce connector is planned
-for the first release. Until then you implement the
-[connector interface](guides/write-back.md#connectors) for your own system.
+**More connectors.** There is one connector to a real system, for Salesforce's REST API
+(`honeyguide.actions.SalesforceConnector`): conditional updates, writes that are stamped
+with their idempotency key, per-tenant credentials and the org's API allowance. It is
+tested against a mocked org that answers the way Salesforce's REST API documentation
+describes, not against a live org. For another system you implement the
+[connector interface](guides/write-back.md#connectors).
 
 **A screen for approvals and reviews.** Approvals of writes and reviews of memory are
 APIs. An application builds its own inbox on them.

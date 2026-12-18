@@ -1,0 +1,631 @@
+"""A connector to Salesforce, over its REST API.
+
+The connector reads and writes sObject records for the action plane and for lookups. It
+uses what the REST API offers for safe writes:
+
+* **Conditional updates.** An update carries ``If-Unmodified-Since`` with the record's
+  last modified date as it was when the change was previewed. Salesforce answers
+  ``412 Precondition Failed`` when the record changed in the meantime, and the connector
+  raises ``VersionConflictError``. HTTP dates have a resolution of one second, so a
+  second edit in the same second as the read is not seen by the condition. The action
+  plane reads the record back after every write for that reason.
+* **Writes that happen once.** Salesforce has no idempotency keys of its own. Give the
+  connector a custom text field that is unique and an external ID (``key_field``), and it
+  stamps every write with the action's idempotency key. A create that is sent twice is
+  then refused by the unique field and answered with the first record, and a write whose
+  response was lost can be looked up.
+* **The org's API allowance.** Every response carries ``Sforce-Limit-Info``. The
+  connector keeps the latest figures per tenant in :attr:`SalesforceConnector.usage`,
+  and with ``max_api_usage`` it stops sending before the allowance of the day is used up.
+
+Each tenant has its own org. The access token and the instance URL come from a
+:class:`~honeyguide.actions.CredentialBroker`, per tenant, at the moment of each call::
+
+    broker = CredentialBroker(my_token_source)  # returns a Credential with attributes["instance_url"]
+    salesforce = SalesforceConnector(broker, objects=[LEAD, USER], key_field="Honeyguide_Key__c")
+    plane = ActionPlane(db, registry=actions, connectors={"salesforce": salesforce})
+
+The connector does not obtain tokens. Use the OAuth flow that fits your deployment in
+the credential source.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import hashlib
+import re
+from collections.abc import Iterable, Mapping, Sequence
+from email.utils import format_datetime
+from typing import Any
+from urllib.parse import quote
+
+import httpx
+
+from honeyguide.core.clock import Clock, SystemClock
+from honeyguide.core.connectors import ConnectorCapabilities, FieldSpec, ObjectSpec, Record, WriteReceipt
+from honeyguide.core.errors import (
+    ConfigurationError,
+    NotFoundError,
+    PermanentError,
+    RateLimitedError,
+    TransientError,
+    UncertainOutcomeError,
+    VersionConflictError,
+)
+from honeyguide.core.provenance import TrustLevel
+from honeyguide.core.scope import Scope
+
+from .credentials import Credential, CredentialBroker, CredentialSource
+
+__all__ = ["API_VERSION", "ApiUsage", "SalesforceConnector", "soql_literal"]
+
+API_VERSION = "v68.0"
+"""The REST API version the connector asks for unless told otherwise."""
+
+_IDENTIFIER = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
+_RECORD_ID = re.compile(r"^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$")
+_USAGE = re.compile(r"api-usage=(\d+)/(\d+)")
+_KEY_LENGTH = 255
+
+# Error codes of the REST API that say "try again", as opposed to "this will never work".
+_RETRYABLE = {"UNABLE_TO_LOCK_ROW", "SERVER_UNAVAILABLE", "REQUEST_RUNNING_TOO_LONG"}
+_LIMITS = {"REQUEST_LIMIT_EXCEEDED"}  # arrives with status 403
+
+# Field types of a describe result, mapped to the types of a FieldSpec.
+_TYPES = {
+    "boolean": "boolean",
+    "int": "number",
+    "double": "number",
+    "currency": "number",
+    "percent": "number",
+    "long": "number",
+    "date": "datetime",
+    "datetime": "datetime",
+    "id": "id",
+    "reference": "id",
+    "email": "email",
+    "picklist": "enum",
+    "textarea": "text",
+}
+
+
+class ApiUsage(tuple[int, int]):
+    """How much of the org's daily API allowance is used: ``(used, limit)``."""
+
+    __slots__ = ()
+
+    @property
+    def used(self) -> int:
+        return self[0]
+
+    @property
+    def limit(self) -> int:
+        return self[1]
+
+    @property
+    def share(self) -> float:
+        return self[0] / self[1] if self[1] else 0.0
+
+
+def soql_literal(value: Any) -> str:
+    """A Python value as a SOQL literal. Text is quoted and escaped."""
+    if value is None:
+        return "null"
+    if isinstance(value, bool):
+        return "TRUE" if value else "FALSE"
+    if isinstance(value, int | float):
+        return repr(value)
+    text = str(value)
+    for raw, escaped in (
+        ("\\", "\\\\"),
+        ("'", "\\'"),
+        ('"', '\\"'),
+        ("\n", "\\n"),
+        ("\r", "\\r"),
+        ("\t", "\\t"),
+    ):
+        text = text.replace(raw, escaped)
+    return f"'{text}'"
+
+
+def _identifier(name: str, what: str) -> str:
+    if not _IDENTIFIER.match(name):
+        raise PermanentError(f"{name!r} is not a valid Salesforce {what} name")
+    return name
+
+
+def _timestamp(value: Any) -> float | None:
+    """Epoch seconds of a Salesforce datetime such as ``2026-12-18T15:30:00.000+0000``."""
+    if not isinstance(value, str):
+        return None
+    for layout in ("%Y-%m-%dT%H:%M:%S.%f%z", "%Y-%m-%dT%H:%M:%S%z"):
+        try:
+            return dt.datetime.strptime(value, layout).timestamp()
+        except ValueError:
+            continue
+    return None
+
+
+def _http_date(version: str) -> str | None:
+    stamp = _timestamp(version)
+    if stamp is None:
+        return None
+    return format_datetime(dt.datetime.fromtimestamp(stamp, dt.UTC), usegmt=True)
+
+
+def _errors(response: httpx.Response) -> list[dict[str, Any]]:
+    """The error entries of a response: Salesforce sends a list of ``{message, errorCode, fields}``."""
+    try:
+        body = response.json()
+    except ValueError:
+        return []
+    if isinstance(body, dict):
+        body = body.get("errors") or [body]
+    return [entry for entry in body if isinstance(entry, dict)] if isinstance(body, list) else []
+
+
+def _describe_errors(response: httpx.Response) -> tuple[set[str], str]:
+    entries = _errors(response)
+    codes = {str(entry.get("errorCode") or entry.get("statusCode") or "") for entry in entries}
+    messages = "; ".join(
+        f"{entry.get('errorCode') or entry.get('statusCode')}: {entry.get('message')}" for entry in entries
+    )
+    return codes, messages or f"HTTP {response.status_code}"
+
+
+class SalesforceConnector:
+    """Reads and writes Salesforce records through the REST API.
+
+    * ``credentials``: a credential broker, or a source to build one from. The credential
+      named ``credential`` holds the access token as its secret and the org's
+      ``instance_url`` in its attributes.
+    * ``objects``: the schema of every object type the connector may touch. A type that
+      is not listed cannot be read or written. :meth:`describe` builds a schema from the
+      org.
+    * ``key_field``: the API name of a custom text field that is unique and an external
+      ID, on every object the connector writes, or a mapping from object type to field.
+      With it, writes are stamped with their idempotency key. Without it the connector
+      cannot tell whether a create whose response was lost has happened.
+    * ``instance_url``: the org's URL, for a deployment with one org. Otherwise the
+      credential's ``instance_url`` attribute is used.
+    * ``max_api_usage``: a share between 0 and 1. Once the org has used that share of its
+      daily API allowance the connector raises ``RateLimitedError`` instead of sending,
+      which leaves the rest to people and to other integrations.
+    """
+
+    simulated = False
+
+    def __init__(
+        self,
+        credentials: CredentialBroker | CredentialSource,
+        *,
+        objects: Iterable[ObjectSpec],
+        name: str = "salesforce",
+        credential: str = "salesforce",
+        key_field: str | Mapping[str, str] | None = None,
+        instance_url: str | None = None,
+        api_version: str = API_VERSION,
+        version_field: str = "LastModifiedDate",
+        max_api_usage: float | None = None,
+        retry_after: float = 60.0,
+        timeout: float = 30.0,
+        client: httpx.AsyncClient | None = None,
+        clock: Clock | None = None,
+    ) -> None:
+        if not re.fullmatch(r"v\d+\.\d", api_version):
+            raise ConfigurationError(f"api_version must look like {API_VERSION!r}, got {api_version!r}")
+        if max_api_usage is not None and not 0 < max_api_usage <= 1:
+            raise ConfigurationError("max_api_usage must be a share above 0 and at most 1")
+        self.name = name
+        self.clock: Clock = clock or SystemClock()
+        self._broker = (
+            credentials
+            if isinstance(credentials, CredentialBroker)
+            else CredentialBroker(credentials, clock=self.clock)
+        )
+        self._credential = credential
+        self._objects = {spec.name: spec for spec in objects}
+        self._instance_url = instance_url.rstrip("/") if instance_url else None
+        self._version = api_version
+        self._version_field = _identifier(version_field, "field")
+        self._max_usage = max_api_usage
+        self._retry_after = retry_after
+        self._client = client or httpx.AsyncClient(timeout=timeout)
+        self._owns_client = client is None
+        if isinstance(key_field, str):
+            self._key_fields = dict.fromkeys(self._objects, key_field)
+        else:
+            self._key_fields = dict(key_field or {})
+        for field in self._key_fields.values():
+            _identifier(field, "field")
+        keyed = bool(self._key_fields)
+        self.capabilities = ConnectorCapabilities(
+            conditional_writes=True,
+            idempotency_keys=keyed,
+            idempotency_lookup=keyed,
+            version_kind="timestamp",
+            version_resolution_seconds=1.0,
+        )
+        self.usage: dict[str, ApiUsage] = {}
+        """The API allowance of each tenant's org, as its latest response reported it."""
+
+    async def aclose(self) -> None:
+        """Close the HTTP connections the connector opened itself."""
+        if self._owns_client:
+            await self._client.aclose()
+
+    # -- schema -----------------------------------------------------------------------------------
+
+    def object_spec(self, object_type: str) -> ObjectSpec | None:
+        return self._objects.get(object_type)
+
+    def _spec(self, object_type: str) -> ObjectSpec:
+        spec = self._objects.get(object_type)
+        if spec is None:
+            raise PermanentError(
+                f"{self.name}: the object type {object_type!r} is not in this connector's schema"
+            )
+        _identifier(object_type, "object")
+        return spec
+
+    async def describe(
+        self,
+        scope: Scope,
+        object_type: str,
+        *,
+        fields: Sequence[str] | None = None,
+        external: Iterable[str] = (),
+    ) -> ObjectSpec:
+        """Build the schema of an object type from the org's own description of it.
+
+        ``fields`` keeps only these fields. ``external`` names the fields whose content
+        people outside the tenant can write, such as the description of a web-to-lead
+        form. They are labelled as untrusted. Salesforce cannot tell you which fields
+        those are, so name them.
+        """
+        _identifier(object_type, "object")
+        response = await self._request(scope, "GET", f"/sobjects/{object_type}/describe")
+        outside = set(external)
+        wanted = set(fields) if fields is not None else None
+        specs = []
+        for entry in response.json().get("fields", []):
+            name = str(entry.get("name"))
+            if wanted is not None and name not in wanted:
+                continue
+            kind = _TYPES.get(str(entry.get("type")), "string")
+            values = tuple(
+                str(item.get("value"))
+                for item in entry.get("picklistValues") or []
+                if item.get("active", True)
+            )
+            references = entry.get("referenceTo") or []
+            specs.append(
+                FieldSpec(
+                    name=name,
+                    type=kind,
+                    writable=bool(entry.get("updateable")),
+                    trust=TrustLevel.EXTERNAL if name in outside else TrustLevel.TENANT_VERIFIED,
+                    values=values if kind == "enum" else (),
+                    references=str(references[0]) if kind == "id" and len(references) == 1 else None,
+                    required=not entry.get("nillable", True) and not entry.get("defaultedOnCreate", False),
+                    max_length=int(entry["length"]) if entry.get("length") else None,
+                )
+            )
+        return ObjectSpec.of(object_type, *specs)
+
+    def add_object(self, spec: ObjectSpec, *, key_field: str | None = None) -> None:
+        """Add an object type to the schema, for example one built by :meth:`describe`."""
+        self._objects[spec.name] = spec
+        if key_field is not None:
+            self._key_fields[spec.name] = _identifier(key_field, "field")
+
+    # -- reading ----------------------------------------------------------------------------------
+
+    def _columns(self, spec: ObjectSpec, fields: Sequence[str] | None) -> list[str]:
+        names = list(fields) if fields is not None else list(spec.fields)
+        for name in names:
+            _identifier(name, "field")
+            if spec.fields and name not in spec.fields:
+                raise PermanentError(
+                    f"{self.name}: {spec.name} has no field {name!r} in this connector's schema"
+                )
+        return names
+
+    def _record(self, object_type: str, data: Mapping[str, Any], names: Sequence[str]) -> Record:
+        version = data.get(self._version_field)
+        return Record(
+            object_type=object_type,
+            id=str(data.get("Id")),
+            fields={name: data.get(name) for name in names},
+            version=str(version) if version is not None else "",
+            updated_at=_timestamp(version),
+        )
+
+    async def read(
+        self, scope: Scope, object_type: str, record_id: str, *, fields: Sequence[str] | None = None
+    ) -> Record:
+        spec = self._spec(object_type)
+        names = self._columns(spec, fields)
+        columns = ",".join(dict.fromkeys(["Id", *names, self._version_field]))
+        response = await self._request(
+            scope, "GET", f"/sobjects/{object_type}/{self._id(record_id)}", params={"fields": columns}
+        )
+        return self._record(object_type, response.json(), names)
+
+    async def query(
+        self,
+        scope: Scope,
+        object_type: str,
+        where: Mapping[str, Any],
+        *,
+        fields: Sequence[str] | None = None,
+        limit: int = 50,
+    ) -> list[Record]:
+        spec = self._spec(object_type)
+        names = self._columns(spec, fields)
+        for name in where:
+            _identifier(name, "field")
+            if spec.fields and name not in spec.fields and name != "Id":
+                raise PermanentError(
+                    f"{self.name}: {object_type} has no field {name!r} in this connector's schema"
+                )
+        columns = ", ".join(dict.fromkeys(["Id", *names, self._version_field]))
+        soql = f"SELECT {columns} FROM {object_type}"  # noqa: S608 - names are checked, values are escaped
+        if where:
+            soql += " WHERE " + " AND ".join(
+                f"{name} = {soql_literal(value)}" for name, value in where.items()
+            )
+        soql += f" ORDER BY Id LIMIT {max(1, min(int(limit), 2000))}"
+        return [self._record(object_type, row, names) for row in await self._soql(scope, soql, limit)]
+
+    async def _soql(self, scope: Scope, soql: str, limit: int) -> list[dict[str, Any]]:
+        response = await self._request(scope, "GET", "/query", params={"q": soql})
+        body = response.json()
+        rows: list[dict[str, Any]] = list(body.get("records", []))
+        while not body.get("done", True) and body.get("nextRecordsUrl") and len(rows) < limit:
+            response = await self._request(scope, "GET", str(body["nextRecordsUrl"]), absolute=True)
+            body = response.json()
+            rows.extend(body.get("records", []))
+        return rows[:limit]
+
+    # -- writing ----------------------------------------------------------------------------------
+
+    def _key(self, object_type: str, idempotency_key: str | None) -> tuple[str, str] | None:
+        field = self._key_fields.get(object_type)
+        if field is None or not idempotency_key:
+            return None
+        if len(idempotency_key) > _KEY_LENGTH:
+            idempotency_key = "sha256:" + hashlib.sha256(idempotency_key.encode()).hexdigest()
+        return field, idempotency_key
+
+    async def update(
+        self,
+        scope: Scope,
+        object_type: str,
+        record_id: str,
+        changes: Mapping[str, Any],
+        *,
+        expected_version: str | None = None,
+        idempotency_key: str | None = None,
+    ) -> WriteReceipt:
+        self._spec(object_type)
+        record_id = self._id(record_id)
+        body = {_identifier(name, "field"): value for name, value in changes.items()}
+        key = self._key(object_type, idempotency_key)
+        if key is not None:
+            body[key[0]] = key[1]
+        headers = {}
+        if expected_version:
+            condition = _http_date(expected_version)
+            if condition is None:
+                raise PermanentError(
+                    f"{self.name}: {expected_version!r} is not a version this connector issued"
+                )
+            headers["If-Unmodified-Since"] = condition
+        try:
+            await self._request(
+                scope, "PATCH", f"/sobjects/{object_type}/{record_id}", json=body, headers=headers, write=True
+            )
+        except VersionConflictError as conflict:
+            current = await self._stamp(scope, object_type, record_id, key)
+            if key is not None and current.get(key[0]) == key[1]:
+                # The record changed because this very write was applied before.
+                return WriteReceipt(
+                    object_type=object_type,
+                    id=record_id,
+                    version=str(current.get(self._version_field) or ""),
+                    changed_fields=sorted(changes),
+                    idempotent_replay=True,
+                )
+            conflict.expected = expected_version
+            conflict.actual = str(current.get(self._version_field) or "") or None
+            raise
+        current = await self._stamp(scope, object_type, record_id, None)
+        return WriteReceipt(
+            object_type=object_type,
+            id=record_id,
+            version=str(current.get(self._version_field) or ""),
+            changed_fields=sorted(changes),
+        )
+
+    async def _stamp(
+        self, scope: Scope, object_type: str, record_id: str, key: tuple[str, str] | None
+    ) -> dict[str, Any]:
+        """The version of a record, and its write key when the object has a key field."""
+        columns = [self._version_field] + ([key[0]] if key is not None else [])
+        response = await self._request(
+            scope, "GET", f"/sobjects/{object_type}/{record_id}", params={"fields": ",".join(columns)}
+        )
+        data: dict[str, Any] = response.json()
+        return data
+
+    async def create(
+        self,
+        scope: Scope,
+        object_type: str,
+        fields: Mapping[str, Any],
+        *,
+        record_id: str | None = None,
+        idempotency_key: str | None = None,
+    ) -> WriteReceipt:
+        self._spec(object_type)
+        if record_id is not None:
+            raise PermanentError(
+                f"{self.name}: Salesforce assigns record ids itself, so a create cannot name one"
+            )
+        body = {_identifier(name, "field"): value for name, value in fields.items()}
+        key = self._key(object_type, idempotency_key)
+        if key is not None:
+            body[key[0]] = key[1]
+        try:
+            response = await self._request(scope, "POST", f"/sobjects/{object_type}", json=body, write=True)
+        except PermanentError as refused:
+            if key is None or "DUPLICATE_VALUE" not in str(refused):
+                raise
+            # The unique key field refused a second record: this create was applied before.
+            existing = await self._by_key(scope, object_type, key)
+            if existing is None:
+                raise
+            return existing.model_copy(update={"changed_fields": sorted(fields), "idempotent_replay": True})
+        new_id = str(response.json().get("id"))
+        current = await self._stamp(scope, object_type, new_id, None)
+        return WriteReceipt(
+            object_type=object_type,
+            id=new_id,
+            version=str(current.get(self._version_field) or ""),
+            changed_fields=sorted(fields),
+            created=True,
+        )
+
+    async def _by_key(self, scope: Scope, object_type: str, key: tuple[str, str]) -> WriteReceipt | None:
+        soql = (
+            f"SELECT Id, {self._version_field}, CreatedDate FROM {object_type} "  # noqa: S608
+            f"WHERE {key[0]} = {soql_literal(key[1])} LIMIT 1"
+        )
+        rows = await self._soql(scope, soql, 1)
+        if not rows:
+            return None
+        row = rows[0]
+        version = str(row.get(self._version_field) or "")
+        return WriteReceipt(
+            object_type=object_type,
+            id=str(row.get("Id")),
+            version=version,
+            created=bool(version) and version == str(row.get("CreatedDate") or ""),
+            idempotent_replay=True,
+        )
+
+    async def find_by_idempotency_key(self, scope: Scope, key: str) -> WriteReceipt | None:
+        """The record whose latest write carried ``key``, among the objects that have a key field."""
+        for object_type in self._key_fields:
+            stamped = self._key(object_type, key)
+            if stamped is None:
+                continue
+            found = await self._by_key(scope, object_type, stamped)
+            if found is not None:
+                return found
+        return None
+
+    # -- HTTP -------------------------------------------------------------------------------------
+
+    @staticmethod
+    def _id(record_id: str) -> str:
+        if not _RECORD_ID.match(record_id):
+            raise NotFoundError(f"{record_id!r} is not a Salesforce record id")
+        return record_id
+
+    async def _target(self, scope: Scope) -> tuple[Credential, str]:
+        credential = await self._broker.get(self._credential, scope)
+        instance = self._instance_url or credential.attributes.get("instance_url", "").rstrip("/")
+        if not instance.startswith("https://"):
+            raise ConfigurationError(
+                f"{self.name}: no https instance_url for tenant {scope.tenant_id!r}: pass instance_url "
+                "or put it into the credential's attributes"
+            )
+        return credential, instance
+
+    async def _request(
+        self,
+        scope: Scope,
+        method: str,
+        path: str,
+        *,
+        params: Mapping[str, str] | None = None,
+        json: Any = None,
+        headers: Mapping[str, str] | None = None,
+        write: bool = False,
+        absolute: bool = False,
+    ) -> httpx.Response:
+        """Send one request for the tenant of ``scope`` and turn a failure into the framework's errors."""
+        usage = self.usage.get(scope.tenant_id)
+        if self._max_usage is not None and usage is not None and usage.share >= self._max_usage:
+            raise RateLimitedError(
+                f"{self.name}: the org has used {usage.used} of {usage.limit} API calls today, "
+                f"and this connector stops at {self._max_usage:.0%}",
+                retry_after=self._retry_after,
+                resource=self.name,
+            )
+        for attempt in (1, 2):
+            credential, instance = await self._target(scope)
+            url = instance + (path if absolute else f"/services/data/{self._version}{quote(path, safe='/')}")
+            try:
+                response = await self._client.request(
+                    method,
+                    url,
+                    params=params,
+                    json=json,
+                    headers={
+                        "Authorization": f"Bearer {credential.reveal()}",
+                        "Accept": "application/json",
+                        **(headers or {}),
+                    },
+                )
+            except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
+                raise TransientError(f"{self.name}: could not connect ({type(exc).__name__})") from exc
+            except httpx.TransportError as exc:
+                # The request may have reached Salesforce. For a write nobody knows what happened.
+                if write:
+                    raise UncertainOutcomeError(
+                        f"{self.name}: no answer to the write ({type(exc).__name__})"
+                    ) from exc
+                raise TransientError(f"{self.name}: no answer ({type(exc).__name__})") from exc
+            self._note_usage(scope, response)
+            if response.status_code == 401 and attempt == 1:
+                # The token expired or was revoked: ask the source for a fresh one, once.
+                self._broker.invalidate(self._credential, tenant_id=scope.tenant_id)
+                continue
+            if response.status_code < 300:
+                return response
+            self._raise(response, write)
+        raise PermanentError(f"{self.name}: the credential was refused twice")  # pragma: no cover
+
+    def _note_usage(self, scope: Scope, response: httpx.Response) -> None:
+        match = _USAGE.search(response.headers.get("Sforce-Limit-Info", ""))
+        if match:
+            self.usage[scope.tenant_id] = ApiUsage((int(match.group(1)), int(match.group(2))))
+
+    def _raise(self, response: httpx.Response, write: bool) -> None:
+        status = response.status_code
+        codes, text = _describe_errors(response)
+        message = f"{self.name}: {text}"
+        if status == 412:
+            raise VersionConflictError(f"{self.name}: the record changed since it was read")
+        if status == 404 or codes & {"NOT_FOUND", "ENTITY_IS_DELETED"}:
+            raise NotFoundError(message)
+        if codes & _LIMITS or status == 429:
+            retry_after = response.headers.get("Retry-After", "")
+            raise RateLimitedError(
+                message,
+                retry_after=float(retry_after) if retry_after.isdigit() else self._retry_after,
+                resource=self.name,
+            )
+        if codes & _RETRYABLE or status == 503:
+            raise TransientError(message)
+        if status >= 500:
+            # 500 and 502 do not say whether the request was carried out.
+            if write:
+                raise UncertainOutcomeError(message)
+            raise TransientError(message)
+        if status == 401:
+            raise PermanentError(f"{self.name}: the credential was refused ({text})")
+        raise PermanentError(message)
