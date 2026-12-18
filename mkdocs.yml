@@ -141,7 +141,22 @@ nav:
       - Execution lifecycle: architecture/lifecycle.md
       - Guarantees: architecture/guarantees.md
       - Security model: architecture/security.md
-  - Examples: examples.md
+  - Examples:
+      - examples/index.md
+      - Quickstart: examples/quickstart.md
+      - Write-back: examples/write-back.md
+      - Memory: examples/memory.md
+      - Routing: examples/routing.md
+      - Evaluation: examples/evals.md
+      - Testing: examples/testing.md
+      - Command line: examples/command-line.md
+      - Reference application: examples/lead-assignment.md
+  - Deployment:
+      - deployment/index.md
+      - Database: deployment/database.md
+      - Workers and scaling: deployment/workers.md
+      - Configuration: deployment/configuration.md
+      - Monitoring and troubleshooting: deployment/operations.md
   - API reference:
       - honeyguide.core: reference/core.md
       - honeyguide.runtime: reference/runtime.md
@@ -151,6 +166,9 @@ nav:
       - honeyguide.evals: reference/evals.md
   - Project:
       - Status: status.md
+      - Questions and answers: project/faq.md
+      - Changelog: project/changelog.md
+      - Help and contributing: project/help.md
       - RFCs:
           - rfcs/index.md
           - "0001: Action contract": rfcs/0001-action-contract.md

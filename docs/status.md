@@ -4,15 +4,45 @@ This page describes Honeyguide 0.1.0, the first release: what is in it, what is 
 and the limits to know before you build on it. The rest of the documentation describes
 only what is listed here as available.
 
-## The five areas
+## Capabilities at a glance
 
-| Area | Package | Status |
-|---|---|---|
-| Orchestration and durable execution | `honeyguide-core`, `honeyguide-runtime` | In 0.1.0 |
-| Governed write-back | `honeyguide-actions` | In 0.1.0 |
-| Memory and retrieval | `honeyguide-context` | In 0.1.0 |
-| Model routing | `honeyguide-routing` | In 0.1.0 |
-| Evaluation and trace debugging | `honeyguide-evals` | In 0.1.0 |
+All five areas are in 0.1.0, in these packages: orchestration and durable execution in
+`honeyguide-core` and `honeyguide-runtime`, governed write-back in `honeyguide-actions`,
+memory and retrieval in `honeyguide-context`, model routing in `honeyguide-routing`, and
+evaluation and trace debugging in `honeyguide-evals`.
+
+| Area | Capability | In 0.1.0 | Tested against |
+|---|---|---|---|
+| Workflows | Graphs, typed state, steps, parallel branches, subgraphs | Yes | SQLite and Postgres |
+| Workflows | Recovery after a worker dies | Yes | Worker processes killed at crash points |
+| Workflows | Timers, signals and waits for approval | Yes | SQLite and Postgres, with a fake clock |
+| Workflows | Versions of a workflow, side by side | Yes | SQLite and Postgres |
+| Workflows | An HTTP API for runs | No | |
+| Agents | Tools, typed answers, budgets, handoffs, a supervisor | Yes | Scripted models |
+| Agents | Tools from MCP servers | No | |
+| Write-back | Actions, policy, approval, guards, a ledger | Yes | The simulated CRM, with injected failures and crashes on both sides of a write |
+| Write-back | Policy in Open Policy Agent | Yes | A stand-in OPA server |
+| Write-back | Policy in Cedar | Yes | The Cedar library |
+| Write-back | Salesforce connector | Yes | A mocked Salesforce org, not a live one |
+| Write-back | Deletes, and writes that span records | No | |
+| Memory | Keyword and vector search, access lists, accounts | Yes | SQLite and Postgres |
+| Memory | pgvector and an approximate index | Yes | Postgres with pgvector in CI |
+| Memory | Row-level security | Yes, on the memory tables | Postgres, as a role that is not a superuser |
+| Memory | Injection detection, review of writes, erasure | Yes | Planted instructions, SQLite and Postgres |
+| Routing | Catalog, policy, fallback, budgets, caches | Yes | Scripted providers |
+| Routing | The Claude adapter | Yes | The Anthropic SDK over recorded HTTP exchanges, not the live API |
+| Routing | Servers that speak the OpenAI chat format | Yes | A stand-in HTTP server |
+| Routing | The gateway service, in Python | Yes | The service and its client, in process |
+| Routing | A gateway service in Go | No | |
+| Evaluation | Suites, checks, pass rates with intervals, a baseline and a gate | Yes | Scripted systems; the reference application's suites run in CI |
+| Evaluation | Recorded runs as cases, replay, judges, reviews | Yes | Scripted models and judges |
+| Evaluation | Comparison on live traffic | No | |
+| Operations | The `honeyguide` command line | Yes | Tests that drive the commands, on SQLite and Postgres |
+| Operations | Packages on PyPI | No | Wheels are attached to each GitHub release |
+| Operations | Load tests and use in production | No | |
+
+"Scripted" means the test decides what a model or a provider answers. Nothing in the test
+suite calls a live model API.
 
 ## In this release
 
@@ -156,7 +186,7 @@ pytest fixtures for all of them.
 `examples/lead-assignment`: two agents and the code between them qualify an inbound lead
 and give it an owner, with governed writes, memory, model routing, an evaluation suite
 with a baseline, and tests that crash a run at six points and resume it. Its models are
-scripted, so it runs without a key. The [examples page](examples.md#reference-application)
+scripted, so it runs without a key. The [examples page](examples/lead-assignment.md)
 walks through it.
 
 **Contracts.** Five [RFCs](rfcs/index.md) fix the records that other code and stored

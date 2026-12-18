@@ -22,7 +22,10 @@ be reviewed like any other.
 
 - **Bug reports.** Open an issue with the version, the database (Postgres or SQLite), a
   minimal reproduction, and the trace of the run if you have one
-  (`honeyguide trace export <run_id>` produces a redacted copy).
+  (`honeyguide trace export <run_id> -o run.json --redact` writes it with passwords, keys
+  and tokens masked; read it before you attach it).
+- **Feature requests.** Open an issue that describes the problem you want to solve, and
+  the code you would like to be able to write.
 - **Design feedback.** The RFCs in `docs/rfcs/` describe the contracts the framework is
   built on. Comments on them are useful, especially from people running agents in production.
 - **Questions.** Open an issue. There is no chat channel yet.

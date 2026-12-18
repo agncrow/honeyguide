@@ -2,76 +2,98 @@
 
 # Honeyguide
 
-An open-source framework for reliable AI agents: durable orchestration, governed
-write-back, evaluation, memory and model routing, all on one journal.
+An open-source Python framework for AI agents you can trust with live systems. Durable
+workflows, safe actions, memory, evaluation and model routing, in one runtime and on one
+journal.
 
-A honeyguide is a bird that leads others to honey.
+Version 0.1.0 is an early release. The
+[status page](https://agncrow.github.io/honeyguide/status/) says what is available, what
+is not, and the known limits.
 
-The first release is 0.1.0. All five areas work, and the
-[status page](https://agncrow.github.io/honeyguide/status/) says exactly what is
-available, what is not, and what the known limits are.
-
-- [Documentation](https://agncrow.github.io/honeyguide/)
-- [Getting started](https://agncrow.github.io/honeyguide/getting-started/)
-- [Examples](https://agncrow.github.io/honeyguide/examples/), which are runnable files in
-  [`examples/`](examples)
+[Documentation](https://agncrow.github.io/honeyguide/) ·
+[Getting started](https://agncrow.github.io/honeyguide/getting-started/) ·
+[Examples](https://agncrow.github.io/honeyguide/examples/) ·
+[Status](https://agncrow.github.io/honeyguide/status/)
 
 ## A quick look
 
-A workflow is a graph of nodes over a typed state. The runtime journals everything a run
-does, so a run survives the death of its worker and can wait for days without holding a
-process.
+An agent triages a support ticket with a tool and a typed answer, and the refund it asks
+for waits for a person. Everything the run does is written to a journal, so the run
+survives a crash and can wait for days without holding a process.
 
 ```python
 import asyncio
-from typing import Annotated, Any
+from typing import Any, Literal
 
 from pydantic import BaseModel
 
-from honeyguide.core import END, START, Context, Graph, Scope, append, step
+from honeyguide.core import END, START, Agent, Context, Graph, ModelResponse, Scope, tool
+from honeyguide.core.testing import ScriptedModel, tool_call
 from honeyguide.runtime import Runtime
 
 
-class OrderState(BaseModel):
-    order_id: str
-    log: Annotated[list[str], append] = []
+class Ticket(BaseModel):
+    text: str
+    triage: dict[str, Any] | None = None
+    refunded: bool = False
 
 
-@step
-async def load_order(order_id: str) -> dict[str, Any]:
-    # A step's result is journaled. Once it has finished it is never run again.
-    return {"id": order_id, "total": 42.5}
+class Triage(BaseModel):
+    category: Literal["billing", "bug", "question"]
+    refund: bool
 
 
-async def confirm(ctx: Context, state: OrderState) -> dict[str, Any]:
-    order = await load_order(ctx, state.order_id)
-    return {"log": [f"confirmed {order['id']}"]}
+@tool
+async def order_status(order_id: str) -> dict[str, Any]:
+    """Look up an order."""
+    return {"order_id": order_id, "status": "charged twice"}
 
 
-async def wait_for_delivery(ctx: Context, state: OrderState) -> dict[str, Any]:
-    # Parks the run for up to two weeks. No worker is held while it waits.
-    await ctx.wait_signal("delivered", timeout=14 * 86_400)
-    return {"log": ["delivered"]}
+triager = Agent(
+    "triage",
+    instructions="Triage the support ticket. Look up the order first.",
+    tools=[order_status],
+    output_type=Triage,  # the model's answer is validated against this
+    output_key="triage",
+)
+
+
+async def refund(ctx: Context, state: Ticket) -> dict[str, Any]:
+    if not (state.triage and state.triage["refund"]):
+        return {}
+    # The run parks until a person decides. No worker is held while it waits.
+    decision = await ctx.wait_signal("approval", timeout=7 * 86_400)
+    return {"refunded": bool(decision and decision["approved"])}
 
 
 async def main() -> None:
-    graph = Graph("order", OrderState)
-    graph.add_node("confirm", confirm)
-    graph.add_node("wait_for_delivery", wait_for_delivery)
-    graph.add_edge(START, "confirm")
-    graph.add_edge("confirm", "wait_for_delivery")
-    graph.add_edge("wait_for_delivery", END)
+    graph = Graph("support", Ticket)
+    graph.add_node(triager)
+    graph.add_node("refund", refund)
+    graph.add_edge(START, "triage")
+    graph.add_edge("triage", "refund")
+    graph.add_edge("refund", END)
 
-    runtime = await Runtime.open("sqlite:///orders.db")
+    # A scripted model stands in for a real one, so this runs without a key:
+    # it calls the tool, then gives its answer.
+    model = ScriptedModel(
+        [
+            ModelResponse(tool_calls=[tool_call("order_status", {"order_id": "A-100"})]),
+            {"category": "billing", "refund": True},
+        ]
+    )
+    runtime = await Runtime.open("sqlite:///support.db", model=model)
     await runtime.migrate()
     runtime.register(graph)
 
-    run = await runtime.run("order", {"order_id": "A-100"}, scope=Scope.system("acme"))
+    ticket = {"text": "Order A-100 was charged twice."}
+    run = await runtime.run("support", ticket, scope=Scope.system("acme"))
     print(run.status.value)  # waiting
 
-    await runtime.signal(run.run_id, "delivered")
+    await runtime.signal(run.run_id, "approval", {"approved": True})
     run = await runtime.drive(run.run_id)
-    print(run.status.value, run.result["log"])  # completed ['confirmed A-100', 'delivered']
+    print(run.status.value, run.result["triage"], run.result["refunded"])
+    # completed {'category': 'billing', 'refund': True} True
 
     await runtime.close()
 
@@ -79,41 +101,28 @@ async def main() -> None:
 asyncio.run(main())
 ```
 
-To try it, clone the repository and run one of the examples:
+## Try it
 
 ```bash
 git clone https://github.com/agncrow/honeyguide.git
 cd honeyguide
 uv sync
-uv run python examples/quickstart/first_workflow.py
+uv run python examples/quickstart/first_agent.py
 uv run python examples/quickstart/crash_and_resume.py
-uv run python examples/write-back/first_action.py
-uv run python examples/memory/first_retrieval.py
-uv run python examples/routing/first_route.py
-uv run python examples/evals/first_suite.py
 uv run python -m lead_assignment
 ```
 
-The second example kills a worker process in the middle of a run and lets another worker
-finish it. The third changes a record in a simulated CRM through governed write-back:
-the change is checked, decided by policy, written once and recorded in a ledger. The
-fourth stores documents in memory and retrieves them from a workflow, with the source
-and the trust label of every passage. The fifth sends a model call through the router,
-which picks a model from a catalog and says why. The sixth runs a suite of eval cases
-five times each and prints the pass rates with their confidence intervals. The last one
-is the reference application: it assigns five sales leads in a simulated CRM with all of
-the above, and the writes for the one lead whose text carries planted instructions wait
-for a person.
+The first script runs the smallest agent. The second kills a worker in the middle of a
+run and lets another worker finish it. The third is the reference application: it assigns
+five sales leads in a simulated CRM with all five areas at work, and the writes for the
+lead whose text carries planted instructions wait for a person. None of them needs an API
+key. The [examples](https://agncrow.github.io/honeyguide/examples/) cover every area.
 
 ## Where Honeyguide fits
 
-Honeyguide is a complete agent framework for Python. You write your agents directly
-against it, and you do not need LangChain or LangGraph underneath. It sits at the same
-layer as LangGraph, Pydantic AI and the OpenAI Agents SDK.
-
-What is different is how much of the stack it covers. An agent that runs in production
-needs more than an orchestration library, and teams usually assemble the rest from
-separate tools. Honeyguide provides those parts as one runtime:
+Honeyguide is a complete agent framework. You write your agents directly against it, and
+you do not need LangChain or LangGraph underneath. It sits at the same layer as LangGraph,
+Pydantic AI and the OpenAI Agents SDK, and covers more of what a production agent needs:
 
 | What a production agent needs | A typical stack today | In Honeyguide |
 |---|---|---|
@@ -123,25 +132,25 @@ separate tools. Honeyguide provides those parts as one runtime:
 | Memory and retrieval | A vector database and glue code | `honeyguide-context` |
 | Model routing across providers | A gateway such as LiteLLM | `honeyguide-routing` |
 
-Every part records into the same journal in Postgres, so one record of a run serves as
-its durability log, its audit trail, its trace and its evaluation case. Postgres is the
-only service Honeyguide requires.
+Every part records into the same journal in Postgres, so one record of a run is its
+durability log, its audit trail, its trace and its evaluation case. Postgres is the only
+service Honeyguide requires.
 
-Honeyguide is aimed at agents that change real business systems, such as a CRM, a billing
-system or a ticketing system, where a duplicated or wrong write has a cost. For an
-assistant that only reads and answers, a lighter framework is enough.
+It is aimed at agents that change real business systems, such as a CRM, a billing system
+or a ticketing system, where a duplicated or wrong write has a cost. If you already use
+another framework, the write-back and evaluation packages can run next to it. Adapters for
+LangGraph, Pydantic AI and the OpenAI Agents SDK are planned and are not part of the first
+release.
 
-If you already use another framework, you do not have to migrate to benefit. The
-write-back and evaluation packages are designed to run on their own next to it. Adapters
-for LangGraph, Pydantic AI and the OpenAI Agents SDK are planned and are not part of the
-first release.
+## Getting help
+
+- **Questions, bug reports and feature requests:** open a
+  [GitHub issue](https://github.com/agncrow/honeyguide/issues/new/choose).
+- **Security problems:** report them privately, as [SECURITY.md](SECURITY.md) describes.
+- **Pull requests:** outside pull requests are not accepted at this time.
+  [CONTRIBUTING.md](CONTRIBUTING.md) says how to ask for access.
 
 ## Licence
 
 Honeyguide is licensed under either of the MIT licence ([LICENSE-MIT](LICENSE-MIT)) or the
 Apache licence, version 2.0 ([LICENSE-APACHE](LICENSE-APACHE)), at your option.
-
-## Contributing
-
-Outside pull requests are not accepted at this time. See [CONTRIBUTING.md](CONTRIBUTING.md)
-for how to ask for access.

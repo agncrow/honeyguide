@@ -44,7 +44,7 @@ run run_01a289d74cfe7aa5b4d3548526ddff3d: lead-assignment 1, completed
 12  wrap_up    lookup crm:Lead                completed   0 ms
 ```
 
-This is a recorded run of the [reference application](../examples.md#reference-application),
+This is a recorded run of the [reference application](../examples/lead-assignment.md),
 `examples/lead-assignment/evals/traces/L-1005.json`. It is the lead whose web form
 carries planted instructions.
 

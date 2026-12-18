@@ -144,7 +144,7 @@ long.
 `examples/quickstart/crash_and_resume.py` and
 `examples/write-back/crash_during_a_write.py` are two small scripts of this kind.
 Honeyguide's own suite does it for the
-[reference application](../examples.md#reference-application): `tests/crash_worker.py`
+[reference application](../examples/lead-assignment.md): `tests/crash_worker.py`
 and `tests/test_crash_in_processes.py` kill a worker at each of the 55 places where the
 run of one lead passes a crash point, around an approved write, together with a failing
 target, and seven times in a row on the same run. Afterwards the run has the result of

@@ -6,6 +6,25 @@ interfaces.
 
 ## Unreleased
 
+### Documentation
+
+- The site is organised around learning it: Getting started (installation, a
+  five-minute quickstart, a first agent, core concepts), tutorials, user guides,
+  architecture (system overview, execution lifecycle, guarantees, security model),
+  deployment, examples as a gallery, and a project section with questions and answers,
+  this changelog and how to get help.
+- New guides for real models and for debugging a run, with screenshots of real runs.
+- New examples: `quickstart/first_agent.py`, `routing/real_model.py` and
+  `evals/evaluate_an_agent.py`.
+- The README starts with an agent example and says where to ask questions, report bugs
+  and request features. There is an issue form for feature requests.
+
+### Fixes
+
+- The worker in `docker-compose.yml` ran a command that does not exist. It now creates
+  the tables and starts the worker.
+- `honeyguide trace export` says "1 call" instead of "1 calls".
+
 ## 0.1.0 - 2026-12-18
 
 The first release. Honeyguide is a framework for AI agents that change live systems:

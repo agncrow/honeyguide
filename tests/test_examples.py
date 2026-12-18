@@ -129,4 +129,4 @@ def test_the_quick_look_in_the_readme_runs(tmp_path: Path) -> None:
         [sys.executable, str(script)], cwd=tmp_path, capture_output=True, text=True, timeout=60, check=False
     )
     assert result.returncode == 0, result.stderr
-    assert result.stdout.splitlines() == ["waiting", "completed ['confirmed A-100', 'delivered']"]
+    assert result.stdout.splitlines() == ["waiting", "completed {'category': 'billing', 'refund': True} True"]

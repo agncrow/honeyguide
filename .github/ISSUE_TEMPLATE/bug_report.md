@@ -21,4 +21,5 @@ A minimal graph, the input, and the command you ran.
 
 **Trace**
 
-If you can, attach the redacted trace of the run: `honeyguide trace export <run_id>`.
+If you can, attach the trace of the run with secrets masked:
+`honeyguide trace export <run_id> -o run.json --redact`. Read it before you attach it.

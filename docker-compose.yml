@@ -32,8 +32,12 @@ services:
       context: .
       dockerfile: Dockerfile
     environment:
+      # The superuser, as for local development. In production, connect as a role that is
+      # not a superuser (the init script creates honeyguide_app), so that row-level
+      # security applies. See docs/deployment/database.md.
       HONEYGUIDE_DATABASE_URL: postgresql://honeyguide:honeyguide@postgres:5432/honeyguide
-    command: ["honeyguide", "worker", "--app", "lead_assignment.app:build_app", "--migrate"]
+      HONEYGUIDE_APP: lead_assignment.app:build_app
+    command: ["sh", "-c", "honeyguide db migrate --simulated-crm && honeyguide worker"]
     depends_on:
       postgres:
         condition: service_healthy

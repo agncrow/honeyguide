@@ -41,7 +41,7 @@ of the first session on this page, `examples/commands/refunds.py`, without its i
 
 An application that writes to other systems returns an object with a `runtime` and a
 `plane` attribute instead, as `build_app` of the
-[reference application](../examples.md#reference-application) does. The command then
+[reference application](../examples/lead-assignment.md) does. The command then
 uses that action plane for approvals and for the housekeeping a worker does.
 
 The folder the command is run in is importable, so `refunds:build_app` finds

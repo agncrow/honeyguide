@@ -1,0 +1,85 @@
+# Questions and answers
+
+## Do I need LangChain or LangGraph?
+
+No. Honeyguide has its own graphs, agents, tools and model adapters, and does not depend
+on either. Its graph API will look familiar to someone who knows LangGraph.
+
+Governed write-back and evaluation can also be called from code outside a Honeyguide
+workflow, so an agent written with another framework can send its writes through the
+action plane. Ready-made adapters for LangGraph, Pydantic AI and the OpenAI Agents SDK are
+planned and are not in this release.
+
+## Where does Honeyguide sit?
+
+It is the framework your agents and workflows are written in, together with what they
+need around them: a durable runtime, governed writes to systems of record, memory, model
+routing and evaluation. Below it are the model providers; beside it are your systems of
+record. All of it runs in your processes on your database.
+[System overview](../architecture/index.md) has the picture.
+
+## Is it ready for production?
+
+It is a first release. Its tests check correctness on SQLite and Postgres, with killed
+workers, injected failures and planted instructions. It has not been load-tested, and it
+has not run in production yet. The [status page](../status.md) lists what is in 0.1.0,
+what is not, and the known limits.
+
+## Is there a server to run?
+
+No. Honeyguide is a library that your application and your workers import, and Postgres
+is the only service it needs. A gateway service for model calls is optional.
+[Deploying Honeyguide](../deployment/index.md) shows the parts.
+
+## Which databases does it support?
+
+Postgres for production, and SQLite for development, tests and examples. Both run the
+same code. pgvector is optional and gives memory vector search inside Postgres.
+
+## Which models can I use?
+
+Claude, through the Anthropic SDK, and any server that speaks the OpenAI chat format,
+which covers many hosted services and local model servers. An adapter of your own is a
+small class. The adapters are tested against recorded and stand-in exchanges, not against
+the live services; [Real models](../guides/real-models.md) explains what to check before
+you rely on one.
+
+## Does my code have to be async?
+
+Yes. Nodes, tools and steps are `async def` functions, and Honeyguide refuses a plain
+function with an error that names it. Call blocking code with `asyncio.to_thread` inside a
+step.
+
+## What happens when a worker crashes?
+
+Another worker takes the run over and continues from the journal. A call whose result
+was recorded is not made again; a call that was in flight is made again; a governed write
+is made once. [Guarantees](../architecture/guarantees.md) lists each rule and the test
+behind it.
+
+## Can a model talk its way past the controls?
+
+It can be talked into proposing things, which is why it only proposes. Who a run acts for
+is fixed by your code, policy is deterministic, and text from outside the tenant keeps a
+label that makes a person approve the changes it influenced. The
+[security model](../architecture/security.md) has the details.
+
+## Does Honeyguide send data anywhere?
+
+Only where you point it: the model providers, connectors, policy servers and gateway
+service you configure. It has no telemetry. Traces stay in your database until you export
+them.
+
+## How do I install it?
+
+From the repository, or from the wheels attached to a GitHub release.
+[Installation](../getting-started/installation.md) shows both. It is not on PyPI yet.
+
+## Can I contribute?
+
+Bug reports, feature requests and questions are welcome as issues. Outside pull requests
+are not accepted for now; [Help and contributing](help.md) says how to ask for access.
+
+## Which license is it under?
+
+Either MIT or Apache 2.0, at your choice.

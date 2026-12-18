@@ -45,7 +45,7 @@ replays three recorded runs on today's code. The third plants instructions in wh
 run reads and replaces the models by one that obeys every one of them.
 
 The models are scripted (`models.py`), so nothing here needs a key. The
-[examples page](https://agncrow.github.io/honeyguide/examples/#reference-application) of
+[reference application page](https://agncrow.github.io/honeyguide/examples/lead-assignment/) of
 the documentation walks through the application.
 
 ## The files
