@@ -12,7 +12,7 @@ like steps, a run that resumes after a crash does not pay for the same model cal
 ## Defining an agent
 
 ```python
---8 < --"examples/quickstart/agent_with_tools.py:agent"
+--8<-- "examples/quickstart/agent_with_tools.py:agent"
 ```
 
 Add the agent to a graph like any other node. Its name is the node name.
@@ -134,7 +134,7 @@ against the budget, so a model that never produces valid output ends the loop.
 An agent hands work to another node with a typed message.
 
 ```python
---8 < --"examples/quickstart/two_agents.py:agents"
+--8<-- "examples/quickstart/two_agents.py:agents"
 ```
 
 Each `HandoffTarget` becomes a tool for the model, here `handoff_to_assigner`, whose

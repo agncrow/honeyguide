@@ -29,7 +29,7 @@ uv run python examples/quickstart/first_workflow.py
 ??? example "Source"
 
     ```python
-    --8 < --"examples/quickstart/first_workflow.py"
+    --8<-- "examples/quickstart/first_workflow.py"
     ```
 
 ```text
@@ -50,7 +50,7 @@ uv run python examples/quickstart/crash_and_resume.py
 ??? example "Source"
 
     ```python
-    --8 < --"examples/quickstart/crash_and_resume.py"
+    --8<-- "examples/quickstart/crash_and_resume.py"
     ```
 
 ```text
@@ -66,7 +66,7 @@ uv run python examples/quickstart/wait_for_a_person.py
 ??? example "Source"
 
     ```python
-    --8 < --"examples/quickstart/wait_for_a_person.py"
+    --8<-- "examples/quickstart/wait_for_a_person.py"
     ```
 
 ```text
@@ -82,7 +82,7 @@ uv run python examples/quickstart/parallel_branches.py
 ??? example "Source"
 
     ```python
-    --8 < --"examples/quickstart/parallel_branches.py"
+    --8<-- "examples/quickstart/parallel_branches.py"
     ```
 
 ```text
@@ -98,7 +98,7 @@ uv run python examples/quickstart/agent_with_tools.py
 ??? example "Source"
 
     ```python
-    --8 < --"examples/quickstart/agent_with_tools.py"
+    --8<-- "examples/quickstart/agent_with_tools.py"
     ```
 
 ```text
@@ -114,7 +114,7 @@ uv run python examples/quickstart/two_agents.py
 ??? example "Source"
 
     ```python
-    --8 < --"examples/quickstart/two_agents.py"
+    --8<-- "examples/quickstart/two_agents.py"
     ```
 
 ```text
@@ -130,7 +130,7 @@ uv run python examples/quickstart/replay_a_run.py
 ??? example "Source"
 
     ```python
-    --8 < --"examples/quickstart/replay_a_run.py"
+    --8<-- "examples/quickstart/replay_a_run.py"
     ```
 
 ```text

@@ -131,7 +131,7 @@ graph.add_node("triage", triage, destinations=["enterprise", "self_serve"])
 of visits is decided at run time.
 
 ```python
---8 < --"examples/quickstart/parallel_branches.py:fanout"
+--8<-- "examples/quickstart/parallel_branches.py:fanout"
 ```
 
 The complete example is `examples/quickstart/parallel_branches.py`. Its output shows the
@@ -485,7 +485,7 @@ A trace holds the result of every call, so a run can be executed again with thos
 served from the trace instead of being made. Nothing reaches a model or a tool.
 
 ```python title="examples/quickstart/replay_a_run.py"
---8 < --"examples/quickstart/replay_a_run.py:replay"
+--8<-- "examples/quickstart/replay_a_run.py:replay"
 ```
 
 ```text

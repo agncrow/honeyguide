@@ -31,7 +31,7 @@ A workflow is a graph of nodes that read and update one typed state. This first 
 in the repository as `examples/quickstart/first_workflow.py`.
 
 ```python title="examples/quickstart/first_workflow.py"
---8 < --"examples/quickstart/first_workflow.py"
+--8<-- "examples/quickstart/first_workflow.py"
 ```
 
 Run it:
@@ -108,7 +108,7 @@ The full script is `examples/quickstart/crash_and_resume.py`. The part that matt
 that neither worker contains recovery code:
 
 ```python
---8 < --"examples/quickstart/crash_and_resume.py:workers"
+--8<-- "examples/quickstart/crash_and_resume.py:workers"
 ```
 
 ## Wait for a person
@@ -117,7 +117,7 @@ A run can wait for hours or days. While it waits it is a row in the database: no
 and no process is held, and the wait survives restarts and deployments.
 
 ```python title="examples/quickstart/wait_for_a_person.py"
---8 < --"examples/quickstart/wait_for_a_person.py"
+--8<-- "examples/quickstart/wait_for_a_person.py"
 ```
 
 ```bash
@@ -139,7 +139,7 @@ An agent is a node that runs a model in a loop: the model may call tools, and th
 ends when the model gives an answer or the agent's budget runs out.
 
 ```python title="examples/quickstart/agent_with_tools.py"
---8 < --"examples/quickstart/agent_with_tools.py:agent"
+--8<-- "examples/quickstart/agent_with_tools.py:agent"
 ```
 
 ```bash

@@ -48,6 +48,7 @@ docs = [
 line-length = 110
 target-version = "py311"
 extend-exclude = ["docs/_build", "site"]
+force-exclude = true
 
 [tool.ruff.lint]
 select = [
@@ -87,6 +88,10 @@ known-first-party = ["honeyguide", "lead_assignment"]
 
 [tool.ruff.format]
 docstring-code-format = true
+# Ruff formats Python code blocks in Markdown. In the documentation those blocks hold
+# snippet markers (--8<-- "path"), which are valid Python and get rewritten into something
+# the snippet extension no longer recognises. tests/test_docs.py checks the markers.
+exclude = ["*.md"]
 
 # ---------------------------------------------------------------------------
 # Mypy

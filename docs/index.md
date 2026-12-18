@@ -18,7 +18,7 @@ does, so a run survives the death of its worker and can wait for days without ho
 process.
 
 ```python
---8 < --"examples/quickstart/wait_for_a_person.py:workflow"
+--8<-- "examples/quickstart/wait_for_a_person.py:workflow"
 ```
 
 This workflow parks until a person answers, for up to three days, and holds no worker

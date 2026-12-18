@@ -44,7 +44,7 @@ The workflow sends an invoice, waits up to a week for the payment, and sends a r
 if the payment does not arrive.
 
 ```python
---8 < --"examples/testing/test_invoice_workflow.py:workflow"
+--8<-- "examples/testing/test_invoice_workflow.py:workflow"
 ```
 
 `outbox` is a plain list that stands in for the email service, so that a test can see
@@ -56,7 +56,7 @@ what was sent.
 wait. `runtime.drive` continues it.
 
 ```python
---8 < --"examples/testing/test_invoice_workflow.py:run"
+--8<-- "examples/testing/test_invoice_workflow.py:run"
 ```
 
 ## Making time pass
@@ -65,7 +65,7 @@ The runtime in tests uses a fake clock. A workflow that waits a week is tested i
 milliseconds:
 
 ```python
---8 < --"examples/testing/test_invoice_workflow.py:clock"
+--8<-- "examples/testing/test_invoice_workflow.py:clock"
 ```
 
 ## Killing the worker
@@ -79,7 +79,7 @@ it: leased, half done, with whatever had reached the journal.
 another worker would.
 
 ```python
---8 < --"examples/testing/test_invoice_workflow.py:crash"
+--8<-- "examples/testing/test_invoice_workflow.py:crash"
 ```
 
 The crash points of the runtime:
@@ -108,7 +108,7 @@ without any cleanup, like `kill -9`. `examples/quickstart/crash_and_resume.py` d
 that you call directly, with no runtime and no database.
 
 ```python
---8 < --"examples/testing/test_invoice_workflow.py:node"
+--8<-- "examples/testing/test_invoice_workflow.py:node"
 ```
 
 `LocalContext` takes the things a node may need: `signals`, a `model`, a `handoff`, a
