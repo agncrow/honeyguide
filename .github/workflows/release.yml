@@ -1,11 +1,14 @@
 name: Release
 
 # Builds the wheel and the source distribution of every package. A push of a tag such as
-# v0.1.0 also creates the GitHub release for it, with the built files attached and the
-# section of CHANGELOG.md for that version as its notes. Publishing a release with a new
-# tag on GitHub's release page works as well: that creates the tag, and the workflow adds
-# the files to the release it finds. Started by hand, the workflow only builds and checks
-# the packages.
+# v0.1.0 also uploads them to PyPI and then creates the GitHub release for it, with the
+# built files attached and the section of CHANGELOG.md for that version as its notes.
+# Publishing a release with a new tag on GitHub's release page works as well: that creates
+# the tag, and the workflow uploads the files and adds them to the release it finds.
+# Started by hand, the workflow only builds and checks the packages.
+#
+# The upload uses PyPI's trusted publishing: each of the seven projects on PyPI trusts
+# this repository, this workflow file and the environment "pypi". There is no token.
 
 on:
   push:
@@ -69,9 +72,30 @@ jobs:
             release-notes.md
           if-no-files-found: error
 
+  pypi:
+    name: Upload the packages to PyPI
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/honeyguide/${{ needs.build.outputs.version }}/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+      - name: Upload with trusted publishing
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist/
+          # A run that is started again skips the files that are already on PyPI.
+          skip-existing: true
+
   release:
     name: Create the GitHub release
-    needs: build
+    needs: [build, pypi]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     permissions:

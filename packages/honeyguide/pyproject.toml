@@ -1,7 +1,7 @@
 [project]
 name = "honeyguide"
 version = "0.1.0"
-description = "Honeyguide: an open-source framework for reliable AI agents. Durable orchestration, governed write-back, evals, memory and model routing on one journal."
+description = "Honeyguide: an open-source Python framework for reliable AI agents. Durable workflows, safe actions, memory, evaluation and model routing on one runtime and one journal."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT OR Apache-2.0"

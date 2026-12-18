@@ -1,7 +1,7 @@
 [project]
 name = "honeyguide-actions"
 version = "0.1.0"
-description = "Honeyguide actions: governed write-back with validation, policy, diff-bound approval, an idempotent ledger and reconciliation."
+description = "Honeyguide actions: safe actions for AI agents, with validation, policy, approval of the exact change, an idempotent ledger and reconciliation."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT OR Apache-2.0"
