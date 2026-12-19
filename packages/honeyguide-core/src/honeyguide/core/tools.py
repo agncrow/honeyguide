@@ -123,6 +123,14 @@ class Tool:
             parameters=_schema_of(self.params_model),
         )
 
+    def fingerprint_data(self) -> Any:
+        """What an agent's code hash records for this tool: its spec.
+
+        A tool whose spec comes from elsewhere, such as an MCP server, records only its name,
+        so that a change made on the server does not count as a change of the workflow's code.
+        """
+        return self.spec().model_dump()
+
     def validate_arguments(self, arguments: Mapping[str, Any]) -> BaseModel:
         try:
             return self.params_model.model_validate(dict(arguments))

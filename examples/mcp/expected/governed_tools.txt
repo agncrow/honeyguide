@@ -1,0 +1,13 @@
+== The shop's MCP server ==
+read tools, for the agent: find_order, list_refunds
+write tools, as actions: shop.refund_order (medium risk), shop.delete_customer (high risk)
+
+== The agent handles a double charge ==
+run waiting
+dana is asked to approve: call refund_order (amount_cents=4200, order_id='A-100')
+  because: free text from outside the tenant influenced this change
+  the agent's reason: The card was charged twice; this refunds the second charge.
+run completed
+the agent says: Refunded 4200 cents as R-1.
+ledger: shop.refund_order succeeded, the server answered {'refund_id': 'R-1', 'order_id': 'A-100', 'amount_cents': 4200}
+what the agent read counts as outside text: True

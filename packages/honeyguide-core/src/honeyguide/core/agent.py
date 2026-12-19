@@ -235,7 +235,7 @@ class Agent:
             {
                 "name": self.name,
                 "instructions": instructions,
-                "tools": [t.spec().model_dump() for t in self.tools],
+                "tools": [t.fingerprint_data() for t in self.tools],
                 "actions": list(self.actions),
                 "handoffs": [
                     [h.node, h.payload.schema_name(), h.payload.schema_version] for h in self.handoffs
@@ -453,7 +453,11 @@ class Agent:
                 result = await ctx.propose(description.name, params, rationale=rationale, evidence=evidence)
             except ValidationFailedError as exc:
                 return f"error: {exc}"
-            return result.summary()
+            output = result.receipt.output if result.receipt is not None else None
+            if output is None:
+                return result.summary()
+            # A call answers, like a tool. The runtime labelled the visit with that answer.
+            return f"{result.summary()}\n{self._result_text(output)}"
 
         tool = self._tools_by_name.get(call.name)
         if tool is None:
@@ -467,6 +471,10 @@ class Agent:
             result = await ctx.tool(tool, call.arguments)
         except CallFailedError as exc:
             return f"error: tool {tool.name!r} failed ({exc.error_type}: {exc.message[:300]})"
+        return self._result_text(result)
+
+    def _result_text(self, result: Any) -> str:
+        """A tool's result, or a call's answer, as text for the model."""
         text = result if isinstance(result, str) else json.dumps(to_jsonable(result), sort_keys=True)
         if len(text) > self.max_tool_result_chars:
             text = text[: self.max_tool_result_chars] + "\n[truncated]"

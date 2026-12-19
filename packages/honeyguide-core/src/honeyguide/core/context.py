@@ -30,7 +30,7 @@ from .errors import ValidationFailedError
 from .handoff import Handoff
 from .llm import ModelRequest, ModelResponse
 from .memory import ContextBundle, ContextQuery, MemoryWrite, MemoryWriteResult
-from .provenance import Provenance
+from .provenance import Provenance, TrustLevel
 from .refs import ContextRef
 from .scope import Scope
 
@@ -135,6 +135,12 @@ class Context(ABC):
     def add_taint(self, provenance: Provenance | None) -> None:
         """Record that data with this provenance influenced the visit. Taint only ever grows."""
         self._taint_cell.add(provenance)
+
+    def _taint_with_output(self, action: str, result: ActionResult) -> ActionResult:
+        """A call's answer comes from outside, like a tool's result: label the visit with it."""
+        if result.receipt is not None and result.receipt.output is not None:
+            self.add_taint(Provenance.single(f"action:{action}", TrustLevel.EXTERNAL))
+        return result
 
     @contextmanager
     def quarantine(self) -> Iterator[Context]:

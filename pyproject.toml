@@ -23,7 +23,7 @@ honeyguide-example-lead-assignment = { workspace = true }
 
 [dependency-groups]
 dev = [
-    "honeyguide[postgres,cedar,anthropic]",
+    "honeyguide[postgres,cedar,anthropic,mcp]",
     "honeyguide-example-lead-assignment",
     "pytest>=8.3",
     "pytest-asyncio>=0.24",
@@ -120,6 +120,7 @@ mypy_path = [
     "examples/commands",
     "examples/testing",
     "examples/crash-demo",
+    "examples/mcp",
 ]
 plugins = ["pydantic.mypy"]
 files = [
@@ -141,6 +142,7 @@ files = [
     "examples/commands",
     "examples/testing",
     "examples/crash-demo",
+    "examples/mcp",
 ]
 
 [[tool.mypy.overrides]]

@@ -95,7 +95,8 @@
       "OwnerId"
     ],
     "created": false,
-    "idempotent_replay": false
+    "idempotent_replay": false,
+    "output": null
   },
   "reasons": [],
   "attempts": 1,

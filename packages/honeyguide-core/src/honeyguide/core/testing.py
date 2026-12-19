@@ -292,7 +292,7 @@ class LocalContext(Context):
         else:
             result = self._actions(proposal)
         self.effects.append(("action", action, result))
-        return result
+        return self._taint_with_output(action, result)
 
     def describe_action(self, action: str) -> ActionDescription:
         if isinstance(self._actions, ActionGateway):

@@ -82,9 +82,9 @@ it.
 
 | Field | Meaning |
 |---|---|
-| `connector`, `object_type`, `record_id` | The record. `record_id` may be empty for a create. |
-| `operation` | `update` or `create`. |
-| `record_version` | The version the record had when it was read. Empty for a create. |
+| `connector`, `object_type`, `record_id` | The record. `record_id` may be empty for a create, and is empty for a call. |
+| `operation` | `update`, `create` or `call`. A call runs an operation that leaves no record to read, such as a tool on an MCP server: `object_type` names the operation and `changes` hold its arguments. |
+| `record_version` | The version the record had when it was read. Empty for a create or a call. |
 | `changes` | One entry per field whose value would change: `field`, `before`, `after`. |
 
 Rules:
@@ -95,6 +95,8 @@ Rules:
    `record_version` is part of it.
 3. An approval is given for one diff hash. If the record changes, the diff and its hash
    change, and the approval does not apply to the new diff.
+4. A call is never read back. When its outcome is unknown, it ends as `needs_human`,
+   unless the target runs a call with the same idempotency key at most once.
 
 ## The result
 
@@ -128,6 +130,8 @@ Rules:
    because its run ended is reopened if that run is retried.
 3. A caller that meets a status it does not know treats it as not `ok`.
 4. `reasons` are written for people and for models. Code does not parse them.
+5. For a call, `receipt.output` holds what the target answered. It comes from outside the
+   tenant, so the runtime labels the node visit with it, as it labels a tool's result.
 
 ## The approval request
 

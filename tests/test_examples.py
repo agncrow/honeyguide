@@ -1,7 +1,7 @@
 """The example scripts run, and print exactly what the documentation shows.
 
 Each script in ``examples/quickstart``, ``examples/write-back``, ``examples/memory``,
-``examples/routing`` and ``examples/evals`` has its output recorded in the ``expected``
+``examples/routing``, ``examples/evals`` and ``examples/mcp`` has its output recorded in the ``expected``
 folder next to it. The documentation includes those files, so this test is what keeps the
 documentation true. After changing an example on purpose, record
 its output again::
@@ -75,6 +75,9 @@ EXAMPLES: dict[str, list[object]] = {
         "judges_and_reviews",
         "models_for_a_task",
         "evaluate_an_agent",
+    ],
+    "mcp": [
+        "governed_tools",
     ],
 }
 

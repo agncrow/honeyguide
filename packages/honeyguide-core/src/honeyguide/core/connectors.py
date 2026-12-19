@@ -16,6 +16,7 @@ from .provenance import Label, Provenance, TrustLevel
 from .scope import Scope
 
 __all__ = [
+    "CallConnector",
     "Connector",
     "ConnectorCapabilities",
     "FieldSpec",
@@ -104,6 +105,8 @@ class WriteReceipt(BaseModel):
     created: bool = False
     idempotent_replay: bool = False
     """True when the target recognised the idempotency key and returned the original result."""
+    output: Any = None
+    """What the target answered to a call, as JSON. ``None`` for record writes."""
 
 
 class ConnectorCapabilities(BaseModel):
@@ -184,4 +187,31 @@ class Connector(Protocol):
 
     async def find_by_idempotency_key(self, scope: Scope, key: str) -> WriteReceipt | None:
         """Return the receipt of the write that carried ``key``, if the target remembers it."""
+        ...
+
+
+@runtime_checkable
+class CallConnector(Connector, Protocol):
+    """A connector that also takes calls: writes that leave no record to read back.
+
+    A tool on an MCP server is a call. The action plane governs a call like any other write
+    (policy, approval of the exact arguments, guards, the ledger), but it cannot read the
+    result back, so a call whose outcome is unknown goes to a person unless the target
+    de-duplicates by idempotency key.
+    """
+
+    async def call(
+        self,
+        scope: Scope,
+        operation: str,
+        arguments: Mapping[str, Any],
+        *,
+        idempotency_key: str | None = None,
+    ) -> WriteReceipt:
+        """Run ``operation`` with ``arguments``. The receipt's ``output`` holds the answer.
+
+        Raises ``RateLimitedError``/``TransientError`` only when the call was certainly not
+        run, ``UncertainOutcomeError`` when it may have been, and ``PermanentError`` when
+        the target refused it.
+        """
         ...

@@ -45,7 +45,7 @@ from honeyguide.core.actions import (
 )
 from honeyguide.core.breaker import BreakerConfig, BreakerRegistry, BreakerState, TokenBucket
 from honeyguide.core.clock import Clock, SystemClock
-from honeyguide.core.connectors import Connector, ObjectSpec, Record, WriteReceipt
+from honeyguide.core.connectors import CallConnector, Connector, ObjectSpec, Record, WriteReceipt
 from honeyguide.core.controls import CORE_MIGRATIONS, ControlStore, control_keys
 from honeyguide.core.crashpoints import crashpoint
 from honeyguide.core.db import Database, migrate
@@ -564,6 +564,8 @@ class ActionPlane:
             except Exception as exc:
                 return [f"the action could not plan its write: {type(exc).__name__}: {exc}"]
 
+        if write.operation == "call" and not isinstance(connector, CallConnector):
+            return [f"connector {connector_name!r} does not take calls"]
         problems = self._check_fields(spec, connector.object_spec(object_type), write)
         if problems:
             return problems
@@ -573,6 +575,10 @@ class ActionPlane:
     @staticmethod
     def _check_fields(spec: ActionSpec | None, schema: ObjectSpec | None, write: Write) -> list[str]:
         problems: list[str] = []
+        if write.operation == "call":
+            # The arguments of a call are checked against the operation's own schema when
+            # the action validates its parameters; they are not fields of a record.
+            return problems
         if write.operation == "update" and not write.record_id:
             problems.append("an update needs a record id")
         if not write.changes:
@@ -614,7 +620,7 @@ class ActionPlane:
     async def _preview(self, plan: _Plan, scope: Scope) -> tuple[ActionDiff, Record | None]:
         """Read the record and compute the exact change the write would make."""
         write = plan.write
-        if write.operation == "create":
+        if write.operation in ("create", "call"):
             changes = tuple(
                 FieldChange(field=name, before=None, after=value)
                 for name, value in sorted(write.changes.items())
@@ -623,7 +629,7 @@ class ActionPlane:
                 connector=plan.connector.name,
                 object_type=plan.object_type,
                 record_id=write.record_id,
-                operation="create",
+                operation=write.operation,
                 changes=changes,
             )
             return diff, None
@@ -1200,7 +1206,11 @@ class ActionPlane:
         caps = connector.capabilities
         key = record.idempotency_key if caps.idempotency_keys else None
         call: Awaitable[WriteReceipt]
-        if diff.operation == "create":
+        if diff.operation == "call":
+            if not isinstance(connector, CallConnector):
+                raise PermanentError(f"connector {connector.name!r} does not take calls")
+            call = connector.call(scope, diff.object_type, diff.after_values(), idempotency_key=key)
+        elif diff.operation == "create":
             call = connector.create(
                 scope, diff.object_type, diff.after_values(), record_id=diff.record_id, idempotency_key=key
             )
@@ -1351,7 +1361,7 @@ class ActionPlane:
             guard=guard,
             data={"version": receipt.version, "idempotent_replay": receipt.idempotent_replay},
             receipt=receipt,
-            record_id=receipt.id,
+            record_id=receipt.id or None,
             wrote_at=self.clock.now(),
             **release,
         )
@@ -1437,6 +1447,15 @@ class ActionPlane:
                     return await applied(found, "the target has a write with this idempotency key")
                 if caps.idempotency_keys:
                     return await not_applied("the target has no write with this idempotency key")
+            if diff.operation == "call":
+                if caps.idempotency_keys:
+                    return await not_applied(
+                        "unclear; the target runs a call with this idempotency key at most once"
+                    )
+                return await unknown(
+                    f"it is not known whether the call to {diff.object_type} was run, and the target "
+                    "offers no way to check; look at the target and resolve this action"
+                )
             if diff.operation == "create":
                 if diff.record_id is None:
                     if caps.idempotency_keys:
@@ -1501,7 +1520,13 @@ class ActionPlane:
         connector = self._connector(record.connector)
         receipt = record.receipt
         record_id = receipt.id if receipt is not None else (diff.record_id if diff is not None else None)
-        if not self.settings.verify or diff is None or connector is None or record_id is None:
+        if (
+            not self.settings.verify
+            or diff is None
+            or diff.operation == "call"  # a call leaves no record to read back
+            or connector is None
+            or not record_id
+        ):
             return await self._move(record, ActionState.SUCCEEDED, sub, data={"verified": False})
         try:
             current = await self._read(connector, sub.scope, diff.object_type, record_id)

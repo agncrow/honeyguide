@@ -31,7 +31,15 @@ from .breaker import BreakerConfig, BreakerRegistry, BreakerState, CircuitBreake
 from .budget import Budget, BudgetUsage
 from .canonical import canonical_json, content_hash, from_json, to_json, to_jsonable
 from .clock import Clock, FakeClock, SystemClock
-from .connectors import Connector, ConnectorCapabilities, FieldSpec, ObjectSpec, Record, WriteReceipt
+from .connectors import (
+    CallConnector,
+    Connector,
+    ConnectorCapabilities,
+    FieldSpec,
+    ObjectSpec,
+    Record,
+    WriteReceipt,
+)
 from .context import Context, RunMode
 from .controls import CORE_MIGRATIONS, ControlRecord, ControlStore, control_keys
 from .crashpoints import crashpoint
@@ -126,6 +134,7 @@ __all__ = [
     "Budget",
     "BudgetExceededError",
     "BudgetUsage",
+    "CallConnector",
     "CallContext",
     "CallFailedError",
     "CallKind",

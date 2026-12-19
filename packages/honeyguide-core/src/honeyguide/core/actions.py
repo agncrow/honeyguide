@@ -91,6 +91,9 @@ class ActionDiff(BaseModel):
 
     A human approval is given for one diff hash. If the record changes after the preview,
     the diff (and its hash) changes and the approval no longer applies.
+
+    A ``call`` is a write that leaves no record to read, such as a tool on an MCP server:
+    ``object_type`` names the operation and ``changes`` hold its arguments.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -98,7 +101,7 @@ class ActionDiff(BaseModel):
     connector: str
     object_type: str
     record_id: str | None
-    operation: Literal["update", "create"] = "update"
+    operation: Literal["update", "create", "call"] = "update"
     record_version: str | None = None
     changes: tuple[FieldChange, ...] = ()
 
@@ -117,9 +120,9 @@ class ActionDiff(BaseModel):
         return {change.field: change.before for change in self.changes}
 
     def describe(self) -> str:
-        if self.operation == "create":
+        if self.operation in ("create", "call"):
             fields = ", ".join(f"{c.field}={c.after!r}" for c in self.changes)
-            return f"create {self.object_type} ({fields})"
+            return f"{self.operation} {self.object_type} ({fields})"
         parts = ", ".join(f"{c.field}: {c.before!r} -> {c.after!r}" for c in self.changes)
         return f"update {self.object_type}/{self.record_id} ({parts})"
 

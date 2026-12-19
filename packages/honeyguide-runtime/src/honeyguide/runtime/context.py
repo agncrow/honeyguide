@@ -951,7 +951,7 @@ class RunContext(Context):
                 extra={"action_id": action_id, "provenance": proposal.provenance.summary()},
             )
             if call.done:
-                return ActionResult.model_validate(call.output)
+                return self._taint_with_output(action, ActionResult.model_validate(call.output))
             while True:
                 env.check_live()
                 result = await gateway.submit(
@@ -982,7 +982,7 @@ class RunContext(Context):
             output = await self._complete(call, result, {"action_id": action_id})
         finally:
             self._v.leave()
-        return ActionResult.model_validate(output)
+        return self._taint_with_output(action, ActionResult.model_validate(output))
 
     # -- reads ------------------------------------------------------------------------------
 

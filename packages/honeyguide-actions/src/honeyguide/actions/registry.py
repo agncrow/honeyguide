@@ -53,9 +53,12 @@ P = TypeVar("P", bound=BaseModel)
 
 @dataclass(frozen=True)
 class Write:
-    """The write an action wants to make: which record, and which field values."""
+    """The write an action wants to make: which record, and which field values.
 
-    operation: Literal["update", "create"]
+    For a call, ``changes`` holds the arguments and there is no record.
+    """
+
+    operation: Literal["update", "create", "call"]
     record_id: str | None
     changes: Mapping[str, Any]
 
@@ -69,6 +72,13 @@ class Write:
         """Create a record. Choose ``record_id`` yourself when the target allows it: a create
         with a known id can be checked after a lost response."""
         return cls("create", record_id, dict(fields))
+
+    @classmethod
+    def call(cls, arguments: Mapping[str, Any]) -> Write:
+        """Run an operation that leaves no record to read back, such as a tool on an MCP
+        server. The action's ``object_type`` names the operation. The target's connector
+        must be a :class:`~honeyguide.core.connectors.CallConnector`."""
+        return cls("call", None, dict(arguments))
 
 
 @dataclass
