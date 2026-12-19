@@ -4,7 +4,7 @@ All notable changes to Honeyguide are recorded here. The project follows
 [semantic versioning](https://semver.org/); before 1.0, minor versions may change public
 interfaces.
 
-## 0.1.1 - unreleased
+## 0.1.1 - 2026-12-19
 
 ### A durable run with nothing to set up
 
@@ -24,6 +24,17 @@ interfaces.
 - A workflow whose code changed without a new version is reported only while runs of
   that version have not finished, so editing a workflow and running it again no longer
   prints a warning.
+
+### Documentation and examples
+
+- A crash demo, `examples/crash-demo/crash_demo.py`, that runs after
+  `pip install honeyguide` with no clone, database server or API key. A worker is
+  killed after the payments API made a refund and before its answer arrived; a second
+  worker finishes the run from the journal without calling the model again and without
+  refunding twice.
+- Versioned documentation: a version of the site for each release and one for `main`,
+  with a version menu in the header. The addresses the site had before keep working.
+- A [roadmap](https://agncrow.github.io/honeyguide/project/roadmap/) page.
 
 ### Packaging
 

@@ -8,6 +8,7 @@ import os
 import sys
 import uuid
 from collections.abc import Iterator
+from importlib.metadata import version
 from pathlib import Path
 from typing import Any
 
@@ -147,7 +148,7 @@ def test_the_command_lists_its_groups(project: Project) -> None:
     assert "db " in output
     assert "eval " in output
     assert "trace " in output
-    assert project.run("--version").output.strip() == "honeyguide, version 0.1.0"
+    assert project.run("--version").output.strip() == f"honeyguide, version {version('honeyguide')}"
 
 
 # -- suites ----------------------------------------------------------------------------------------

@@ -22,7 +22,7 @@ record. All of it runs in your processes on your database.
 
 It is a first release. Its tests check correctness on SQLite and Postgres, with killed
 workers, injected failures and planted instructions. It has not been load-tested, and it
-has not run in production yet. The [status page](../status.md) lists what is in 0.1.0,
+has not run in production yet. The [status page](../status.md) lists what is in 0.1.1,
 what is not, and the known limits, and the [roadmap](roadmap.md) what comes next.
 
 ## Is there a server to run?

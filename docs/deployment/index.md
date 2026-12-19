@@ -18,7 +18,7 @@ record through the action plane.</figcaption>
 | A gateway service | Optional. One service that makes the model calls for every worker, so that rate limits, caches and keys are shared. | One. Its cool-downs and caches are kept per process. |
 
 Statements on these pages about what Honeyguide does are covered by its tests. Advice
-such as how many workers to run is marked as a recommendation: 0.1.0 has not been
+such as how many workers to run is marked as a recommendation: 0.1.1 has not been
 load-tested or run in production yet, as the [status page](../status.md#known-limits)
 says.
 

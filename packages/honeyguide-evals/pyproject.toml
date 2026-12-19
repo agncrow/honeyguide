@@ -1,6 +1,6 @@
 [project]
 name = "honeyguide-evals"
-version = "0.1.0"
+version = "0.1.1"
 description = "Honeyguide evals: evaluation for AI agents, with repeated runs and confidence intervals, a CI gate, recorded runs as cases, replay, LLM judges and trace pages."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -36,13 +36,13 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = [
-    "honeyguide-core==0.1.0",
-    "honeyguide-runtime==0.1.0",
+    "honeyguide-core==0.1.1",
+    "honeyguide-runtime==0.1.1",
     "pyyaml>=6.0",
 ]
 
 [project.optional-dependencies]
-postgres = ["honeyguide-core[postgres]==0.1.0"]
+postgres = ["honeyguide-core[postgres]==0.1.1"]
 
 [project.urls]
 Homepage = "https://agncrow.github.io/honeyguide/"

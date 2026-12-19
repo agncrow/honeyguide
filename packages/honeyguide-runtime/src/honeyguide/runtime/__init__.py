@@ -11,7 +11,7 @@ from .single import AgentRunState, run_agent
 from .store import Checkpoint, Lease, NewEvent, RunStore, ScheduleRecord, StoredRun, TaskRecord
 from .worker import Worker
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 __all__ = [
     "RUNTIME_MIGRATIONS",

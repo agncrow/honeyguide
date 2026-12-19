@@ -49,13 +49,17 @@ it for.
 
 ## Done recently
 
-- **0.1.0, the first release** (18 December 2026): all five areas on one runtime and one
-  journal, seven packages on [PyPI](https://pypi.org/project/honeyguide/).
+- **0.1.1** (19 December 2026): a durable run with nothing to set up and versioned
+  documentation, described below, a [crash demo](../examples/crash-demo.md) that runs
+  after `pip install honeyguide`, and fuller pages on PyPI. The
+  [changelog](changelog.md) lists every change.
 - **A durable run with nothing to set up**: `Runtime.open()` keeps the journal in a SQLite
   file that it creates itself, with no database server, no migration step and no tenant
   to name. See the [quickstart](../getting-started/quickstart.md).
 - **Versioned documentation**: the version menu at the top of each page switches between
   the documentation of each release and that of the code on `main`.
+- **0.1.0, the first release** (18 December 2026): all five areas on one runtime and one
+  journal, seven packages on [PyPI](https://pypi.org/project/honeyguide/).
 
 ## Before 1.0
 

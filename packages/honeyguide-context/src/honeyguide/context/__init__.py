@@ -32,7 +32,7 @@ from .schema import CONTEXT_MIGRATIONS
 from .store import ItemStatus, MemoryEvent, MemoryItem, MemoryStore
 from .text import Bm25, Chunker, ParagraphChunker, estimate_tokens, tokenize
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 __all__ = [
     "CONTEXT_MIGRATIONS",

@@ -13,7 +13,7 @@ routing, on one runtime and one execution journal.
 [Source code](https://github.com/agncrow/honeyguide) ·
 [Changelog](https://agncrow.github.io/honeyguide/project/changelog/)
 
-Version 0.1.0 is an early release. The
+Version 0.1.1 is an early release. The
 [status page](https://agncrow.github.io/honeyguide/status/) says what is available, what
 is not, and the known limits.
 
