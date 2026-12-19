@@ -3295,8 +3295,8 @@ The numbers show where the limits of such a machine are and how Honeyguide behav
 them. They are not a forecast for a production deployment, where Postgres has a host of
 its own. The harness is in <code>scripts/loadtest/</code>, so the tests can be run again on other
 hardware: see <a href="#run-them-yourself">Run them yourself</a>.</p>
-<p>The figures come from the code on <code>main</code> after version 0.1.1, with the changes that the
-<a href="../../project/changelog/">changelog</a> lists under <em>Unreleased</em>.
+<p>The figures come from version 0.1.2, with the changes that the
+<a href="../../project/changelog/">changelog</a> lists under 0.1.2.
 <a href="#before-and-after">Before and after</a> compares them with the same tests on 0.1.1.</p>
 <h2 id="what-the-tests-found">What the tests found<a class="headerlink" href="#what-the-tests-found" title="Permanent link">&para;</a></h2>
 <ul>
@@ -3329,7 +3329,7 @@ hardware: see <a href="#run-them-yourself">Run them yourself</a>.</p>
   and a resumed run <a href="#a-resumed-run-could-fail-on-the-order-of-json-keys">could fail on the order of the keys in a JSON object</a>.</li>
 </ul>
 <h2 id="before-and-after">Before and after<a class="headerlink" href="#before-and-after" title="Permanent link">&para;</a></h2>
-<p>The same tests on 0.1.1 and on the code after it. Framework time per superstep at the
+<p>The same tests on 0.1.1 and on 0.1.2. Framework time per superstep at the
 median and the 95th percentile, then runs per second and how busy the machine was:</p>
 <div class="hg-compare">
 <table>
@@ -3337,7 +3337,7 @@ median and the 95th percentile, then runs per second and how busy the machine wa
 <tr>
 <th>Test</th>
 <th>0.1.1</th>
-<th>Now</th>
+<th>0.1.2</th>
 </tr>
 </thead>
 <tbody>
@@ -3381,9 +3381,9 @@ median and the 95th percentile, then runs per second and how busy the machine wa
 <tr>
 <th></th>
 <th>Support, 0.1.1</th>
-<th>Support, now</th>
+<th>Support, 0.1.2</th>
 <th>Lead assignment, 0.1.1</th>
-<th>Lead assignment, now</th>
+<th>Lead assignment, 0.1.2</th>
 </tr>
 </thead>
 <tbody>
