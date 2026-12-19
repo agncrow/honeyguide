@@ -30,7 +30,7 @@ The application part of the script, the workflow, the agent and the action, cont
 code for recovery. The rest starts the two processes, kills the first one and prints what
 the run's journal and the payments API's own log record. The output it prints is in
 [`expected/crash_demo.txt`](expected/crash_demo.txt), and
-[the crash demo page](https://agncrow.github.io/honeyguide/examples/crash-demo/) goes
+[the crash demo page](https://agncrow.github.io/honeyguide/dev/examples/crash-demo/) goes
 through what happens and why.
 
 The model is scripted, so the demo runs offline. The lease on a run and the claim on a
