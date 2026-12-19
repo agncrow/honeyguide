@@ -2080,6 +2080,8 @@
       
         
       
+        
+      
     
     
     
@@ -2177,6 +2179,34 @@
     
   
     Workers and scaling
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../deployment/load-tests/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Load tests
   
 
     
@@ -3106,9 +3136,10 @@ tests check each promise. The tests run in CI on every commit, on SQLite and on 
 on Python 3.11 and 3.13. Some of them kill real worker processes.</p>
 <div class="admonition note">
 <p class="admonition-title">Validated, not proven in production</p>
-<p>Each guarantee below is checked by the tests named next to it. 0.1.1 has not been
-load-tested and has not run in production yet. The <a href="../../status/#known-limits">status page</a>
-lists the known limits.</p>
+<p>Each guarantee below is checked by the tests named next to it. 0.1.1 has been
+load-tested on one machine only (<a href="../../deployment/load-tests/">Load tests</a>) and has not
+run in production yet. The <a href="../../status/#known-limits">status page</a> lists the known
+limits.</p>
 </div>
 <h2 id="runs-and-calls">Runs and calls<a class="headerlink" href="#runs-and-calls" title="Permanent link">&para;</a></h2>
 <table>
@@ -3385,7 +3416,8 @@ the rows above is a worker that <em>stalls</em> and wakes up later.</p>
   memory tables only. The other tables rely on the scope that the code passes.</li>
 <li><strong>Health shared across workers.</strong> Cool-downs, circuit breakers and caches of the router
   live in one process, unless the workers share the <a href="../../guides/routing/#the-gateway-service">gateway service</a>.</li>
-<li><strong>Behaviour under load.</strong> Throughput and latency at scale have not been measured.</li>
+<li><strong>Throughput and latency.</strong> The <a href="../../deployment/load-tests/">load tests</a> measured them
+  on one machine. Those numbers describe that machine; none of them is a promise.</li>
 </ul>
 
 

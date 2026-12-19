@@ -1962,6 +1962,8 @@
       
         
       
+        
+      
     
     
     
@@ -2059,6 +2061,34 @@
     
   
     Workers and scaling
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../deployment/load-tests/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Load tests
   
 
     
@@ -2598,6 +2628,45 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#unreleased" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Unreleased
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Unreleased">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#fixes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fixes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#load-tests" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Load tests
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#011-2026-12-19" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3040,6 +3109,45 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#unreleased" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Unreleased
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Unreleased">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#fixes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fixes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#load-tests" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Load tests
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#011-2026-12-19" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3263,6 +3371,31 @@
 <p>All notable changes to Honeyguide are recorded here. The project follows
 <a href="https://semver.org/">semantic versioning</a>; before 1.0, minor versions may change public
 interfaces.</p>
+<h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
+<h3 id="fixes">Fixes<a class="headerlink" href="#fixes" title="Permanent link">&para;</a></h3>
+<ul>
+<li>A worker no longer stops a run without handing it back. A run claimed while the
+  worker's heartbeat was in flight could be taken for lost: the worker stopped executing
+  it but went on renewing its lease, so no other worker took it over and it stayed
+  <code>running</code>. A heartbeat now judges only the runs the worker held when it was sent, and
+  a worker hands back every run it stops.</li>
+<li>A run resumed on Postgres no longer fails with <code>NonDeterminismError</code> when a node builds
+  a string from a dict, for example with <code>json.dumps</code>. Postgres does not keep the order of
+  the keys in JSON, so the dict came back from the database with its keys in another
+  order. Nodes now get the state and the results of calls with the keys of every dict
+  sorted, the first time they run and after a resume.</li>
+<li>Checking a value against a JSON schema no longer raises when a keyword of the schema
+  has a value of the wrong shape, such as <code>"enum": null</code>. Such a keyword is ignored, as an
+  unknown keyword is.</li>
+</ul>
+<h3 id="load-tests">Load tests<a class="headerlink" href="#load-tests" title="Permanent link">&para;</a></h3>
+<ul>
+<li>A load test in <code>scripts/loadtest/</code>: many runs at once on several worker processes and
+  one Postgres database, with scripted models that take a set time, workers killed on
+  request, and figures for throughput, latency, the framework's time per step and the
+  database. The results are on the
+  <a href="https://agncrow.github.io/honeyguide/dev/deployment/load-tests/">Load tests</a> page.</li>
+</ul>
 <h2 id="011-2026-12-19">0.1.1 - 2026-12-19<a class="headerlink" href="#011-2026-12-19" title="Permanent link">&para;</a></h2>
 <h3 id="a-durable-run-with-nothing-to-set-up">A durable run with nothing to set up<a class="headerlink" href="#a-durable-run-with-nothing-to-set-up" title="Permanent link">&para;</a></h3>
 <ul>

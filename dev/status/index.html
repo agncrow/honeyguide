@@ -1962,6 +1962,8 @@
       
         
       
+        
+      
     
     
     
@@ -2059,6 +2061,34 @@
     
   
     Workers and scaling
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../deployment/load-tests/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Load tests
   
 
     
@@ -3264,7 +3294,13 @@ evaluation and trace debugging in <code>honeyguide-evals</code>.</p>
 </tr>
 <tr>
 <td>Operations</td>
-<td>Load tests and use in production</td>
+<td>Load tests</td>
+<td>On one machine</td>
+<td>Four workers and one Postgres database on four cores, with workers killed under load: <a href="../deployment/load-tests/">Load tests</a></td>
+</tr>
+<tr>
+<td>Operations</td>
+<td>Use in production</td>
 <td>No</td>
 <td></td>
 </tr>
@@ -3423,9 +3459,9 @@ a case, and nothing compares two versions on production traffic.</p>
 runs that ended long ago.</p>
 <h2 id="known-limits">Known limits<a class="headerlink" href="#known-limits" title="Permanent link">&para;</a></h2>
 <p>0.1.1 is an early release. Its tests check correctness on SQLite and Postgres, with killed
-workers, injected failures and planted instructions. It has not been load-tested, and it
-has not run in production yet. Each guide ends with the limits of its area. The ones
-that matter most:</p>
+workers, injected failures and planted instructions. It has been load-tested on one
+machine, as <a href="../deployment/load-tests/">Load tests</a> describes, and it has not run in
+production yet. Each guide ends with the limits of its area. The ones that matter most:</p>
 <table>
 <thead>
 <tr>
@@ -3444,6 +3480,21 @@ that matter most:</p>
 <td>Durable execution</td>
 <td>Workers look at the queue every half second by default. Nothing wakes them.</td>
 <td><a href="../guides/workflows/#limits">Workflows</a></td>
+</tr>
+<tr>
+<td>Durable execution</td>
+<td>Under load on one machine with four cores, the framework added 58 to 209 ms per step at the median, far more than the 10 ms it aims for.</td>
+<td><a href="../deployment/load-tests/#where-the-time-goes">Load tests</a></td>
+</tr>
+<tr>
+<td>Durable execution</td>
+<td>In 0.1.1, a worker that claims runs while its heartbeat is in flight can stop them without handing them back, and they stay <code>running</code>. Fixed on <code>main</code> for the next release.</td>
+<td><a href="../deployment/load-tests/#a-run-could-stay-leased-to-a-worker-that-had-stopped-it">Load tests</a></td>
+</tr>
+<tr>
+<td>Durable execution</td>
+<td>In 0.1.1 on Postgres, a node that builds a string from a dict, such as with <code>json.dumps</code>, can fail with <code>NonDeterminismError</code> after a resume. Fixed on <code>main</code> for the next release.</td>
+<td><a href="../deployment/load-tests/#a-resumed-run-could-fail-on-the-order-of-json-keys">Load tests</a></td>
 </tr>
 <tr>
 <td>Durable execution</td>

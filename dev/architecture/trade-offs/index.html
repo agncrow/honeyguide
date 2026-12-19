@@ -2058,6 +2058,8 @@
       
         
       
+        
+      
     
     
     
@@ -2155,6 +2157,34 @@
     
   
     Workers and scaling
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../deployment/load-tests/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Load tests
   
 
     
@@ -3116,7 +3146,7 @@ reasoning at more length.</p>
 <tr>
 <td>One database for everything</td>
 <td>Transactions across the journal, the ledger and memory. One thing to back up and secure.</td>
-<td>The database carries the whole load. 0.1.1 has not been load-tested.</td>
+<td>The database carries the whole load. In the <a href="../../deployment/load-tests/">load tests</a>, Postgres needed about as much CPU as all the workers together.</td>
 </tr>
 <tr>
 <td>The same SQL on SQLite and Postgres</td>

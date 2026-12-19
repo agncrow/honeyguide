@@ -1962,6 +1962,8 @@
       
         
       
+        
+      
     
     
     
@@ -2059,6 +2061,34 @@
     
   
     Workers and scaling
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../deployment/load-tests/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Load tests
   
 
     
@@ -3110,11 +3140,12 @@ today, and the <a href="../changelog/">changelog</a> what changed in each releas
 <p>The plan follows the same rule as the framework: the five areas, durable workflows, safe
 actions, memory, evaluation and model routing, get equal weight.</p>
 <h2 id="now">Now<a class="headerlink" href="#now" title="Permanent link">&para;</a></h2>
-<p><strong>Load tests.</strong> Many runs at once on one Postgres database, with workers coming and going,
-to measure how many runs a database and a worker can carry and how long a step waits
-for its turn. Honeyguide has not been load-tested yet, as the
-<a href="../../status/#known-limits">known limits</a> say. The numbers will be published here in the
-docs.</p>
+<p><strong>Less time per step.</strong> The <a href="../../deployment/load-tests/">load tests</a> found the
+framework adding 58 to 209 ms per step at the median under load on four cores, where it
+aims for under 10 ms. They also show
+<a href="../../deployment/load-tests/#where-the-time-goes">where the time goes</a>: runs claimed
+together compete in one worker, each journal write takes four or five round trips to the
+database, and the claim query counts every executing run.</p>
 <h2 id="next">Next<a class="headerlink" href="#next" title="Permanent link">&para;</a></h2>
 <p>Planned for the coming releases. The status page lists both as not available yet.</p>
 <p><strong>Adapters for other agent frameworks.</strong> Safe actions and evaluation can be called from
@@ -3166,6 +3197,10 @@ it for.</p>
 </div>
 <h2 id="done-recently">Done recently<a class="headerlink" href="#done-recently" title="Permanent link">&para;</a></h2>
 <ul>
+<li><strong>Load tests</strong> (19 December 2026): up to 5,000 runs at once on four workers and one
+  Postgres database, and workers killed under load, with no run lost or finished twice.
+  The <a href="../../deployment/load-tests/">results</a> include two bugs the tests found, fixed on
+  <code>main</code> for the next release.</li>
 <li><strong>0.1.1</strong> (19 December 2026): a durable run with nothing to set up and versioned
   documentation, described below, a <a href="../../examples/crash-demo/">crash demo</a> that runs
   after <code>pip install honeyguide</code>, and fuller pages on PyPI. The

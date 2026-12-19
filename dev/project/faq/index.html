@@ -1962,6 +1962,8 @@
       
         
       
+        
+      
     
     
     
@@ -2059,6 +2061,34 @@
     
   
     Workers and scaling
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../deployment/load-tests/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Load tests
   
 
     
@@ -3273,8 +3303,9 @@ record. All of it runs in your processes on your database.
 <a href="../../architecture/">System overview</a> has the picture.</p>
 <h2 id="is-it-ready-for-production">Is it ready for production?<a class="headerlink" href="#is-it-ready-for-production" title="Permanent link">&para;</a></h2>
 <p>It is a first release. Its tests check correctness on SQLite and Postgres, with killed
-workers, injected failures and planted instructions. It has not been load-tested, and it
-has not run in production yet. The <a href="../../status/">status page</a> lists what is in 0.1.1,
+workers, injected failures and planted instructions. It has been load-tested on one
+machine, as <a href="../../deployment/load-tests/">Load tests</a> describes, and it has not run in
+production yet. The <a href="../../status/">status page</a> lists what is in 0.1.1,
 what is not, and the known limits, and the <a href="../roadmap/">roadmap</a> what comes next.</p>
 <h2 id="is-there-a-server-to-run">Is there a server to run?<a class="headerlink" href="#is-there-a-server-to-run" title="Permanent link">&para;</a></h2>
 <p>No. Honeyguide is a library that your application and your workers import. To start, it

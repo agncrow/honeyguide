@@ -2329,6 +2329,8 @@
       
         
       
+        
+      
     
     
     
@@ -2426,6 +2428,34 @@
     
   
     Workers and scaling
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../deployment/load-tests/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Load tests
   
 
     
@@ -3915,6 +3945,10 @@ the context, which records the first answer and gives it back afterwards:</p>
 </table>
 <p>If the journal says the node called one thing and the code now calls another, the
 runtime raises <code>NonDeterminismError</code> and names the call. It never guesses.</p>
+<p>Dicts in the state and in the results of calls reach the node with their keys sorted,
+the first time it runs and after a resume, because Postgres does not keep the order of
+the keys in JSON. Code that builds a string from a dict, such as
+<code>json.dumps(state.ticket)</code> in a model request, builds the same string each time.</p>
 <h3 id="calls-side-by-side">Calls side by side<a class="headerlink" href="#calls-side-by-side" title="Permanent link">&para;</a></h3>
 <p>A node may start several calls at once:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="n">profile</span><span class="p">,</span> <span class="n">history</span> <span class="o">=</span> <span class="k">await</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">gather</span><span class="p">(</span>
