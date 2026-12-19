@@ -263,6 +263,23 @@ def test_schemas_written_by_pydantic_are_understood() -> None:
     ]
 
 
+@pytest.mark.parametrize(
+    "schema",
+    [
+        {"enum": None},
+        {"enum": 3},
+        {"type": 5},
+        {"allOf": 1},
+        {"anyOf": True},
+        {"oneOf": 2.5},
+        {"required": 7},
+        {"required": [{"a": 1}, ["b"]]},
+    ],
+)
+def test_a_keyword_with_a_value_of_the_wrong_shape_is_ignored(schema: dict[str, Any]) -> None:
+    assert schema_errors({"a": 1}, schema) == []
+
+
 @given(value=JSON, schema=JSON)
 @settings(max_examples=300, deadline=None)
 def test_checking_never_raises_whatever_the_value_and_the_schema(value: Any, schema: Any) -> None:

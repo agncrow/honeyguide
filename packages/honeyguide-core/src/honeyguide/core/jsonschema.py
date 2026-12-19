@@ -129,27 +129,30 @@ class _Checker:
             else:
                 self.check(value, target, path, depth)
 
+        # A keyword whose value has the wrong shape is ignored, as an unknown keyword is.
         expected = schema.get("type")
-        if expected is not None:
-            names = [expected] if isinstance(expected, str) else list(expected)
+        if isinstance(expected, str | list):
+            names = [expected] if isinstance(expected, str) else expected
             if not any(_TYPE_CHECKS.get(str(name), lambda _: False)(value) for name in names):
                 wanted = " or ".join(str(name) for name in names)
                 self.fail(path, f"expected {wanted}, got {_type_name(value)}")
                 return
 
-        if "enum" in schema and not any(_same(value, option) for option in schema["enum"]):
-            options = ", ".join(json.dumps(option) for option in list(schema["enum"])[:12])
+        enum = schema.get("enum")
+        if isinstance(enum, list) and not any(_same(value, option) for option in enum):
+            options = ", ".join(json.dumps(option) for option in enum[:12])
             self.fail(path, f"must be one of {options}")
         if "const" in schema and not _same(value, schema["const"]):
             self.fail(path, f"must be {json.dumps(schema['const'])}")
 
-        for sub in schema.get("allOf") or ():
+        all_of = schema.get("allOf")
+        for sub in all_of if isinstance(all_of, list) else ():
             self.check(value, sub, path, depth)
         any_of = schema.get("anyOf")
-        if any_of and not any(self.matches(value, sub, depth) for sub in any_of):
+        if isinstance(any_of, list) and any_of and not any(self.matches(value, sub, depth) for sub in any_of):
             self.fail(path, "matches none of the allowed alternatives")
         one_of = schema.get("oneOf")
-        if one_of:
+        if isinstance(one_of, list) and one_of:
             count = sum(1 for sub in one_of if self.matches(value, sub, depth))
             if count != 1:
                 self.fail(path, f"must match exactly one alternative, matches {count}")
@@ -170,8 +173,9 @@ class _Checker:
     ) -> None:
         properties = schema.get("properties")
         properties = properties if isinstance(properties, Mapping) else {}
-        for name in schema.get("required") or ():
-            if name not in value:
+        required = schema.get("required")
+        for name in required if isinstance(required, list) else ():
+            if isinstance(name, str) and name not in value:
                 self.fail(path, f"is missing the required field {name!r}")
         for name, sub in properties.items():
             if name in value:
