@@ -40,7 +40,7 @@ from .salesforce import SalesforceConnector
 from .schema import ACTION_MIGRATIONS
 from .simcrm import DEFAULT_OBJECTS, SIMCRM_MIGRATIONS, Fault, FaultKind, SimulatedCrm, SimWrite
 
-__version__ = "0.1.1"
+__version__ = "0.1.2"
 
 __all__ = [
     "ACTION_MIGRATIONS",

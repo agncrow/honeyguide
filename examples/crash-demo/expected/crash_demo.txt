@@ -1,4 +1,4 @@
-Honeyguide 0.1.1: one refund, two workers, one crash
+Honeyguide 0.1.2: one refund, two workers, one crash
 ticket: "I was charged twice for order A-100."
 
 worker 1  started (pid 2110)

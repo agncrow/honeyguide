@@ -1,6 +1,6 @@
 [project]
 name = "honeyguide-routing"
-version = "0.1.1"
+version = "0.1.2"
 description = "Honeyguide routing: one model interface over many LLM providers, with filters, scoring, fallback, budgets, caches and quality measured by evals."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -35,12 +35,12 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = [
-    "honeyguide-core==0.1.1",
+    "honeyguide-core==0.1.2",
     "httpx>=0.27",
 ]
 
 [project.optional-dependencies]
-postgres = ["honeyguide-core[postgres]==0.1.1"]
+postgres = ["honeyguide-core[postgres]==0.1.2"]
 anthropic = ["anthropic>=2.5,<3"]
 yaml = ["pyyaml>=6.0"]
 

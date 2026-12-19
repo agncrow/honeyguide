@@ -1,6 +1,6 @@
 [project]
 name = "honeyguide"
-version = "0.1.1"
+version = "0.1.2"
 description = "Build reliable AI agents for real-world systems: durable workflows, safe actions, memory, evaluation and model routing on one runtime and one journal."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -36,19 +36,19 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = [
-    "honeyguide-core==0.1.1",
-    "honeyguide-runtime==0.1.1",
-    "honeyguide-actions==0.1.1",
-    "honeyguide-context==0.1.1",
-    "honeyguide-routing==0.1.1",
-    "honeyguide-evals==0.1.1",
+    "honeyguide-core==0.1.2",
+    "honeyguide-runtime==0.1.2",
+    "honeyguide-actions==0.1.2",
+    "honeyguide-context==0.1.2",
+    "honeyguide-routing==0.1.2",
+    "honeyguide-evals==0.1.2",
     "click>=8.1",
 ]
 
 [project.optional-dependencies]
-postgres = ["honeyguide-core[postgres]==0.1.1"]
-cedar = ["honeyguide-actions[cedar]==0.1.1"]
-anthropic = ["honeyguide-routing[anthropic]==0.1.1"]
+postgres = ["honeyguide-core[postgres]==0.1.2"]
+cedar = ["honeyguide-actions[cedar]==0.1.2"]
+anthropic = ["honeyguide-routing[anthropic]==0.1.2"]
 all = ["honeyguide[postgres,cedar,anthropic]"]
 
 [project.scripts]

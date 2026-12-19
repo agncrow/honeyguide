@@ -24,7 +24,7 @@ leave an auditable record of their decisions.
 [Get started](getting-started/index.md){ .md-button .md-button--primary }
 [View on GitHub](https://github.com/agncrow/honeyguide){ .md-button }
 
-`pip install honeyguide` · [PyPI](https://pypi.org/project/honeyguide/) · Python 3.11 or newer · MIT or Apache-2.0 · Version 0.1.1, an early release ([status](status.md))
+`pip install honeyguide` · [PyPI](https://pypi.org/project/honeyguide/) · Python 3.11 or newer · MIT or Apache-2.0 · Version 0.1.2, an early release ([status](status.md))
 { .hg-facts }
 
 </div>
@@ -179,6 +179,6 @@ from code outside a Honeyguide workflow; adapters for other frameworks are plann
 are not part of this release.
 
 !!! note "An early release"
-    0.1.1 is an early release. All five areas work and are tested, and nothing has run
+    0.1.2 is an early release. All five areas work and are tested, and nothing has run
     in production yet. The [status page](status.md) says what is available, what is not,
     and what the known limits are.

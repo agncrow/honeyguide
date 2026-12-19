@@ -1,17 +1,17 @@
 # Status
 
-This page describes Honeyguide 0.1.1, an early release: what is in it, what is not,
+This page describes Honeyguide 0.1.2, an early release: what is in it, what is not,
 and the limits to know before you build on it. The rest of the documentation describes
 only what is listed here as available.
 
 ## Capabilities at a glance
 
-All five areas are in 0.1.1, in these packages: orchestration and durable execution in
+All five areas are in 0.1.2, in these packages: orchestration and durable execution in
 `honeyguide-core` and `honeyguide-runtime`, safe actions in `honeyguide-actions`,
 memory and retrieval in `honeyguide-context`, model routing in `honeyguide-routing`, and
 evaluation and trace debugging in `honeyguide-evals`.
 
-| Area | Capability | In 0.1.1 | Tested against |
+| Area | Capability | In 0.1.2 | Tested against |
 |---|---|---|---|
 | Workflows | Graphs, typed state, steps, parallel branches, subgraphs | Yes | SQLite and Postgres |
 | Workflows | Recovery after a worker dies | Yes | Worker processes killed at crash points |
@@ -248,7 +248,7 @@ runs that ended long ago.
 
 ## Known limits
 
-0.1.1 is an early release. Its tests check correctness on SQLite and Postgres, with killed
+0.1.2 is an early release. Its tests check correctness on SQLite and Postgres, with killed
 workers, injected failures and planted instructions. It has been load-tested on one
 machine, as [Load tests](deployment/load-tests.md) describes, and it has not run in
 production yet. Each guide ends with the limits of its area. The ones that matter most:

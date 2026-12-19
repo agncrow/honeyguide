@@ -31,6 +31,6 @@ the first workflow to production, with the concepts and the API each one uses.
 - [Evaluate an agent](../tutorials/evaluation.md) measures a pass rate and puts a gate on it.
 
 !!! note "An early release"
-    This documentation describes Honeyguide 0.1.1, an early release. The
+    This documentation describes Honeyguide 0.1.2, an early release. The
     [status page](../status.md) lists what is available, what is not, and the known
     limits.

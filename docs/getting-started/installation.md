@@ -31,7 +31,7 @@ honeyguide --version
 ```
 
 ```text
-honeyguide, version 0.1.1
+honeyguide, version 0.1.2
 ```
 
 ## Install from the repository { #install }
@@ -79,7 +79,7 @@ pip install "honeyguide[postgres]"
 ```
 
 Before 1.0, a minor version may change public interfaces, so pin the version you
-tested with, for example `honeyguide[postgres]==0.1.1`. Each
+tested with, for example `honeyguide[postgres]==0.1.2`. Each
 [release on GitHub](https://github.com/agncrow/honeyguide/releases) also has the wheels
 and the source archives attached.
 

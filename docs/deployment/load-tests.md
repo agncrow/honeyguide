@@ -9,8 +9,8 @@ them. They are not a forecast for a production deployment, where Postgres has a 
 its own. The harness is in `scripts/loadtest/`, so the tests can be run again on other
 hardware: see [Run them yourself](#run-them-yourself).
 
-The figures come from the code on `main` after version 0.1.1, with the changes that the
-[changelog](../project/changelog.md) lists under *Unreleased*.
+The figures come from version 0.1.2, with the changes that the
+[changelog](../project/changelog.md) lists under 0.1.2.
 [Before and after](#before-and-after) compares them with the same tests on 0.1.1.
 
 ## What the tests found
@@ -45,12 +45,12 @@ The figures come from the code on `main` after version 0.1.1, with the changes t
 
 ## Before and after
 
-The same tests on 0.1.1 and on the code after it. Framework time per superstep at the
+The same tests on 0.1.1 and on 0.1.2. Framework time per superstep at the
 median and the 95th percentile, then runs per second and how busy the machine was:
 
 <div class="hg-compare" markdown>
 
-| Test | 0.1.1 | Now |
+| Test | 0.1.1 | 0.1.2 |
 |---|---|---|
 | Support, one at a time | 10 / 22 ms | 6 / 13 ms |
 | Support, 100 open | 58 / 157 ms, 27.5 runs/s | 11 / 21 ms, 31.7 runs/s |
@@ -65,7 +65,7 @@ What a run cost, with 500 support runs open and with the lead assignment:
 
 <div class="hg-compare" markdown>
 
-| | Support, 0.1.1 | Support, now | Lead assignment, 0.1.1 | Lead assignment, now |
+| | Support, 0.1.1 | Support, 0.1.2 | Lead assignment, 0.1.1 | Lead assignment, 0.1.2 |
 |---|---|---|---|---|
 | Database transactions per run | 59 | 11 | 226 | 74 |
 | Worker CPU per run | 15.1 ms | 4.5 ms | 60.7 ms | 33.4 ms |

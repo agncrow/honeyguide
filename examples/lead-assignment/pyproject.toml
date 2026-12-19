@@ -5,7 +5,7 @@ description = "Reference application for Honeyguide: assign inbound leads in a s
 requires-python = ">=3.11"
 license = "MIT OR Apache-2.0"
 license-files = ["LICENSE-MIT", "LICENSE-APACHE"]
-dependencies = ["honeyguide==0.1.1"]
+dependencies = ["honeyguide==0.1.2"]
 
 [build-system]
 requires = ["hatchling>=1.27"]

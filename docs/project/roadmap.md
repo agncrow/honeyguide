@@ -51,7 +51,7 @@ it for.
 
 ## Done recently
 
-- **Shared commits** (19 December 2026, after 0.1.1): the writes of many runs share one
+- **0.1.2** (19 December 2026): less time per step. The writes of many runs share one
   commit, a write is one round trip, and runs no longer move in step in one worker. With
   500 runs open on the load-test machine, the time per step fell from 209 to 14 ms at the
   median, and with 1,000 open the machine carried 307 runs a second, where 0.1.1 managed
