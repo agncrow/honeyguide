@@ -1,0 +1,667 @@
+{
+  "schema_version": "honeyguide.trace/v1",
+  "run": {
+    "run_id": "run_example",
+    "tenant_id": "acme",
+    "principal": {
+      "id": "system",
+      "kind": "service",
+      "roles": [],
+      "groups": [],
+      "attributes": {}
+    },
+    "account_id": null,
+    "workflow": "route_lead",
+    "workflow_version": "3",
+    "status": "completed",
+    "mode": "live",
+    "input": {
+      "lead_id": "L2"
+    },
+    "state": {
+      "lead_id": "L2",
+      "notes": [
+        "qualified",
+        "assigned"
+      ],
+      "region": "emea",
+      "outcome": "succeeded"
+    },
+    "result": {
+      "lead_id": "L2",
+      "notes": [
+        "qualified",
+        "assigned"
+      ],
+      "region": "emea",
+      "outcome": "succeeded"
+    },
+    "error": null,
+    "pins": {},
+    "budget": null,
+    "usage": {
+      "iterations": 2,
+      "seconds": 0.0,
+      "tokens": 0,
+      "cost_usd": 0.0,
+      "tool_calls": 0,
+      "model_calls": 0
+    },
+    "tags": {},
+    "parent_run_id": null,
+    "idempotency_key": null,
+    "superstep": 2,
+    "attempts": 1,
+    "wake_at": null,
+    "waiting_on": [],
+    "created_at": 1766000000.0,
+    "started_at": 1766000000.0,
+    "ended_at": 1766000000.0,
+    "updated_at": 1766000000.0
+  },
+  "events": [
+    {
+      "run_id": "run_example",
+      "seq": 1,
+      "ts": 1766000000.0,
+      "type": "run.created",
+      "visit": null,
+      "payload": {
+        "workflow": "route_lead",
+        "workflow_version": "3",
+        "code_hash": "486621e9b4b57f00e42d69d701a77405d7f54d426cf1c7fd19162f97a7a6622e",
+        "input": {
+          "lead_id": "L2"
+        },
+        "mode": "live",
+        "tags": {},
+        "budget": null,
+        "parent_run_id": null
+      }
+    },
+    {
+      "run_id": "run_example",
+      "seq": 2,
+      "ts": 1766000000.0,
+      "type": "run.started",
+      "visit": null,
+      "payload": {
+        "worker": "worker-1",
+        "attempt": 1
+      }
+    },
+    {
+      "run_id": "run_example",
+      "seq": 3,
+      "ts": 1766000000.0,
+      "type": "superstep.started",
+      "visit": null,
+      "payload": {
+        "superstep": 0,
+        "tasks": [
+          "0.0:qualify"
+        ],
+        "resumed": false
+      }
+    },
+    {
+      "run_id": "run_example",
+      "seq": 4,
+      "ts": 1766000000.0,
+      "type": "node.started",
+      "visit": "0.0:qualify",
+      "payload": {
+        "node": "qualify",
+        "kind": "function",
+        "superstep": 0,
+        "attempt": 1,
+        "source": "__start__",
+        "handoff": null
+      }
+    },
+    {
+      "run_id": "run_example",
+      "seq": 5,
+      "ts": 1766000000.0,
+      "type": "call.started",
+      "visit": "0.0:qualify",
+      "payload": {
+        "call": 1,
+        "kind": "lookup",
+        "name": "crm:Lead",
+        "input_hash": "8a1c905b1e28da6dce883548511bdecbed93144544437bc14039b5d183495b2b",
+        "attempt": 1,
+        "input": {
+          "connector": "crm",
+          "object_type": "Lead",
+          "id": "L2",
+          "fields": [
+            "Region",
+            "Status"
+          ]
+        }
+      }
+    },
+    {
+      "run_id": "run_example",
+      "seq": 6,
+      "ts": 1766000000.0,
+      "type": "call.completed",
+      "visit": "0.0:qualify",
+      "payload": {
+        "call": 1,
+        "output": {
+          "object_type": "Lead",
+          "id": "L2",
+          "fields": {
+            "Region": "emea",
+            "Status": "new"
+          },
+          "version": "1",
+          "updated_at": 1766000000.0
+        },
+        "duration_ms": 0.0,
+        "meta": {
+          "attempts": 1
+        }
+      }
+    },
+    {
+      "run_id": "run_example",
+      "seq": 7,
+      "ts": 1766000000.0,
+      "type": "node.completed",
+      "visit": "0.0:qualify",
+      "payload": {
+        "node": "qualify",
+        "update": {
+          "region": "emea",
+          "notes": [
+            "qualified"
+          ]
+        },
+        "goto": [
+          "assign"
+        ],
+        "handoff": {
+          "schema_name": "leads.handoffs.QualifiedLead",
+          "schema_version": "1",
+          "source": "qualify",
+          "target": "assign",
+          "payload": {
+            "context_refs": [],
+            "reason": "fits SMB",
+            "lead_id": "L2",
+            "segment": "smb"
+          },
+          "provenance": {
+            "labels": [
+              {
+                "source": "crm:Lead/L2#Region",
+                "trust": 2,
+                "constrained": false,
+                "flags": []
+              },
+              {
+                "source": "crm:Lead/L2#Status",
+                "trust": 2,
+                "constrained": false,
+                "flags": []
+              },
+              {
+                "source": "input",
+                "trust": 1,
+                "constrained": false,
+                "flags": []
+              }
+            ]
+          }
+        },
+        "terminal": null,
+        "taint": {
+          "labels": [
+            {
+              "source": "crm:Lead/L2#Region",
+              "trust": 2,
+              "constrained": false,
+              "flags": []
+            },
+            {
+              "source": "crm:Lead/L2#Status",
+              "trust": 2,
+              "constrained": false,
+              "flags": []
+            },
+            {
+              "source": "input",
+              "trust": 1,
+              "constrained": false,
+              "flags": []
+            }
+          ]
+        },
+        "usage": {
+          "iterations": 0,
+          "seconds": 0.0,
+          "tokens": 0,
+          "cost_usd": 0.0,
+          "tool_calls": 0,
+          "model_calls": 0
+        }
+      }
+    },
+    {
+      "run_id": "run_example",
+      "seq": 8,
+      "ts": 1766000000.0,
+      "type": "superstep.committed",
+      "visit": null,
+      "payload": {
+        "superstep": 0,
+        "state": {
+          "lead_id": "L2",
+          "notes": [
+            "qualified"
+          ],
+          "region": "emea",
+          "outcome": ""
+        },
+        "next": [
+          "1.0:assign"
+        ],
+        "handoffs": []
+      }
+    },
+    {
+      "run_id": "run_example",
+      "seq": 9,
+      "ts": 1766000000.0,
+      "type": "superstep.started",
+      "visit": null,
+      "payload": {
+        "superstep": 1,
+        "tasks": [
+          "1.0:assign"
+        ],
+        "resumed": false
+      }
+    },
+    {
+      "run_id": "run_example",
+      "seq": 10,
+      "ts": 1766000000.0,
+      "type": "node.started",
+      "visit": "1.0:assign",
+      "payload": {
+        "node": "assign",
+        "kind": "function",
+        "superstep": 1,
+        "attempt": 1,
+        "source": "qualify",
+        "handoff": {
+          "schema_name": "leads.handoffs.QualifiedLead",
+          "schema_version": "1",
+          "source": "qualify",
+          "target": "assign",
+          "payload": {
+            "context_refs": [],
+            "reason": "fits SMB",
+            "lead_id": "L2",
+            "segment": "smb"
+          },
+          "provenance": {
+            "labels": [
+              {
+                "source": "crm:Lead/L2#Region",
+                "trust": 2,
+                "constrained": false,
+                "flags": []
+              },
+              {
+                "source": "crm:Lead/L2#Status",
+                "trust": 2,
+                "constrained": false,
+                "flags": []
+              },
+              {
+                "source": "input",
+                "trust": 1,
+                "constrained": false,
+                "flags": []
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "run_id": "run_example",
+      "seq": 11,
+      "ts": 1766000000.0,
+      "type": "call.started",
+      "visit": "1.0:assign",
+      "payload": {
+        "call": 1,
+        "kind": "action",
+        "name": "lead.assign_owner",
+        "input_hash": "f027b49e2c46519cedeeafb757ee438157eee69bfb6132c270501647e0e3f8b4",
+        "attempt": 1,
+        "input": {
+          "action": "lead.assign_owner",
+          "params": {
+            "lead_id": "L2",
+            "owner_id": "u1"
+          },
+          "rationale": "Ada covers EMEA.",
+          "evidence": []
+        },
+        "action_id": "act_a72daae8e42025fc9939612c0ba979d5",
+        "provenance": {
+          "min_trust": "user",
+          "has_untrusted_text": false,
+          "flags": [],
+          "sources": [
+            "crm:Lead/L2#Region",
+            "crm:Lead/L2#Status",
+            "input"
+          ]
+        }
+      }
+    },
+    {
+      "run_id": "run_example",
+      "seq": 12,
+      "ts": 1766000000.0,
+      "type": "action.stage",
+      "visit": "1.0:assign",
+      "payload": {
+        "call": 1,
+        "action_id": "act_a72daae8e42025fc9939612c0ba979d5",
+        "stage": "proposed",
+        "state": "proposed",
+        "action": "lead.assign_owner",
+        "risk": "medium",
+        "reasons": []
+      }
+    },
+    {
+      "run_id": "run_example",
+      "seq": 13,
+      "ts": 1766000000.0,
+      "type": "action.stage",
+      "visit": "1.0:assign",
+      "payload": {
+        "call": 1,
+        "action_id": "act_a72daae8e42025fc9939612c0ba979d5",
+        "stage": "validated",
+        "state": "proposed",
+        "operation": "update",
+        "fields": [
+          "OwnerId"
+        ]
+      }
+    },
+    {
+      "run_id": "run_example",
+      "seq": 14,
+      "ts": 1766000000.0,
+      "type": "action.stage",
+      "visit": "1.0:assign",
+      "payload": {
+        "call": 1,
+        "action_id": "act_a72daae8e42025fc9939612c0ba979d5",
+        "stage": "previewed",
+        "state": "proposed",
+        "diff": "update Lead/L2 (OwnerId: None -> 'u1')",
+        "diff_hash": "ae27402d05e91bfb0bd58291985ff1ff462898c51f51b1d901f76b0a12458d5b",
+        "record_version": "1"
+      }
+    },
+    {
+      "run_id": "run_example",
+      "seq": 15,
+      "ts": 1766000000.0,
+      "type": "action.stage",
+      "visit": "1.0:assign",
+      "payload": {
+        "call": 1,
+        "action_id": "act_a72daae8e42025fc9939612c0ba979d5",
+        "stage": "decided",
+        "state": "proposed",
+        "effect": "allow",
+        "reasons": [],
+        "rule_ids": [],
+        "engine": "default",
+        "provenance": {
+          "min_trust": "user",
+          "has_untrusted_text": false,
+          "flags": [],
+          "sources": [
+            "crm:Lead/L2#Region",
+            "crm:Lead/L2#Status",
+            "input"
+          ]
+        }
+      }
+    },
+    {
+      "run_id": "run_example",
+      "seq": 16,
+      "ts": 1766000000.0,
+      "type": "action.stage",
+      "visit": "1.0:assign",
+      "payload": {
+        "call": 1,
+        "action_id": "act_a72daae8e42025fc9939612c0ba979d5",
+        "stage": "ready",
+        "state": "ready"
+      }
+    },
+    {
+      "run_id": "run_example",
+      "seq": 17,
+      "ts": 1766000000.0,
+      "type": "action.stage",
+      "visit": "1.0:assign",
+      "payload": {
+        "call": 1,
+        "action_id": "act_a72daae8e42025fc9939612c0ba979d5",
+        "stage": "reserved",
+        "state": "reserved",
+        "blast_radius": {
+          "tenant_last_hour": 0,
+          "workflow_last_hour": 0,
+          "run": 0
+        },
+        "reasons": []
+      }
+    },
+    {
+      "run_id": "run_example",
+      "seq": 18,
+      "ts": 1766000000.0,
+      "type": "action.stage",
+      "visit": "1.0:assign",
+      "payload": {
+        "call": 1,
+        "action_id": "act_a72daae8e42025fc9939612c0ba979d5",
+        "stage": "executing",
+        "state": "executing",
+        "attempt": 1
+      }
+    },
+    {
+      "run_id": "run_example",
+      "seq": 19,
+      "ts": 1766000000.0,
+      "type": "action.stage",
+      "visit": "1.0:assign",
+      "payload": {
+        "call": 1,
+        "action_id": "act_a72daae8e42025fc9939612c0ba979d5",
+        "stage": "written",
+        "state": "written",
+        "version": "2",
+        "idempotent_replay": false
+      }
+    },
+    {
+      "run_id": "run_example",
+      "seq": 20,
+      "ts": 1766000000.0,
+      "type": "action.stage",
+      "visit": "1.0:assign",
+      "payload": {
+        "call": 1,
+        "action_id": "act_a72daae8e42025fc9939612c0ba979d5",
+        "stage": "verified",
+        "state": "succeeded",
+        "verified": true
+      }
+    },
+    {
+      "run_id": "run_example",
+      "seq": 21,
+      "ts": 1766000000.0,
+      "type": "call.completed",
+      "visit": "1.0:assign",
+      "payload": {
+        "call": 1,
+        "output": {
+          "action_id": "act_a72daae8e42025fc9939612c0ba979d5",
+          "action": "lead.assign_owner",
+          "status": "succeeded",
+          "reasons": [],
+          "diff": {
+            "connector": "crm",
+            "object_type": "Lead",
+            "record_id": "L2",
+            "operation": "update",
+            "record_version": "1",
+            "changes": [
+              {
+                "field": "OwnerId",
+                "before": null,
+                "after": "u1"
+              }
+            ]
+          },
+          "decision": {
+            "effect": "allow",
+            "reasons": [],
+            "rule_ids": [],
+            "approvers": [],
+            "required_approvals": 1,
+            "engine": "default"
+          },
+          "receipt": {
+            "object_type": "Lead",
+            "id": "L2",
+            "version": "2",
+            "changed_fields": [
+              "OwnerId"
+            ],
+            "created": false,
+            "idempotent_replay": false
+          },
+          "approval_id": null,
+          "retry_after": null,
+          "attempts": 1,
+          "shadow": false
+        },
+        "duration_ms": 0.0,
+        "meta": {
+          "action_id": "act_a72daae8e42025fc9939612c0ba979d5"
+        }
+      }
+    },
+    {
+      "run_id": "run_example",
+      "seq": 22,
+      "ts": 1766000000.0,
+      "type": "node.completed",
+      "visit": "1.0:assign",
+      "payload": {
+        "node": "assign",
+        "update": {
+          "outcome": "succeeded",
+          "notes": [
+            "assigned"
+          ]
+        },
+        "goto": null,
+        "handoff": null,
+        "terminal": null,
+        "taint": {
+          "labels": [
+            {
+              "source": "crm:Lead/L2#Region",
+              "trust": 2,
+              "constrained": false,
+              "flags": []
+            },
+            {
+              "source": "crm:Lead/L2#Status",
+              "trust": 2,
+              "constrained": false,
+              "flags": []
+            },
+            {
+              "source": "input",
+              "trust": 1,
+              "constrained": false,
+              "flags": []
+            }
+          ]
+        },
+        "usage": {
+          "iterations": 0,
+          "seconds": 0.0,
+          "tokens": 0,
+          "cost_usd": 0.0,
+          "tool_calls": 0,
+          "model_calls": 0
+        }
+      }
+    },
+    {
+      "run_id": "run_example",
+      "seq": 23,
+      "ts": 1766000000.0,
+      "type": "superstep.committed",
+      "visit": null,
+      "payload": {
+        "superstep": 1,
+        "state": {
+          "lead_id": "L2",
+          "notes": [
+            "qualified",
+            "assigned"
+          ],
+          "region": "emea",
+          "outcome": "succeeded"
+        },
+        "next": [],
+        "handoffs": []
+      }
+    },
+    {
+      "run_id": "run_example",
+      "seq": 24,
+      "ts": 1766000000.0,
+      "type": "run.completed",
+      "visit": null,
+      "payload": {
+        "result": {
+          "lead_id": "L2",
+          "notes": [
+            "qualified",
+            "assigned"
+          ],
+          "region": "emea",
+          "outcome": "succeeded"
+        }
+      }
+    }
+  ]
+}
