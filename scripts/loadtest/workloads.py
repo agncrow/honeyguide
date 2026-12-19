@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import random
 import re
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
@@ -75,23 +76,32 @@ class ModelStats:
 class LatencyModel:
     """A model gateway that answers after ``latency`` seconds.
 
+    With ``jitter``, each call takes a time drawn evenly between ``latency * (1 - jitter)``
+    and ``latency * (1 + jitter)``, as real models vary. The answer records the time it
+    took in ``latency_ms``, so that the analysis can subtract it.
+
     It answers an agent that has tools with a call of its first tool, then with the
     smallest answer that fits the agent's output type, and any other request with a line
     of text.
     """
 
-    def __init__(self, latency: float) -> None:
+    def __init__(self, latency: float, jitter: float = 0.0) -> None:
         self.latency = latency
+        self.jitter = jitter
         self.stats = ModelStats()
+        self._random = random.Random()
 
     async def complete(
         self, request: ModelRequest, *, scope: Scope, context: CallContext | None = None
     ) -> ModelResponse:
         self.stats.begin()
         try:
-            if self.latency > 0:
-                await asyncio.sleep(self.latency)
-            return _answer(request)
+            seconds = self.latency
+            if self.jitter > 0:
+                seconds *= self._random.uniform(1 - self.jitter, 1 + self.jitter)
+            if seconds > 0:
+                await asyncio.sleep(seconds)
+            return _answer(request).model_copy(update={"latency_ms": seconds * 1000})
         finally:
             self.stats.end()
 

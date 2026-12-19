@@ -61,7 +61,7 @@ async def build(options: argparse.Namespace, db: PostgresDatabase) -> tuple[Runt
         lease_seconds=options.lease_seconds, heartbeat_seconds=options.heartbeat_seconds
     )
     if options.workload == "support":
-        model = LatencyModel(options.model_latency)
+        model = LatencyModel(options.model_latency, options.model_jitter)
         runtime = Runtime(db, model=model, settings=settings)
         runtime.register(support_graph())
         return runtime, None, model.stats
@@ -108,7 +108,9 @@ async def main(options: argparse.Namespace) -> None:
     db = PostgresDatabase(options.dsn, schema=options.schema, min_size=2, max_size=options.pool)
     await db.open()
     runtime, plane, model = await build(options, db)
-    worker = runtime.worker(concurrency=options.concurrency, poll_interval=options.poll_interval)
+    worker = runtime.worker(
+        concurrency=options.concurrency, poll_interval=options.poll_interval, claim_batch=options.claim_batch
+    )
     loop = asyncio.get_running_loop()
     for number in (signal.SIGINT, signal.SIGTERM):
         loop.add_signal_handler(number, worker.request_stop)
@@ -133,8 +135,10 @@ if __name__ == "__main__":
     parser.add_argument("--workload", choices=("support", "leads"), required=True)
     parser.add_argument("--concurrency", type=int, required=True)
     parser.add_argument("--pool", type=int, default=20)
-    parser.add_argument("--poll-interval", type=float, default=0.5)
+    parser.add_argument("--poll-interval", type=float, default=0.05)
+    parser.add_argument("--claim-batch", type=int, default=8)
     parser.add_argument("--model-latency", type=float, default=1.0)
+    parser.add_argument("--model-jitter", type=float, default=0.0)
     parser.add_argument("--lease-seconds", type=float, default=30.0)
     parser.add_argument("--heartbeat-seconds", type=float, default=10.0)
     parser.add_argument("--grace", type=float, default=20.0)

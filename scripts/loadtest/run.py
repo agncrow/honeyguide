@@ -159,7 +159,8 @@ class Test:
             str(HERE / "worker.py"),
             "--dsn", o.dsn, "--schema", o.schema, "--workload", o.workload,
             "--concurrency", str(o.concurrency), "--pool", str(o.pool),
-            "--poll-interval", str(o.poll_interval), "--model-latency", str(o.model_latency),
+            "--poll-interval", str(o.poll_interval), "--claim-batch", str(o.claim_batch),
+            "--model-latency", str(o.model_latency), "--model-jitter", str(o.model_jitter),
             "--lease-seconds", str(o.lease_seconds), "--heartbeat-seconds", str(o.heartbeat_seconds),
             "--stats", str(stats),
         ]  # fmt: skip
@@ -447,7 +448,8 @@ async def analyse(test: Test) -> dict[str, Any]:
     results["queue_wait_s"] = await percentiles(
         db, f"SELECT started_at - created_at AS x FROM hg_runs WHERE {in_window}", window
     )
-    params = {**window, "model": o.model_latency, "tool": tool_latency}
+    jittered = o.workload == "support" and o.model_jitter > 0
+    params = {**window, "model": o.model_latency, "tool": tool_latency, "jittered": jittered}
     results["superstep_overhead_ms"] = await percentiles(
         db,
         f"""
@@ -465,13 +467,19 @@ async def analyse(test: Test) -> dict[str, Any]:
         ),
         waits AS (
             SELECT s.run_id, s.seq,
-                   count(*) FILTER (WHERE j.payload->>'kind' = 'model') AS models,
-                   count(*) FILTER (WHERE j.payload->>'kind' = 'tool') AS tools
+                   count(*) FILTER (WHERE j.type = 'call.started' AND j.payload->>'kind' = 'model') AS models,
+                   count(*) FILTER (WHERE j.type = 'call.started' AND j.payload->>'kind' = 'tool') AS tools,
+                   -- What the scripted model says each call took: with jitter, calls differ.
+                   COALESCE(sum((j.payload->'output'->>'latency_ms')::float8)
+                            FILTER (WHERE j.type = 'call.completed'), 0) / 1000 AS model_s
             FROM steps s JOIN hg_journal j
-              ON j.run_id = s.run_id AND j.seq > s.seq AND j.seq < s.next_seq AND j.type = 'call.started'
+              ON j.run_id = s.run_id AND j.seq > s.seq AND j.seq < s.next_seq
+             AND j.type IN ('call.started', 'call.completed')
             GROUP BY s.run_id, s.seq
         )
-        SELECT (s.seconds - COALESCE(w.models, 0) * :model::float8 - COALESCE(w.tools, 0) * :tool::float8) * 1000 AS x
+        SELECT (s.seconds
+                - CASE WHEN :jittered THEN COALESCE(w.model_s, 0) ELSE COALESCE(w.models, 0) * :model::float8 END
+                - COALESCE(w.tools, 0) * :tool::float8) * 1000 AS x
         FROM steps s LEFT JOIN waits w USING (run_id, seq)
         """,
         params,
@@ -774,7 +782,7 @@ def summary(result: dict[str, Any]) -> str:
         )
     lines = [
         f"## {o['workload']}: {o['workers']} workers x {o['concurrency']:,} slots, {load}, "
-        f"model calls take {o['model_latency']:g} s{kills}",
+        f"model calls take {o['model_latency']:g} s{_jitter(o)}{kills}",
         "",
         "| | |",
         "|---|---|",
@@ -868,6 +876,11 @@ async def main(options: argparse.Namespace) -> None:
     await db.close()
 
 
+def _jitter(options: dict[str, Any]) -> str:
+    jitter = float(options.get("model_jitter") or 0)
+    return f" ± {jitter:.0%}" if jitter > 0 else ""
+
+
 async def _kill_later(test: Test, index: int, at: float) -> None:
     await asyncio.sleep(max(0.0, test.t0 + at - time.time()))
     await test.kill(index)
@@ -881,9 +894,17 @@ def parse(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--workers", type=int, default=4, help="worker processes (default: 4)")
     parser.add_argument("--concurrency", type=int, default=1250, help="runs each worker executes at a time")
     parser.add_argument("--pool", type=int, default=20, help="database connections per worker (default: 20)")
-    parser.add_argument("--poll-interval", type=float, default=0.5)
+    parser.add_argument("--poll-interval", type=float, default=0.05)
+    parser.add_argument("--claim-batch", type=int, default=8, help="most runs a worker claims at a time")
     parser.add_argument(
         "--model-latency", type=float, default=1.0, help="seconds per model call (default: 1)"
+    )
+    parser.add_argument(
+        "--model-jitter",
+        type=float,
+        default=0.0,
+        help="support workload: each model call takes --model-latency times a factor drawn evenly "
+        "between 1 - JITTER and 1 + JITTER (default: 0, every call takes the same time)",
     )
     parser.add_argument("--lease-seconds", type=float, default=30.0)
     parser.add_argument("--heartbeat-seconds", type=float, default=10.0)
