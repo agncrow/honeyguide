@@ -9,12 +9,13 @@ actions, memory, evaluation and model routing, get equal weight.
 
 ## Now
 
-**Less time per step.** The [load tests](../deployment/load-tests.md) found the
-framework adding 58 to 209 ms per step at the median under load on four cores, where it
-aims for under 10 ms. They also show
-[where the time goes](../deployment/load-tests.md#where-the-time-goes): runs claimed
-together compete in one worker, each journal write takes four or five round trips to the
-database, and the claim query counts every executing run.
+**Less time per step.** Under load on four cores, the framework now adds 11 to 22 ms per
+step at the median in the [load tests](../deployment/load-tests.md), down from 58 to
+209 ms, and 21 to 65 ms at the 95th percentile, where it aims for under 10 ms.
+[Where the time goes](../deployment/load-tests.md#where-the-time-goes) says what is
+left: Python work for each event, two round trips for each call, and in the lead
+assignment the action plane, whose cap checks count every recent write of a tenant while
+they hold a lock for it.
 
 ## Next
 
@@ -50,6 +51,11 @@ it for.
 
 ## Done recently
 
+- **Shared commits** (19 December 2026, after 0.1.1): the writes of many runs share one
+  commit, a write is one round trip, and runs no longer move in step in one worker. With
+  500 runs open on the load-test machine, the time per step fell from 209 to 14 ms at the
+  median, and with 1,000 open the machine carried 307 runs a second, where 0.1.1 managed
+  about 130. See [Load tests](../deployment/load-tests.md#before-and-after).
 - **Load tests** (19 December 2026): up to 5,000 runs at once on four workers and one
   Postgres database, and workers killed under load, with no run lost or finished twice.
   The [results](../deployment/load-tests.md) include two bugs the tests found, fixed in

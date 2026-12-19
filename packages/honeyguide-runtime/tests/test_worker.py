@@ -11,6 +11,7 @@ from pydantic import BaseModel
 from honeyguide.core import END, START, Context, Graph, RunStatus, Scope
 from honeyguide.core.clock import FakeClock
 from honeyguide.runtime import Runtime
+from honeyguide.runtime.worker import expired_check_interval
 
 SCOPE = Scope.system("t")
 
@@ -149,3 +150,44 @@ async def test_a_worker_claims_at_most_one_batch_at_a_time(
     assert worker.executed == 5
     with pytest.raises(ValueError, match="claim_batch"):
         rt.worker(claim_batch=0)
+
+
+async def test_the_runs_of_a_dead_worker_are_taken_over_batch_after_batch(
+    rt: Runtime, gate: asyncio.Event, fake_clock: FakeClock
+) -> None:
+    """A worker looks for the runs of dead workers once a second, and keeps taking them
+    while it finds full batches, instead of taking one batch a second."""
+    runs = [await rt.start("gated", {}, scope=SCOPE) for _ in range(5)]
+    assert len(await rt.store.claim("dead-worker", limit=5, lease_seconds=30)) == 5
+    fake_clock.advance(31)
+    worker = rt.worker(concurrency=10, claim_batch=2, run_schedules=False)
+
+    claimed = [await worker._claim_more(worker.claim_batch) for _ in range(4)]
+
+    assert claimed == [2, 2, 1, 0]
+    gate.set()
+    tasks = [active.task for active in worker._active.values()]
+    await asyncio.wait_for(asyncio.gather(*tasks, return_exceptions=True), timeout=10)
+    assert [(await rt.get(run.run_id)).status for run in runs] == [RunStatus.COMPLETED] * 5
+
+
+async def test_a_worker_looks_for_the_runs_of_dead_workers_only_now_and_then(
+    rt: Runtime, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Finding the runs of dead workers reads every running run, so a worker does it every
+    few seconds, not at every look at the queue."""
+    looks: list[bool] = []
+    claim = rt.store.claim
+
+    async def recording_claim(owner: str, *, include_expired: bool, **options: Any) -> Any:
+        looks.append(include_expired)
+        return await claim(owner, include_expired=include_expired, **options)
+
+    monkeypatch.setattr(rt.store, "claim", recording_claim)
+    worker = rt.worker(concurrency=10, claim_batch=2, run_schedules=False)
+    for _ in range(3):
+        await worker._claim_more(worker.claim_batch)
+
+    assert looks == [True, False, False]
+    assert expired_check_interval(rt.settings.lease_seconds) == 5.0
+    assert expired_check_interval(3.0) == 1.0

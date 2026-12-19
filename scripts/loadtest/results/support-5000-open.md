@@ -2,24 +2,24 @@
 
 | | |
 |---|---|
-| Runs | 16,468 started: 16,468 completed |
-| Throughput | 82.1 runs/s, 246.9 model calls/s, 2,219 journal events/s (steady 100.1 s) |
-| Run latency | p50 60.69 s, p95 61.05 s, p99 61.32 s (of which waiting for the model 60.0 s) |
-| Queue wait | p50 0.29 s, p95 0.49 s, p99 0.63 s |
-| Framework time per superstep | p50 65 ms, p95 261 ms, p99 419 ms |
-| Per run | 3.0 supersteps, 3.0 model calls, 27.0 journal events, 16,457 journal bytes |
-| Database | 4,804 transactions/s, 2,299 rows inserted/s, 3.95 MB/s WAL, 113 connections |
-| CPU, % of one core | Postgres 99, workers 127, load generator 9; whole machine 60% busy |
-| Runs in flight | 4,972 executing, 24 queued (mean) |
+| Runs | 16,613 started: 16,613 completed |
+| Throughput | 83.0 runs/s, 249.2 model calls/s, 2,242 journal events/s (steady 100 s) |
+| Run latency | p50 60.12 s, p95 60.18 s, p99 60.30 s (of which waiting for the model 60.0 s) |
+| Queue wait | p50 0.03 s, p95 0.07 s, p99 0.10 s |
+| Framework time per superstep | p50 10 ms, p95 25 ms, p99 92 ms |
+| Per run | 3.0 supersteps, 3.0 model calls, 27.0 journal events, 16,478 journal bytes |
+| Database | 1,029 transactions/s, 2,319 rows inserted/s, 3.99 MB/s WAL, 102 connections |
+| CPU, % of one core | Postgres 38, workers 63, load generator 6; whole machine 28% busy |
+| Runs in flight | 4,992 executing, 2 queued (mean) |
 | Correctness | runs completed twice 0 |
 
 | calls | total s | mean ms | statement |
 |---:|---:|---:|---|
-| 329,360 | 25.2 | 0.077 | `WITH bump AS ( UPDATE hg_runs SET next_seq = next_seq + $8, updated_at = $1 WHERE run_id = $2 AND lease_owner ` |
-| 1,776 | 18.1 | 10.165 | `WITH running AS ( SELECT tenant_id, COUNT(*) AS c FROM hg_runs WHERE status = $5 AND lease_expires_at >= $1 GR` |
-| 82,340 | 4.2 | 0.05 | `UPDATE hg_runs SET next_seq = next_seq + $1, updated_at = $2 WHERE run_id = $3 AND lease_owner = $4 AND lease_` |
-| 98,808 | 2.1 | 0.021 | `INSERT INTO hg_journal (run_id, seq, ts, type, visit, payload) VALUES ($1, $2, $3, $4, $5, $6)` |
-| 483,031 | 2.0 | 0.004 | `RESET ALL` |
-| 104 | 1.9 | 18.191 | `UPDATE hg_runs SET lease_expires_at = $1 WHERE lease_owner = $2 AND status = $3 RETURNING run_id, lease_token,` |
-| 32,936 | 1.9 | 0.057 | `UPDATE hg_runs SET pins = $1 WHERE run_id = $2` |
-| 32,936 | 1.6 | 0.049 | `UPDATE hg_runs SET checkpoint = $1, usage = $2 WHERE run_id = $3` |
+| 216 | 13.8 | 64.014 | `WITH cand AS ( SELECT r.run_id, r.tenant_id, r.priority, r.created_at, ROW_NUMBER() OVER ( PARTITION BY r.tena` |
+| 332,260 | 9.1 | 0.028 | `WITH bump AS ( UPDATE hg_runs SET next_seq = next_seq + $8, updated_at = $1 WHERE run_id = $2 AND lease_owner ` |
+| 33,226 | 3.6 | 0.108 | `WITH cur AS ( SELECT pins FROM hg_runs WHERE run_id = $1 AND lease_owner = $2 AND lease_token = $3 FOR UPDATE ` |
+| 104 | 1.9 | 18.283 | `WITH mine AS ( SELECT run_id FROM hg_runs WHERE lease_owner = $1 AND status = $3 ORDER BY run_id FOR UPDATE ) ` |
+| 33,226 | 1.6 | 0.047 | `WITH bump AS ( UPDATE hg_runs SET next_seq = next_seq + $10, updated_at = $1, checkpoint = jsonb_set($2::jsonb` |
+| 16,613 | 1.5 | 0.092 | `WITH bump AS ( UPDATE hg_runs SET next_seq = next_seq + $1, updated_at = $2, checkpoint = COALESCE(jsonb_set($` |
+| 16,613 | 1.2 | 0.069 | `INSERT INTO hg_runs ( run_id, tenant_id, principal, account_id, workflow, workflow_version, status, mode, inpu` |
+| 15,198 | 1.1 | 0.073 | `WITH cand AS ( SELECT r.run_id, r.tenant_id, r.priority, r.created_at, ROW_NUMBER() OVER ( PARTITION BY r.tena` |

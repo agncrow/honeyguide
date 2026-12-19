@@ -9,7 +9,7 @@ models that take a set time to answer. The results and what they mean are on the
 | `run.py` | The load generator. It prepares the schema, starts the workers, starts runs, kills workers when asked, samples the machine and the database once a second, and writes the results. |
 | `worker.py` | One worker process, started by `run.py`. |
 | `workloads.py` | The support workflow and its scripted model, and the leads given to the reference application. |
-| `results/` | The summary each test on the documentation page printed, and its figures as JSON (without the samples per second). The files named `before-fix-` come from the two tests that found the bugs, before they were fixed. |
+| `results/` | The summary each test on the documentation page printed, and its figures as JSON (without the samples per second). The files named `0.1.1-` are the same tests on version 0.1.1, before the work on the time per step, and those named `before-fix-` come from the two tests that found the bugs in 0.1.1, before they were fixed. |
 
 ## Before you start
 
@@ -41,9 +41,13 @@ LT="uv run python scripts/loadtest/run.py"
 
 # Support workflow, one run at a time, 1-second model calls
 $LT --workload support --inflight 1 --duration 60 --warmup 10
-# 100 and 500 runs open
+# 100, 500 and 1,000 runs open
 $LT --workload support --inflight 100 --duration 75 --warmup 15
 $LT --workload support --inflight 500 --duration 90 --warmup 20
+$LT --workload support --inflight 1000 --duration 90 --warmup 20
+# The same with model calls that take between 0.5 and 1.5 seconds
+$LT --workload support --inflight 100 --duration 75 --warmup 15 --model-jitter 0.5
+$LT --workload support --inflight 500 --duration 90 --warmup 20 --model-jitter 0.5
 # 5,000 runs open, reached over 60 seconds, 20-second model calls
 $LT --workload support --inflight 5000 --ramp 60 --duration 200 --warmup 100 --model-latency 20 --drain-timeout 180
 # A burst of 5,000 runs started at once
@@ -60,3 +64,8 @@ $LT --workload leads --inflight 400 --ramp 30 --duration 150 --warmup 45 --model
 Each test prints a summary and writes it, with the figures and one sample per second, to
 `scripts/loadtest/out/` (`--out` names the file). The workers' logs and their samples
 are in the same folder.
+
+The workers look at the queue and claim runs as `honeyguide worker` does by default:
+about every 50 ms, at most 8 runs at a time. `--poll-interval` and `--claim-batch`
+change both. `--poll-interval 0.5 --claim-batch 1250` comes close to how version 0.1.1
+claimed runs: every free slot, about every half second.

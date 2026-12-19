@@ -259,9 +259,9 @@ class _Batcher:
                     entry = self._waiting.popleft()
                     batch.append(entry)
                     size += len(entry.params)
-                # Rows are locked in run id order in every batch, so that two statements that
-                # lock several runs cannot wait for each other. The sort is stable: the writes
-                # of one run keep their order.
+                # Rows are locked in run id order in every batch, so that two transactions
+                # that lock several runs cannot deadlock. The sort is stable: the writes of
+                # one run keep their order.
                 batch.sort(key=lambda entry: entry.key)
                 await self._send(batch)
         except BaseException as exc:
@@ -646,7 +646,7 @@ class RunStore:
         params = {"owner": owner, "expires": self.clock.now() + lease_seconds}
         if self.db.dialect == "postgres":
             # Lock the rows in run id order, the order batched writes lock them in (see
-            # _Batcher), so that the heartbeat and a batch never wait for each other.
+            # _Batcher), so that the heartbeat and a batch cannot deadlock.
             rows = await self.db.fetch_all(
                 """
                 WITH mine AS (

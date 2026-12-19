@@ -26,7 +26,7 @@ through the same pages.
 | Column | What it holds |
 |---|---|
 | `run_id`, `seq` | The run, and the entry's place in it: 1, 2, 3, with no gaps. Together they are the key. |
-| `ts` | When the entry was written, in seconds since 1970, by the clock of the worker that wrote it. |
+| `ts` | When the event happened, in seconds since 1970, by the clock of the worker that wrote it. The events that announce a start are written with the run's next write, up to about 50 ms later ([Execution lifecycle](lifecycle.md#claim)). |
 | `type` | What happened: `run.started`, `call.completed` and the other [events of a run](lifecycle.md#the-events-of-a-run). |
 | `visit` | The node visit the entry belongs to, such as `2.0:assigner`, the node `assigner` in cycle 2, or empty for an event of the whole run. |
 | `payload` | The details as JSON: a call's kind, name, input and result, a node's update, a checkpoint's number. |
@@ -68,6 +68,12 @@ Postgres), so nothing depends on one dialect.
 - **Only the owner writes.** Every append takes its `seq` from the run's row in the same
   statement or transaction that checks the lease holder and its token. A worker that lost
   its lease cannot add an entry, so entries of two workers never interleave.
+- **Writes of many runs share a commit.** On Postgres, the writes that the runs of one
+  worker make at the same moment go to the database together, one statement each in one
+  transaction, so a busy worker makes one round trip and one commit for many of them.
+  Each statement still checks its own run's lease: a write whose lease is gone is refused
+  alone, and so is a value the database refuses. A write returns only once the commit it
+  shares has been made.
 - **Nothing is rewritten.** A database trigger refuses an update of a journal row, on
   Postgres and on SQLite. On Postgres it refuses a delete too, unless the session opts in
   with `honeyguide.allow_journal_delete`, which nothing in this release does.

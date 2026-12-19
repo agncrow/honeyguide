@@ -348,8 +348,12 @@ class RunEnv:
         if not self._deferred and not self.write_order.locked():
             return await self.store.append(self.lease, event)
         async with self.write_order:
-            events = [*self.take_deferred(), event]
-            return (await self.store.append_many(self.lease, events))[-1]
+            deferred = self.take_deferred()
+            try:
+                return (await self.store.append_many(self.lease, [*deferred, event]))[-1]
+            except Exception:
+                self._put_back(deferred)
+                raise
 
     def defer(self, event_type: EventType | str, visit: str | None, payload: Mapping[str, Any]) -> float:
         """Record an event about the engine's own progress, to be written with the next write.
@@ -376,7 +380,8 @@ class RunEnv:
             task.add_done_callback(self._background.discard)
 
     async def _flush_quietly(self) -> None:
-        # A lost lease or a database error is reported by the run's own next write.
+        # A lost lease or a database error is reported by the run's own next write, which
+        # carries the events this write could not.
         with contextlib.suppress(Exception):
             await self.flush()
 
@@ -393,6 +398,10 @@ class RunEnv:
         events, self._deferred = self._deferred, []
         return events
 
+    def _put_back(self, events: list[NewEvent]) -> None:
+        # The write that carried them failed: the run's next write carries them instead.
+        self._deferred[:0] = events
+
     async def flush(self) -> None:
         """Write the deferred events now, before a write that cannot carry them."""
         if not self._deferred and not self.write_order.locked():
@@ -400,7 +409,11 @@ class RunEnv:
         async with self.write_order:
             events = self.take_deferred()
             if events:
-                await self.store.append_many(self.lease, events)
+                try:
+                    await self.store.append_many(self.lease, events)
+                except Exception:
+                    self._put_back(events)
+                    raise
 
     def spend(self, usage: BudgetUsage) -> None:
         self.spent.tokens += usage.tokens

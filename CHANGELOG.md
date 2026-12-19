@@ -4,6 +4,44 @@ All notable changes to Honeyguide are recorded here. The project follows
 [semantic versioning](https://semver.org/); before 1.0, minor versions may change public
 interfaces.
 
+## Unreleased
+
+### Less time per step
+
+On the load-test machine, the framework's time per step with 500 runs open fell from 209
+to 14 ms at the median, while the machine was 36% busy instead of 83%, and four workers
+with one Postgres database carried 307 runs a second with 1,000 runs open, where 0.1.1
+managed about 130 at most. The
+[load tests](https://agncrow.github.io/honeyguide/deployment/load-tests/) page has the
+figures before and after.
+
+- On Postgres, the writes that the runs of one worker make at the same moment share one
+  round trip and one commit. Each write still checks its own run's lease: a write whose
+  lease is gone, or whose value the database refuses, fails alone.
+- `run.started`, `superstep.started` and `node.started` are written with the run's next
+  write, or 50 ms later, and keep the time they happened. A run that ends writes its last
+  events and its result in one statement, and a checkpoint is one statement too.
+- A statement outside a transaction is sent without `BEGIN` and `COMMIT`, and a
+  connection goes back to the pool without a reset of its session. Pass
+  `reset_connections=True` to `connect` if your own code uses `SET`, `LISTEN` or
+  session-level advisory locks on the same database.
+- `Database.fetch_many(sql, params)` runs a statement once for each set of parameters,
+  all or nothing, in one round trip on Postgres.
+- Workers look at the queue about every 50 ms instead of every 500 ms, at slightly random
+  moments, and take at most 8 runs at each look (`claim_batch=`, `--claim-batch`), so
+  runs that start together spread over the workers instead of moving in step in one of
+  them. An idle worker thus looks at the queue about 20 times a second; in the load
+  tests, four idle workers kept 2% of a core of Postgres busy. `--poll-interval 0.5`
+  restores the old pace.
+- A look at the queue counts the executing runs only of tenants that have a concurrency
+  limit. Runs whose worker died are looked for every 5 seconds or so, a sixth of the
+  lease, because that look reads every running run; they are then taken over a batch at
+  a time.
+- A heartbeat locks a worker's runs in the order shared writes lock them, so the two
+  cannot deadlock.
+- Smaller savings: SQL texts are converted once, the JSON schema of a model is built once
+  per class, and JSON values that are already plain are not walked again.
+
 ## 0.1.1 - 2026-12-19
 
 ### A durable run with nothing to set up

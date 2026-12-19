@@ -19,7 +19,7 @@ on Python 3.11 and 3.13. Some of them kill real worker processes.
 | A step or a tool marked `idempotent=False` that was in flight is not made again. The run ends as `escalated`. | The step or tool is declared with `idempotent=False`. | `test_durability.py`, for a step; a tool goes through the same check |
 | A node that finished before a crash is not executed again, also in a parallel branch. | Its cycle was committed, or the node's own completion was journaled. | `test_durability.py` |
 | Only one worker holds the lease of a run at a time. | The workers share the database. | `test_store.py` |
-| A worker that lost its lease cannot change the run: every write to the journal, the checkpoint and the pins names the lease and its token, each new claim raises the token, and a write with an old token is refused. | The workers share the database. | `test_store.py` |
+| A worker that lost its lease cannot change the run: every write to the journal, the checkpoint and the pins names the lease and its token, each new claim raises the token, and a write with an old token is refused, also when it shares a commit with the writes of other runs. | The workers share the database. | `test_store.py` |
 | A run whose worker died is taken over by another worker and continues from the journal. | Once the lease has expired, 30 seconds after the last heartbeat by default, by the clock of the worker that takes the run over. Keep the workers' clocks in sync. | `test_crash_in_processes.py`, `crash_and_resume.py` |
 | A run that waits holds no worker, and its wait survives restarts. | Always. | `test_waits.py` |
 | A signal sent before the run waits for it is kept, and one with the same `dedupe_key` is delivered once. | Always. | `test_waits.py` |

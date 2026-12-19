@@ -2,24 +2,24 @@
 
 | | |
 |---|---|
-| Runs | 18 started: 18 completed |
-| Throughput | 0.3 runs/s, 0.8 model calls/s, 8 journal events/s (steady 50.1 s) |
-| Run latency | p50 3.48 s, p95 3.51 s, p99 3.52 s (of which waiting for the model 3.0 s) |
-| Queue wait | p50 0.39 s, p95 0.42 s, p99 0.42 s |
-| Framework time per superstep | p50 10 ms, p95 22 ms, p99 24 ms |
-| Per run | 3.0 supersteps, 3.0 model calls, 27.0 journal events, 21,390 journal bytes |
-| Database | 67 transactions/s, 9 rows inserted/s, 0.01 MB/s WAL, 10 connections |
-| CPU, % of one core | Postgres 2, workers 2, load generator 1; whole machine 2% busy |
+| Runs | 20 started: 20 completed |
+| Throughput | 0.3 runs/s, 1.0 model calls/s, 9 journal events/s (steady 50 s) |
+| Run latency | p50 3.08 s, p95 3.10 s, p99 3.11 s (of which waiting for the model 3.0 s) |
+| Queue wait | p50 0.01 s, p95 0.03 s, p99 0.03 s |
+| Framework time per superstep | p50 6 ms, p95 13 ms, p99 16 ms |
+| Per run | 3.0 supersteps, 3.0 model calls, 27.0 journal events, 20,480 journal bytes |
+| Database | 103 transactions/s, 10 rows inserted/s, 0.04 MB/s WAL, 11 connections |
+| CPU, % of one core | Postgres 2, workers 5, load generator 1; whole machine 2% busy |
 | Runs in flight | 1 executing, 0 queued (mean) |
 | Correctness | runs completed twice 0 |
 
 | calls | total s | mean ms | statement |
 |---:|---:|---:|---|
-| 516 | 0.0 | 0.064 | `WITH running AS ( SELECT tenant_id, COUNT(*) AS c FROM hg_runs WHERE status = $5 AND lease_expires_at >= $1 GR` |
-| 360 | 0.0 | 0.056 | `WITH bump AS ( UPDATE hg_runs SET next_seq = next_seq + $8, updated_at = $1 WHERE run_id = $2 AND lease_owner ` |
-| 2,118 | 0.0 | 0.005 | `RESET ALL` |
-| 2,118 | 0.0 | 0.003 | `SELECT pg_advisory_unlock_all()` |
-| 90 | 0.0 | 0.041 | `UPDATE hg_runs SET next_seq = next_seq + $1, updated_at = $2 WHERE run_id = $3 AND lease_owner = $4 AND lease_` |
-| 49 | 0.0 | 0.061 | `UPDATE hg_runs SET status = $5, lease_owner = $1, lease_token = lease_token + $6, lease_expires_at = $2, attem` |
-| 260 | 0.0 | 0.01 | `SELECT * FROM hg_schedules WHERE enabled = $3 AND next_fire_at <= $1 ORDER BY next_fire_at LIMIT $2` |
-| 108 | 0.0 | 0.018 | `INSERT INTO hg_journal (run_id, seq, ts, type, visit, payload) VALUES ($1, $2, $3, $4, $5, $6)` |
+| 4,911 | 0.1 | 0.029 | `WITH cand AS ( SELECT r.run_id, r.tenant_id, r.priority, r.created_at, ROW_NUMBER() OVER ( PARTITION BY r.tena` |
+| 400 | 0.0 | 0.051 | `WITH bump AS ( UPDATE hg_runs SET next_seq = next_seq + $8, updated_at = $1 WHERE run_id = $2 AND lease_owner ` |
+| 40 | 0.0 | 0.082 | `WITH cur AS ( SELECT pins FROM hg_runs WHERE run_id = $1 AND lease_owner = $2 AND lease_token = $3 FOR UPDATE ` |
+| 7 | 0.0 | 0.458 | `WITH RECURSIVE typeinfo_tree( oid, ns, name, kind, basetype, elemtype, elemdelim, range_subtype, attrtypoids, ` |
+| 40 | 0.0 | 0.076 | `WITH bump AS ( UPDATE hg_runs SET next_seq = next_seq + $10, updated_at = $1, checkpoint = jsonb_set($2::jsonb` |
+| 20 | 0.0 | 0.113 | `WITH bump AS ( UPDATE hg_runs SET next_seq = next_seq + $1, updated_at = $2, checkpoint = COALESCE(jsonb_set($` |
+| 250 | 0.0 | 0.009 | `SELECT * FROM hg_schedules WHERE enabled = $3 AND next_fire_at <= $1 ORDER BY next_fire_at LIMIT $2` |
+| 54 | 0.0 | 0.028 | `WITH cand AS ( SELECT r.run_id, r.tenant_id, r.priority, r.created_at, ROW_NUMBER() OVER ( PARTITION BY r.tena` |

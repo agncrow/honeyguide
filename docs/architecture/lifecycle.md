@@ -33,7 +33,10 @@ code can still be running until its next write or heartbeat, so a call can be ma
 [Ownership, commits and execution](guarantees.md#ownership-commits-and-execution) says
 what holds.
 
-The worker writes `run.started`, with its id and the number of the attempt.
+The worker records `run.started`, with its id and the number of the attempt. This event,
+`superstep.started` and `node.started` below are written together with the run's next
+write, or 50 ms later if nothing else is written by then. Each keeps the time it happened,
+and each saves a round trip and a commit.
 
 ## Parallel execution cycles
 
@@ -63,9 +66,10 @@ the journal, and the call that waited now gets its answer.
 
 ## Crashes
 
-When a worker dies, nothing is written. Its lease expires, and another worker claims the
-run and starts a new attempt. The cycle that was interrupted runs again, and its calls
-are answered from the journal where they completed:
+When a worker dies, nothing is written, and the started events it had not written yet are
+lost with it. Its lease expires, and another worker claims the run and starts a new
+attempt. The cycle that was interrupted runs again, and its calls are answered from the
+journal where they completed:
 
 | Where the worker was | What the next attempt does |
 |---|---|

@@ -37,8 +37,12 @@ Postgres needs the `postgres` extra, which installs the asyncpg driver:
 ([Installation](../getting-started/installation.md#extras)).
 
 **Connections.** Each process opens a pool of one to ten connections, with a timeout of
-60 seconds per statement. To change the pool, open the database yourself and hand it to
-the runtime:
+60 seconds per statement. A statement that runs alone is sent without `BEGIN` and
+`COMMIT`, and a connection goes back to the pool without a reset of its session, which
+saves up to three round trips per write. Honeyguide never changes the settings of a
+session, so its own statements need no reset. If your code runs `SET`, `LISTEN` or
+session-level advisory locks on the same database object, pass `reset_connections=True`
+to `connect`. To change the pool, open the database yourself and hand it to the runtime:
 
 ```python
 from honeyguide.core.db import connect

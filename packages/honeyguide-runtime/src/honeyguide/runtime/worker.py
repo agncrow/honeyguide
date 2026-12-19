@@ -30,8 +30,15 @@ __all__ = ["Worker"]
 
 log = logging.getLogger("honeyguide.runtime.worker")
 
-EXPIRED_CHECK_SECONDS = 1.0
-"""How often a polling worker looks for runs whose worker died."""
+
+def expired_check_interval(lease_seconds: float) -> float:
+    """Seconds between two looks of a polling worker for the runs of dead workers.
+
+    A sixth of a lease, at least one second: 5 seconds for the default lease of 30. Such a
+    look reads every running run, so it costs far more than the other looks at the queue,
+    and a run whose worker died has waited a whole lease by then anyway.
+    """
+    return max(1.0, lease_seconds / 6)
 
 
 @dataclass
@@ -75,7 +82,8 @@ class Worker:
         self.run_schedules = run_schedules
         self.schedule_interval = schedule_interval
         self.default_tenant_concurrency = default_tenant_concurrency
-        self._expired_checked = float("-inf")
+        self._expired_due = float("-inf")
+        self._more_expired = False
         self._active: dict[str, _Active] = {}
         self._stop = asyncio.Event()
         self.executed = 0
@@ -138,20 +146,25 @@ class Worker:
         if free <= 0:
             return 0
         settings = self.runtime.settings
-        # Runs whose worker died are looked for once a second: that takes a look at every
-        # running run, and their leases run for many seconds anyway.
+        # Runs whose worker died are looked for now and then (expired_check_interval), at
+        # moments that vary so that workers do not look together. A full batch from such a
+        # look may have left more of them, so the next look includes them too: the runs of
+        # a dead worker are taken over batch after batch, not one batch per interval.
         now = asyncio.get_running_loop().time()
-        include_expired = batch is None or now - self._expired_checked >= EXPIRED_CHECK_SECONDS
+        include_expired = batch is None or self._more_expired or now >= self._expired_due
         if include_expired:
-            self._expired_checked = now
+            interval = expired_check_interval(settings.lease_seconds)
+            self._expired_due = now + interval * random.uniform(0.75, 1.25)
+        limit = free if batch is None else min(free, batch)
         leases = await self.runtime.store.claim(
             self.owner,
-            limit=free if batch is None else min(free, batch),
+            limit=limit,
             include_expired=include_expired,
             lease_seconds=settings.lease_seconds,
             workflows=self.workflows if self.workflows is not None else self.runtime.registry.workflows(),
             default_max_concurrency=self.default_tenant_concurrency,
         )
+        self._more_expired = include_expired and len(leases) >= limit
         for lease in leases:
             self._spawn(lease)
         return len(leases)

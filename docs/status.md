@@ -256,8 +256,8 @@ production yet. Each guide ends with the limits of its area. The ones that matte
 | Area | Limit | More |
 |---|---|---|
 | Durable execution | A step or tool that was in flight when its worker died runs again. A governed write is checked against the target before it is sent again. | [Workflows](guides/workflows.md#limits) |
-| Durable execution | Workers look at the queue every half second by default. Nothing wakes them. | [Workflows](guides/workflows.md#limits) |
-| Durable execution | Under load on one machine with four cores, the framework added 58 to 209 ms per step at the median, far more than the 10 ms it aims for. | [Load tests](deployment/load-tests.md#where-the-time-goes) |
+| Durable execution | Workers look at the queue about every 50 ms by default. Nothing wakes them sooner. | [Workflows](guides/workflows.md#limits) |
+| Durable execution | Under load on one machine with four cores, the framework added 11 to 22 ms per step at the median and 21 to 65 ms at the 95th percentile, more than the 10 ms it aims for. | [Load tests](deployment/load-tests.md#where-the-time-goes) |
 | Durable execution | Only single calls may run side by side in a node. Chains of calls belong in nodes of their own. | [Workflows](guides/workflows.md#calls-side-by-side) |
 | Agents | Trust labels are kept per node visit, not per value. That errs on the side of asking a person. | [Agents](guides/agents.md#limits) |
 | Agents | What leaves a quarantine block or crosses a constrained handoff is checked for its shape, not for its truth. | [Safe actions](guides/write-back.md#constrained-values) |

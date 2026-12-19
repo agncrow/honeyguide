@@ -54,8 +54,13 @@ when the other dies, and size `--concurrency` and the connection pool together (
 [Connections](database.md#connecting)). [Load tests](load-tests.md) shows how many runs
 four workers and one database carried on one machine, and what limited them.
 
-Workers look at the queue every half second by default; nothing wakes them sooner. A run
-started by your application therefore begins within about that time.
+Workers look at the queue about every 50 ms by default, at slightly random moments so
+that workers started together do not look at the same time; nothing wakes them sooner. A
+run started by your application therefore begins within about 75 ms. At each look a
+worker takes at most `--claim-batch` runs, 8 by default, and looks again soon after a
+full batch. A burst of runs is thus spread over the workers instead of going to the first
+one that looks, and runs that start together do not run in step in one worker, where
+each would wait for the work of the others at every step.
 
 ## Stopping a worker
 
@@ -69,11 +74,13 @@ kills the process, for example `terminationGracePeriodSeconds` in Kubernetes.
 ## When a worker dies
 
 A worker renews its leases every 10 seconds. When it dies, its leases run out after 30
-seconds and other workers take the runs over. A worker claims as many runs as it has
-free slots, so one worker can take all the runs of a dead one. A worker that lost a lease
-cannot write to the run any more, so one that was only slow cannot spoil a run that
-another worker took. Its code may still be running until its next write or heartbeat, so
-a call can be made twice ([Ownership, commits and execution](../architecture/guarantees.md#ownership-commits-and-execution)).
+seconds and other workers take the runs over. Workers look for such runs every 5
+seconds or so, a sixth of the lease, because such a look reads every running run. The
+first worker to look takes them a batch at a time and looks again soon while it finds
+full batches, so it can take all the runs of a dead worker within a second. A worker
+that lost a lease cannot write to the run any more, so one that was only slow cannot
+spoil a run that another worker took. Its code may still be running until its next
+write or heartbeat, so a call can be made twice ([Ownership, commits and execution](../architecture/guarantees.md#ownership-commits-and-execution)).
 [Reliability guarantees](../architecture/guarantees.md) lists what holds after a crash, and
 `RuntimeSettings(lease_seconds=..., heartbeat_seconds=...)` changes the times.
 

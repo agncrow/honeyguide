@@ -479,3 +479,42 @@ async def test_a_node_that_writes_nothing_for_a_while_still_shows_up_soon(runtim
 
     assert types[-3:] == ["run.started", "superstep.started", "node.started"]
     assert (await drive).status is RunStatus.COMPLETED
+
+
+async def test_started_events_whose_write_failed_go_with_the_next_write(
+    runtime: Runtime, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import asyncio
+
+    from honeyguide.runtime.context import DEFER_SECONDS
+
+    release = asyncio.Event()
+
+    async def waits(ctx: Context, state: State) -> dict[str, Any]:
+        await release.wait()
+        return {"value": await add_one(ctx, state.value)}
+
+    graph = Graph("flaky", State)
+    graph.add_node("waits", waits)
+    graph.add_edge(START, "waits")
+    graph.add_edge("waits", END)
+    runtime.register(graph)
+    record = await runtime.start("flaky", {}, scope=SCOPE)
+    append_many = runtime.store.append_many
+    failed: list[list[str]] = []
+
+    async def fails_once(lease: Any, events: Any) -> Any:
+        if not failed:
+            failed.append([event.type for event in events])
+            raise ConnectionError("the database went away for a moment")
+        return await append_many(lease, events)
+
+    monkeypatch.setattr(runtime.store, "append_many", fails_once)
+    drive = asyncio.create_task(runtime.drive(record.run_id))
+    await asyncio.sleep(DEFER_SECONDS * 4)  # the write in the background fails meanwhile
+    release.set()
+
+    assert (await drive).status is RunStatus.COMPLETED
+    assert failed == [["run.started", "superstep.started", "node.started"]]
+    types = [event.type for event in await runtime.events(record.run_id)]
+    assert types[1:5] == ["run.started", "superstep.started", "node.started", "call.started"]
