@@ -19,7 +19,7 @@ import click
 from pydantic import ValidationError
 
 from honeyguide.core.canonical import to_jsonable
-from honeyguide.core.db import Database, connect
+from honeyguide.core.db import DATABASE_URL_VARIABLE, DEFAULT_DATABASE_URL, Database, connect
 from honeyguide.core.errors import HoneyguideError
 from honeyguide.core.scope import Principal, Scope
 from honeyguide.core.trace import Trace
@@ -28,7 +28,8 @@ from honeyguide.runtime import Runtime
 P = ParamSpec("P")
 R = TypeVar("R")
 
-DATABASE_VARIABLE = "HONEYGUIDE_DATABASE_URL"
+DATABASE_VARIABLE = DATABASE_URL_VARIABLE
+DEFAULT_DATABASE_FILE = DEFAULT_DATABASE_URL.removeprefix("sqlite:///")
 SCHEMA_VARIABLE = "HONEYGUIDE_DATABASE_SCHEMA"
 APP_VARIABLE = "HONEYGUIDE_APP"
 
@@ -134,16 +135,33 @@ def database_options(command: Callable[P, R]) -> Callable[P, R]:
         envvar=DATABASE_VARIABLE,
         metavar="URL",
         help="The database: postgresql://user:password@host/name or sqlite:///file.db. "
-        f"Read from {DATABASE_VARIABLE} when the option is not given.",
+        f"Read from {DATABASE_VARIABLE} when the option is not given, and {DEFAULT_DATABASE_FILE} "
+        "in the current folder when neither is set.",
     )
     return url(schema(command))
 
 
+def _default_url(*, create: bool) -> str:
+    if not create and not Path(DEFAULT_DATABASE_FILE).is_file():
+        raise CliError(
+            f"there is no {DEFAULT_DATABASE_FILE} in this folder: run the command where your runs "
+            f"are kept, give --db, or set {DATABASE_VARIABLE}"
+        )
+    return DEFAULT_DATABASE_URL
+
+
 @asynccontextmanager
-async def open_database(url: str | None, schema: str | None = None) -> AsyncIterator[Database]:
-    """Open the database a command works on, and close it afterwards."""
-    if not url:
-        raise CliError(f"this command needs a database: give --db or set {DATABASE_VARIABLE}")
+async def open_database(
+    url: str | None, schema: str | None = None, *, create: bool = False
+) -> AsyncIterator[Database]:
+    """Open the database a command works on, and close it afterwards.
+
+    Without a URL the command works on ``honeyguide.db`` in the current folder, the file
+    that ``Runtime.open()`` uses when it is given no database. Only a command that sets the
+    database up passes ``create``; the others report a missing file instead of creating an
+    empty one.
+    """
+    url = url or _default_url(create=create)
     if schema and not url.startswith(("postgresql://", "postgres://")):
         raise CliError("--schema applies to Postgres only")
     database = connect(url, schema=schema) if schema else connect(url)

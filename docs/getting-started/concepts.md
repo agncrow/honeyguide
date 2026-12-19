@@ -86,7 +86,8 @@ Memory
 ## Running
 
 Runtime
-:   Executes workflows on a database: `Runtime.open(url)`, then `migrate`, `register`,
+:   Executes workflows on a database: `Runtime.open()`, which keeps runs in the SQLite
+    file `honeyguide.db` and sets it up unless given another database, then `register`,
     `start` or `run`, `signal` and `trace`.
 
 Run
@@ -111,7 +112,7 @@ Signal
 Execution identity and tenant scope
 :   A `Scope`: the tenant a run belongs to and the principal it acts for. Every call
     carries it. Policy, access to memory, budgets and the limits of a tenant are decided
-    on it.
+    on it. A run started without one belongs to the tenant `default`.
 
 Budget
 :   Limits on iterations, time, tokens, cost, tool calls and model calls, for an agent or

@@ -30,8 +30,9 @@ pip install honeyguide-runtime
 pip install "honeyguide-runtime[postgres]"  # with the Postgres driver
 ```
 
-SQLite is built in and is enough for development, tests and examples. Postgres is the
-database for production. Most projects install
+SQLite is built in and needs no server: `Runtime.open()` keeps the journal in a SQLite
+file that it sets up itself, which is enough on one machine. Postgres is the database
+for a service with many workers. Most projects install
 [`honeyguide`](https://pypi.org/project/honeyguide/), which brings every Honeyguide
 package and the `honeyguide` command, including `honeyguide worker`.
 
@@ -46,7 +47,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from honeyguide.core import END, START, Context, Graph, Scope, step
+from honeyguide.core import END, START, Context, Graph, step
 from honeyguide.runtime import Runtime
 
 
@@ -80,11 +81,12 @@ async def main() -> None:
     graph.add_edge("price", "approve")
     graph.add_edge("approve", END)
 
-    runtime = await Runtime.open("sqlite:///orders.db")  # or a postgresql:// URL
-    await runtime.migrate()
+    # The journal is the SQLite file honeyguide.db, created and set up on first use.
+    # Runtime.open("postgresql://...") puts it in Postgres instead.
+    runtime = await Runtime.open()
     runtime.register(graph)
 
-    run = await runtime.run("order", {"order_id": "A-100"}, scope=Scope.system("acme"))
+    run = await runtime.run("order", {"order_id": "A-100"})
     print(run.status.value)  # waiting
 
     # Later, from any process: the answer arrives and the run goes on from its checkpoint.

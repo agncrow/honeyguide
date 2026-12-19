@@ -269,7 +269,7 @@ def test_signals_cancel_and_retry_report_what_happened(shell: Shell) -> None:
     assert shell.json("runs", "show", waiting["run_id"])["status"] == "cancelled"
 
 
-def test_mistakes_end_with_exit_code_2(shell: Shell) -> None:
+def test_mistakes_end_with_exit_code_2(shell: Shell, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert "not found" in shell("runs", "show", "run_nope", code=2).output
     assert "needs your application" in shell("worker", "--once", app=False, code=2).output
     assert (
@@ -287,10 +287,11 @@ def test_mistakes_end_with_exit_code_2(shell: Shell) -> None:
         env={"HONEYGUIDE_DATABASE_URL": shell.url},
     )
     assert bad_app.exit_code == 2 and "--app must name a function" in bad_app.output
+    monkeypatch.chdir(tmp_path)  # a folder without honeyguide.db
     no_database = CliRunner().invoke(
         cli, ["runs", "list", "--tenant", "acme"], env={"HONEYGUIDE_DATABASE_URL": ""}
     )
-    assert no_database.exit_code == 2 and "needs a database" in no_database.output
+    assert no_database.exit_code == 2 and "there is no honeyguide.db in this folder" in no_database.output
 
 
 def test_a_result_is_recorded_for_the_router(shell: Shell, tmp_path: Path) -> None:

@@ -20,14 +20,12 @@ from honeyguide.core.graph import END, START, Graph
 from honeyguide.core.handoff import Handoff
 from honeyguide.core.journal import EventType, RunStatus
 from honeyguide.core.llm import ModelGateway
-from honeyguide.core.scope import Scope
+from honeyguide.core.scope import DEFAULT_TENANT, Scope
 from honeyguide.core.trace import Trace
 
 from .runtime import Runtime
 
 __all__ = ["AgentRunState", "run_agent"]
-
-DEFAULT_TENANT = "default"
 
 
 class AgentRunState(BaseModel):
@@ -108,7 +106,6 @@ async def run_agent(
 
     runtime = await Runtime.open("sqlite://", model=gateway)
     try:
-        await runtime.migrate()
         runtime.register(graph)
         record = await runtime.run(
             agent.name,

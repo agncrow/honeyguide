@@ -8,7 +8,7 @@ from typing import Any
 import click
 
 from honeyguide.actions import ApprovalRequest, ApprovalStatus, ApprovalStore
-from honeyguide.core import ControlRecord, ControlStore
+from honeyguide.core import DEFAULT_TENANT, ControlRecord, ControlStore
 
 from .common import (
     CliError,
@@ -62,7 +62,9 @@ def approvals_group() -> None:
 @approvals_group.command("list")
 @app_option
 @database_options
-@click.option("--tenant", required=True, help="The tenant whose requests are listed.")
+@click.option(
+    "--tenant", default=DEFAULT_TENANT, show_default=True, help="The tenant whose requests are listed."
+)
 @click.option(
     "--status",
     type=click.Choice([status.value for status in ApprovalStatus] + ["all"]),
@@ -107,7 +109,9 @@ def list_command(
 @click.argument("approval_id")
 @app_option
 @database_options
-@click.option("--tenant", required=True, help="The tenant the request belongs to.")
+@click.option(
+    "--tenant", default=DEFAULT_TENANT, show_default=True, help="The tenant the request belongs to."
+)
 @click.option("--json", "as_json", is_flag=True, help="Print the request as JSON.")
 @handled
 def show_command(
@@ -135,7 +139,9 @@ def _decide(decision: str) -> Any:
     @click.argument("approval_id")
     @app_option
     @database_options
-    @click.option("--tenant", required=True, help="The tenant the request belongs to.")
+    @click.option(
+        "--tenant", default=DEFAULT_TENANT, show_default=True, help="The tenant the request belongs to."
+    )
     @click.option("--as", "user", required=True, metavar="USER", help="Who decides.")
     @click.option(
         "--role",

@@ -156,12 +156,8 @@ async def test_registry_rules() -> None:
         registry.register(changed)
 
 
-async def test_code_change_without_version_bump_is_reported(db: Any, fake_clock: FakeClock) -> None:
-    first = Runtime(db, clock=fake_clock, settings=RuntimeSettings(on_code_change="error"))
-    await first.migrate()
-    first.register(build_v1())
-    assert await first.verify_versions() == []
-
+def build_v1_changed() -> Graph[V1]:
+    """Version 1 with different code, as if it had been edited without a version bump."""
     changed = build_v1()
 
     async def extra(ctx: Context, state: V1) -> None:
@@ -169,13 +165,46 @@ async def test_code_change_without_version_bump_is_reported(db: Any, fake_clock:
 
     changed.add_node("extra", extra)
     changed.add_edge("finish", "extra")
+    return changed
+
+
+async def test_code_change_without_version_bump_is_reported(db: Any, fake_clock: FakeClock) -> None:
+    first = Runtime(db, clock=fake_clock, settings=RuntimeSettings(on_code_change="error"))
+    await first.migrate()
+    first.register(build_v1())
+    assert await first.verify_versions() == []
+    parked = await first.run("flow", {"lead": "L1"}, scope=SCOPE)
+    assert parked.status is RunStatus.WAITING
 
     strict = Runtime(db, clock=fake_clock, settings=RuntimeSettings(on_code_change="error"))
-    strict.register(changed)
-    with pytest.raises(ConfigurationError, match="different code"):
+    strict.register(build_v1_changed())
+    with pytest.raises(ConfigurationError, match="1 run of that version has not finished"):
         await strict.verify_versions()
 
     lenient = Runtime(db, clock=fake_clock, settings=RuntimeSettings(on_code_change="warn"))
-    lenient.register(changed)
+    lenient.register(build_v1_changed())
     assert len(await lenient.verify_versions()) == 1
     assert await lenient.verify_versions() == []
+
+
+async def test_code_change_with_every_run_finished_is_recorded_quietly(
+    db: Any, fake_clock: FakeClock
+) -> None:
+    """Editing a workflow and running it again, with no run left waiting, is how workflows are written."""
+    first = Runtime(db, clock=fake_clock, settings=RuntimeSettings(on_code_change="error"))
+    await first.migrate()
+    first.register(build_v1())
+    done = await first.run("flow", {"lead": "L1"}, scope=SCOPE)
+    await first.signal(done.run_id, "go")
+    assert (await first.drive(done.run_id)).status is RunStatus.COMPLETED
+
+    edited = Runtime(db, clock=fake_clock, settings=RuntimeSettings(on_code_change="error"))
+    edited.register(build_v1_changed())
+    assert await edited.verify_versions() == []
+
+    # The new code is now the recorded one: a run waiting on it makes the next change unsafe.
+    await edited.run("flow", {"lead": "L2"}, scope=SCOPE)
+    again = Runtime(db, clock=fake_clock, settings=RuntimeSettings(on_code_change="error"))
+    again.register(build_v1())
+    with pytest.raises(ConfigurationError, match="different code"):
+        await again.verify_versions()

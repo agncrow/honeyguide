@@ -172,8 +172,9 @@ record is its recovery log, its audit trail, its trace and its evaluation case.
 | Evaluation and tracing | Suites with pass rates and confidence intervals, a baseline and a gate for CI, recorded runs that become cases, replay, and a page for any run. | `honeyguide-evals` |
 | Model routing | A catalog of models that you own. The router picks a model for each call from measured quality, price, speed and reliability, falls back when a provider fails, and checks each call against the tenant's budget. | `honeyguide-routing` |
 
-Postgres is the only service Honeyguide requires. For an assistant that only reads and
-answers, a lighter framework is enough. Safe actions and evaluation can also be called
+Honeyguide needs no service to start: runs are kept in a SQLite file that it sets up
+itself. In production, Postgres is the only service it requires. For an assistant that
+only reads and answers, a lighter framework is enough. Safe actions and evaluation can also be called
 from code outside a Honeyguide workflow; adapters for other frameworks are planned and
 are not part of this release.
 

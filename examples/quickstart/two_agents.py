@@ -27,7 +27,6 @@ from honeyguide.core import (
     HandoffTarget,
     ModelResponse,
     Prompt,
-    Scope,
     tool,
 )
 from honeyguide.core.testing import ScriptedModel, tool_call
@@ -115,12 +114,9 @@ def scripted_model() -> ScriptedModel:
 
 async def main(database_url: str = "sqlite://") -> None:
     runtime = await Runtime.open(database_url, model=scripted_model())
-    await runtime.migrate()
     runtime.register(build_graph())
 
-    record = await runtime.run(
-        "lead_routing", {"lead_id": "L-1", "company": "Acme GmbH"}, scope=Scope.system("acme")
-    )
+    record = await runtime.run("lead_routing", {"lead_id": "L-1", "company": "Acme GmbH"})
     print(f"status: {record.status.value}")
     print(f"assignment: {(record.result or {}).get('assignment')}")
 

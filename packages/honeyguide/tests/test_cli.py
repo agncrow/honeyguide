@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import importlib
 import os
 import sys
 import uuid
@@ -714,12 +715,83 @@ def test_the_database_can_be_named_in_the_environment(project: Project, database
     assert project.run("eval", "reviews", "list", env=env).output.strip() == "no reviews wait for a person"
 
 
-def test_a_command_that_needs_a_database_says_so(project: Project) -> None:
-    for command in (["db", "migrate"], ["eval", "reviews", "list"], ["eval", "reviews", "show", "review_1"]):
+def test_without_a_database_named_a_command_uses_the_file_in_the_working_folder(project: Project) -> None:
+    for command in (["eval", "reviews", "list"], ["eval", "reviews", "show", "review_1"], ["runs", "list"]):
         result = project.run(*command, code=2)
         assert result.output.strip() == (
-            "Error: this command needs a database: give --db or set HONEYGUIDE_DATABASE_URL"
+            "Error: there is no honeyguide.db in this folder: run the command where your runs are kept, "
+            "give --db, or set HONEYGUIDE_DATABASE_URL"
         )
+    assert not project.file("honeyguide.db").exists()
+
+    # Setting the database up creates the file, the one Runtime.open() uses when it is given no database.
+    assert project.run("db", "migrate").output.startswith("applied 7 migrations:")
+    assert project.file("honeyguide.db").is_file()
+    assert project.run("eval", "reviews", "list").output.strip() == "no reviews wait for a person"
+    assert project.run("runs", "list").output.strip() == "no runs"
+
+
+GREETER = """
+import asyncio
+from typing import Any
+
+from pydantic import BaseModel
+
+from honeyguide.core import END, START, Context, Graph
+from honeyguide.runtime import Runtime
+
+
+class Greeting(BaseModel):
+    name: str
+    text: str = ""
+
+
+async def greet(ctx: Context, state: Greeting) -> dict[str, Any]:
+    return {"text": f"hello {state.name}"}
+
+
+graph = Graph("greet", Greeting)
+graph.add_node("greet", greet)
+graph.add_edge(START, "greet")
+graph.add_edge("greet", END)
+
+
+def build(database):
+    runtime = Runtime(database)
+    runtime.register(graph)
+    return runtime
+
+
+async def script() -> str:
+    runtime = await Runtime.open()
+    runtime.register(graph)
+    run = await runtime.run("greet", {"name": "ada"})
+    await runtime.close()
+    return run.run_id
+"""
+
+
+def test_a_script_and_the_command_line_share_the_file_and_the_default_tenant(project: Project) -> None:
+    """A script that called Runtime.open() leaves honeyguide.db, and the commands find its runs."""
+    module = f"greeter_{uuid.uuid4().hex[:10]}"
+    project.file(f"{module}.py").write_text(GREETER, encoding="utf-8")
+    sys.path.insert(0, str(project.folder))
+    try:
+        script_run = asyncio.run(importlib.import_module(module).script())
+        listed = project.run("runs", "list").output
+        assert script_run in listed and "greet" in listed
+
+        started = project.run(
+            "run", "greet", "--input", '{"name": "linus"}', "--here", "--app", f"{module}:build"
+        )
+        assert "tenant     default, for cli" in started.output
+        assert len(project.run("runs", "list", "--json").output.split('"run_id"')) == 3
+        assert project.run("runs", "list", "--tenant", "acme").output.strip() == "no runs"
+    finally:
+        sys.modules.pop(module, None)
+
+
+def test_a_database_url_that_cannot_be_used_is_refused(project: Project) -> None:
     wrong = project.run("db", "migrate", "--db", "mysql://localhost/x", code=2)
     assert wrong.output.strip() == (
         "Error: unsupported database URL 'mysql://localhost/x': use postgresql:// or sqlite://"

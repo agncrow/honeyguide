@@ -33,10 +33,8 @@ from typing import Annotated, Any
 
 from pydantic import BaseModel
 
-from honeyguide.core import END, START, Context, Graph, RunRecord, Scope, append, step
+from honeyguide.core import END, START, Context, Graph, RunRecord, append, step
 from honeyguide.runtime import Runtime, RuntimeSettings
-
-SCOPE = Scope.system("acme")
 
 
 class State(BaseModel):
@@ -81,7 +79,6 @@ async def open_runtime(workdir: Path) -> Runtime:
     # The default lease is 30 seconds. A short one keeps the demonstration quick.
     settings = RuntimeSettings(lease_seconds=2.0, heartbeat_seconds=0.5)
     runtime = await Runtime.open(f"sqlite:///{workdir / 'journal.db'}", settings=settings)
-    await runtime.migrate()
     runtime.register(build_graph())
     return runtime
 
@@ -92,7 +89,6 @@ async def start_order(runtime: Runtime, workdir: Path) -> RunRecord:
     return await runtime.start(
         "fulfil",
         {"order_id": "A-100", "effects_file": str(workdir / "effects.log")},
-        scope=SCOPE,
         idempotency_key="order-A-100",
     )
 

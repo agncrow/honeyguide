@@ -6,6 +6,25 @@ interfaces.
 
 ## 0.1.1 - unreleased
 
+### A durable run with nothing to set up
+
+- `Runtime.open()` without a URL keeps runs in the SQLite file `honeyguide.db` in the
+  current folder, or in the database that `HONEYGUIDE_DATABASE_URL` names.
+- `Runtime.open()` creates or upgrades the tables of a SQLite database as it opens it.
+  A Postgres database is migrated when `migrate=True` is passed, and `migrate=False`
+  leaves SQLite alone.
+- `scope=` is optional in `start`, `run`, `list_runs`, `publish` and `schedule`. A run
+  started without one belongs to the tenant `default` and acts for the service principal
+  `system`. `RuntimeSettings(default_tenant=None)` makes the scope required.
+- The command line uses `honeyguide.db` in the current folder when no database is named,
+  and the tenant `default` for `run`, `runs list` and the `approvals` commands when
+  `--tenant` is left out.
+- A query on a database that was never migrated fails with an error that names the
+  missing table and says to run `honeyguide db migrate`.
+- A workflow whose code changed without a new version is reported only while runs of
+  that version have not finished, so editing a workflow and running it again no longer
+  prints a warning.
+
 ### Packaging
 
 - The PyPI page of every package has the Honeyguide logo, a longer description, install

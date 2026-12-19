@@ -567,19 +567,28 @@ recording cannot serve it.
 
 ## Databases
 
-SQLite is built in and is meant for development, tests and examples. Postgres is the
-database for production.
+SQLite is built in and needs no server. Postgres is the database for a service with
+many workers or many tenants.
 
 ```python
-runtime = await Runtime.open("sqlite:///honeyguide.db")
+runtime = await Runtime.open()  # HONEYGUIDE_DATABASE_URL, or the file honeyguide.db
+runtime = await Runtime.open("sqlite:///runs.db")
 runtime = await Runtime.open("sqlite://")  # in memory
 runtime = await Runtime.open("postgresql://honeyguide:secret@localhost:5432/honeyguide")
 await runtime.migrate()
 ```
 
+Given no URL, `Runtime.open()` uses the database that `HONEYGUIDE_DATABASE_URL` names,
+and when that is not set, the SQLite file `honeyguide.db` in the current folder, which
+the command line also finds there.
+
 `migrate()` creates or upgrades the schema. It is safe to call from several processes at
-once, so every worker can call it when it starts. The repository's `docker-compose.yml`
-starts a local Postgres:
+once, so every worker can call it when it starts. `Runtime.open()` calls it for a SQLite
+database, which is what makes a script work with no set-up step. It does not call it for
+Postgres, whose tables are usually created once per deploy by `honeyguide db migrate`;
+`Runtime.open(url, migrate=True)` does it anyway, and `migrate=False` leaves SQLite
+alone. A database that was never migrated says so on its first query, with the command
+to run. The repository's `docker-compose.yml` starts a local Postgres:
 
 ```bash
 docker compose up -d postgres
@@ -604,7 +613,8 @@ runtime = await Runtime.open(url, settings=RuntimeSettings(lease_seconds=60, hea
 | `max_call_restarts` | 5 | How often one call may be found in flight after a worker death before it is failed. |
 | `journal_inputs` | `True` | Store call inputs in the journal. Turn off to keep only their hashes. |
 | `default_budget` | none | The run budget when neither the run nor the graph sets one. |
-| `on_code_change` | `"warn"` | What to do when a registered version has different code than the database remembers. |
+| `on_code_change` | `"warn"` | What to do when a registered version has different code than the database remembers while runs of that version have not finished. With every run finished, as while you edit a workflow and run it again, the new code is recorded and nothing is said. |
+| `default_tenant` | `"default"` | The tenant of a run started without `scope=`. `None` makes the scope required ([Security model](../architecture/security.md#who-a-run-acts-for)). |
 
 ## Limits
 

@@ -91,12 +91,20 @@ def _cases() -> list[object]:
     return cases
 
 
+# A database named in the environment would replace the SQLite file a script opens by default.
+_NOT_PASSED_ON = {"HONEYGUIDE_CRASHPOINT", "HONEYGUIDE_DATABASE_URL"}
+
+
+def script_environment() -> dict[str, str]:
+    """The environment an example runs in: this one, without the variables that change what it does."""
+    return {key: value for key, value in os.environ.items() if key not in _NOT_PASSED_ON}
+
+
 def run_example(folder: str, name: str, workdir: Path) -> str:
-    env = {key: value for key, value in os.environ.items() if key != "HONEYGUIDE_CRASHPOINT"}
     result = subprocess.run(
         [sys.executable, str(EXAMPLES_ROOT / folder / f"{name}.py")],
         cwd=workdir,
-        env=env,
+        env=script_environment(),
         capture_output=True,
         text=True,
         timeout=150,
@@ -144,7 +152,13 @@ def test_the_quick_look_in_the_readme_runs(tmp_path: Path) -> None:
     script = tmp_path / "quick_look.py"
     script.write_text(code)
     result = subprocess.run(
-        [sys.executable, str(script)], cwd=tmp_path, capture_output=True, text=True, timeout=60, check=False
+        [sys.executable, str(script)],
+        cwd=tmp_path,
+        env=script_environment(),
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.splitlines() == ["category='billing' refund=True", "waiting", "completed True"]
@@ -190,7 +204,13 @@ def test_the_first_agent_runs_as_shown_for_every_provider(name: str, tmp_path: P
     script = tmp_path / f"{name}.py"
     script.write_text(source.replace(line, PROVIDER_SCRIPTED_MODEL))
     result = subprocess.run(
-        [sys.executable, str(script)], cwd=tmp_path, capture_output=True, text=True, timeout=60, check=False
+        [sys.executable, str(script)],
+        cwd=tmp_path,
+        env=script_environment(),
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.splitlines() == [

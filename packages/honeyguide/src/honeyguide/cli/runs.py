@@ -10,7 +10,7 @@ from typing import Any
 
 import click
 
-from honeyguide.core import RunRecord, RunStatus, Scope
+from honeyguide.core import DEFAULT_TENANT, RunRecord, RunStatus, Scope
 from honeyguide.core.trace import Trace
 from honeyguide.evals import diff_summary, render_diff
 from honeyguide.evals.targets import EVIDENCE_KINDS
@@ -84,7 +84,7 @@ def _scope_or_none(tenant: str | None) -> Scope | None:
 @click.argument("workflow")
 @app_option
 @database_options
-@click.option("--tenant", required=True, help="The tenant the run is made for.")
+@click.option("--tenant", default=DEFAULT_TENANT, show_default=True, help="The tenant the run is made for.")
 @click.option("--input", "input_text", metavar="JSON", help="The input of the run, as JSON or @FILE.")
 @click.option(
     "--as", "user", metavar="USER", help="The person the run is made for. The command line itself by default."
@@ -195,7 +195,7 @@ def runs_group() -> None:
 @runs_group.command("list")
 @app_option
 @database_options
-@click.option("--tenant", required=True, help="The tenant whose runs are listed.")
+@click.option("--tenant", default=DEFAULT_TENANT, show_default=True, help="The tenant whose runs are listed.")
 @click.option(
     "--status", type=click.Choice([status.value for status in RunStatus]), help="Only runs in this status."
 )

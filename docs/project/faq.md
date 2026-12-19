@@ -27,14 +27,18 @@ what is not, and the known limits.
 
 ## Is there a server to run?
 
-No. Honeyguide is a library that your application and your workers import, and Postgres
-is the only service it needs. A gateway service for model calls is optional.
+No. Honeyguide is a library that your application and your workers import. To start, it
+needs no service at all: runs are kept in a SQLite file that it sets up itself. In
+production, Postgres is the only service it needs. A gateway service for model calls is
+optional.
 [Deploying Honeyguide](../deployment/index.md) shows the parts.
 
 ## Which databases does it support?
 
-Postgres for production, and SQLite for development, tests and examples. Both run the
-same code. pgvector is optional and gives memory vector search inside Postgres.
+SQLite, which needs no server and keeps runs durable on one machine, and Postgres, for a
+service with many workers, several machines or many tenants. Both run the same code.
+pgvector is optional and gives memory vector search inside Postgres.
+[Database](../deployment/database.md#postgres-and-sqlite) compares them.
 
 ## Which models can I use?
 

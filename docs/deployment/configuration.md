@@ -8,7 +8,7 @@ read a few environment variables.
 
 | Variable | Read by | Holds |
 |---|---|---|
-| `HONEYGUIDE_DATABASE_URL` | the command line | The database URL. Prefer it to `--db`, which other users of the host can read in the process list. |
+| `HONEYGUIDE_DATABASE_URL` | the command line, and `Runtime.open()` when it is given no URL | The database URL. Prefer it to `--db`, which other users of the host can read in the process list. When it is not set either, both use the SQLite file `honeyguide.db` in the current folder. |
 | `HONEYGUIDE_DATABASE_SCHEMA` | the command line | The Postgres schema of the tables. |
 | `HONEYGUIDE_APP` | the command line | Your application, as `module:function`. |
 | `HONEYGUIDE_CRED_<NAME>` | `EnvCredentials` | A connector credential for every tenant. |
@@ -37,7 +37,7 @@ systems. It may be `async`. The function is where the rest of the configuration 
 
 | Object | Configures | Reference |
 |---|---|---|
-| `RuntimeSettings` | Leases, heartbeats, waits, retries of model calls, pinning, what the journal keeps, a default budget, what happens when code changes. | [Workflows](../guides/workflows.md#settings) |
+| `RuntimeSettings` | Leases, heartbeats, waits, retries of model calls, pinning, what the journal keeps, a default budget, what happens when code changes, the tenant of a run started without a scope. | [Workflows](../guides/workflows.md#settings) |
 | `PlaneSettings` | Attempts, timeouts, approvals, blast radius, shadow mode, verification, rate limits and the circuit breaker of writes. | [Write-back](../guides/write-back.md#settings) |
 | `MemorySettings` | Search and ranking, chunk sizes, retention, the detector, vectors, and who may review and erase. | [Memory](../guides/memory.md#settings) |
 | A router configuration file | Providers, the model catalog, routing policy, the circuit breaker, health and the cache, and whether the gateway is in-process or remote. | [Routing](../guides/routing.md#configuration-files) |

@@ -95,7 +95,7 @@ from .provenance import Label, Labeled, Provenance, TrustLevel
 from .quality import DbQualityStore, InMemoryQualityStore, QualityScore, QualityStore
 from .redaction import Redactor
 from .refs import ContextRef
-from .scope import Principal, Scope
+from .scope import DEFAULT_TENANT, Principal, Scope
 from .state import Reducer, add, append, keep_last, merge_dict, union
 from .step import RetryPolicy, StepFunction, step
 from .tools import Tool, tool
@@ -107,6 +107,7 @@ __all__ = [
     "ACTION_SCHEMA_VERSION",
     "CORE_MIGRATIONS",
     "DATA_POLICY",
+    "DEFAULT_TENANT",
     "END",
     "START",
     "TRACE_SCHEMA_VERSION",

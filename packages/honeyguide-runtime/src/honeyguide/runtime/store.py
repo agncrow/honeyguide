@@ -967,6 +967,17 @@ class RunStore:
                 return None
         return str(previous) if previous != code_hash else None
 
+    async def count_unfinished(self, workflow: str, version: str) -> int:
+        """How many runs of a workflow version are queued, running or waiting."""
+        return int(
+            await self.db.fetch_val(
+                "SELECT COUNT(*) FROM hg_runs WHERE workflow = :workflow AND workflow_version = :version "
+                "AND status IN ('queued', 'running', 'waiting')",
+                {"workflow": workflow, "version": version},
+            )
+            or 0
+        )
+
     async def update_graph_version(self, workflow: str, version: str, code_hash: str) -> None:
         await self.db.execute(
             "UPDATE hg_graph_versions SET code_hash = :code_hash WHERE workflow = :workflow AND version = :version",

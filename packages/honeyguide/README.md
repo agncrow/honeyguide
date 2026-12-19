@@ -73,7 +73,7 @@ refund, for days if need be, without holding a process:
 import asyncio
 from typing import Any
 
-from honeyguide.core import END, START, Context, Graph, Scope
+from honeyguide.core import END, START, Context, Graph
 from honeyguide.runtime import Runtime
 
 
@@ -99,12 +99,12 @@ async def main() -> None:
     graph.add_edge("triage", "refund")
     graph.add_edge("refund", END)
 
-    runtime = await Runtime.open("sqlite:///support.db", model=model)
-    await runtime.migrate()
+    # The journal is a SQLite file, honeyguide.db, set up on first use. No server needed.
+    runtime = await Runtime.open(model=model)
     runtime.register(graph)
 
     ticket = {"text": "Order A-100 was charged twice."}
-    run = await runtime.run("support", ticket, scope=Scope.system("acme"))
+    run = await runtime.run("support", ticket)
     print(run.status.value)  # waiting
 
     await runtime.signal(run.run_id, "approval", {"approved": True})
@@ -150,9 +150,10 @@ Pydantic AI and the OpenAI Agents SDK, and covers more of what a production agen
 | Memory and retrieval | A vector database and glue code | `honeyguide-context` |
 | Model routing across providers | A gateway such as LiteLLM | `honeyguide-routing` |
 
-Every part records into the same journal in Postgres, so one record of a run is its
-durability log, its audit trail, its trace and its evaluation case. Postgres is the only
-service Honeyguide requires.
+Every part records into the same journal in your database, so one record of a run is its
+durability log, its audit trail, its trace and its evaluation case. Honeyguide needs no
+service to start, because a SQLite file holds the journal. In production, Postgres is the
+only service it requires.
 
 It is aimed at agents that change real business systems, such as a CRM, a billing system
 or a ticketing system, where a duplicated or wrong write has a cost. If you already use

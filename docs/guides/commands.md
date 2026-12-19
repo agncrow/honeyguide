@@ -20,12 +20,14 @@ Most commands work on a database, and some of them need your code as well.
 
 | Option | Environment variable | What it names |
 |---|---|---|
-| `--db URL` | `HONEYGUIDE_DATABASE_URL` | The database: `postgresql://user:password@host/name` or `sqlite:///file.db`. |
+| `--db URL` | `HONEYGUIDE_DATABASE_URL` | The database: `postgresql://user:password@host/name` or `sqlite:///file.db`. When neither is given, the file `honeyguide.db` in the current folder, which is where `Runtime.open()` keeps runs when it is given no database. |
 | `--schema NAME` | `HONEYGUIDE_DATABASE_SCHEMA` | The Postgres schema that holds the tables. It is created when it does not exist. |
 | `--app MODULE:ATTRIBUTE` | `HONEYGUIDE_APP` | Your application. |
 
 Prefer the environment variable for the database: a password in an option can be read
-in the process list.
+in the process list. Without either, a command that finds no `honeyguide.db` in the
+current folder says so instead of creating an empty one; only `honeyguide db migrate`
+creates it.
 
 The application is a function that takes the opened database and returns a `Runtime`
 with your workflows registered. It may be an `async` function. This is the application
@@ -117,7 +119,7 @@ run run_01a289f9e33271f08e43fb7ee064eb5f: completed
 
 | Option | Meaning |
 |---|---|
-| `--tenant` | The tenant the run is made for. Required. |
+| `--tenant` | The tenant the run is made for, `default` when not given. |
 | `--input` | The input of the run, as JSON or as `@FILE` for JSON in a file. |
 | `--as`, `--role` | The person the run is made for, and a role of that person. `--role` may be given again. Without `--as` the run is made for the command line itself, which shows as `for cli`. |
 | `--key` | Start the run once: a second start with this key returns the first run. |
@@ -188,7 +190,7 @@ run run_01a289f9e57d777197542d6f8b6ee18c: waiting
 
 | Command | Options |
 |---|---|
-| `honeyguide runs list` | `--tenant` (required), `--status` (one of `queued`, `running`, `waiting`, `completed`, `failed`, `stopped`, `escalated`, `cancelled`), `--workflow`, `--limit` (50 by default), `--json` |
+| `honeyguide runs list` | `--tenant` (`default` when not given), `--status` (one of `queued`, `running`, `waiting`, `completed`, `failed`, `stopped`, `escalated`, `cancelled`), `--workflow`, `--limit` (50 by default), `--json` |
 | `honeyguide runs show RUN_ID` | `--tenant`: when given, a run of another tenant is reported as not found. `--json` |
 | `honeyguide runs cancel RUN_ID` | `--tenant` |
 | `honeyguide runs retry RUN_ID` | `--tenant`, `--discard-in-flight` |
@@ -303,9 +305,9 @@ dana rejected apr_0c13dd3a8b7f055ab75225369945ce22: the request is rejected
 
 | Command | Options |
 |---|---|
-| `honeyguide approvals list` | `--tenant` (required), `--status` (`pending` by default, or `approved`, `rejected`, `expired`, `void`, `all`), `--limit` (100 by default), `--json` |
-| `honeyguide approvals show APPROVAL_ID` | `--tenant` (required), `--json` |
-| `honeyguide approvals approve APPROVAL_ID` | `--tenant` and `--as` (both required), `--role`, `--comment` |
+| `honeyguide approvals list` | `--tenant` (`default` when not given), `--status` (`pending` by default, or `approved`, `rejected`, `expired`, `void`, `all`), `--limit` (100 by default), `--json` |
+| `honeyguide approvals show APPROVAL_ID` | `--tenant` (`default` when not given), `--json` |
+| `honeyguide approvals approve APPROVAL_ID` | `--as` (required), `--tenant` (`default` when not given), `--role`, `--comment` |
 | `honeyguide approvals reject APPROVAL_ID` | The same as `approve`. |
 
 `--as` names who decides, and `--role` a role of that person. It may be given again, and

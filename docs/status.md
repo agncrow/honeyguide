@@ -55,7 +55,8 @@ edges, joins, conditional routing, routing from inside a node, fan-out over a li
 typed handoffs, and ready-made sequential, parallel and supervisor shapes.
 
 **Durable execution.** A journal in Postgres or SQLite, a checkpoint after every step,
-and resume after a worker dies. Completed calls are not repeated. Workers with leases
+and resume after a worker dies. `Runtime.open()` with no database keeps the journal in a
+SQLite file and creates its tables, so a durable run needs no set-up step. Completed calls are not repeated. Workers with leases
 and heartbeats. A worker that lost its lease cannot write. Retries with backoff for
 transient failures. A node may start several calls side by side, and each is made once.
 

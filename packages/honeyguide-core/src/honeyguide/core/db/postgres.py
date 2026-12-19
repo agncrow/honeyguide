@@ -8,7 +8,7 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 from ..errors import ConfigurationError
-from .base import Database, Dialect, Params, Row, to_positional
+from .base import Database, Dialect, Params, Row, missing_table, to_positional
 
 __all__ = ["PostgresDatabase"]
 
@@ -95,7 +95,13 @@ class PostgresDatabase(Database):
 
     async def _execute(self, conn: Any, sql: str, params: Params) -> int:
         query, values = to_positional(sql, params)
-        status = await conn.execute(query, *values)
+        try:
+            status = await conn.execute(query, *values)
+        except Exception as exc:
+            problem = _missing_table(exc)
+            if problem is None:
+                raise
+            raise problem from exc
         # asyncpg returns a command tag such as "UPDATE 3" or "INSERT 0 1".
         parts = str(status).split()
         if parts and parts[-1].isdigit():
@@ -104,10 +110,26 @@ class PostgresDatabase(Database):
 
     async def _fetch(self, conn: Any, sql: str, params: Params) -> list[Row]:
         query, values = to_positional(sql, params)
-        rows = await conn.fetch(query, *values)
+        try:
+            rows = await conn.fetch(query, *values)
+        except Exception as exc:
+            problem = _missing_table(exc)
+            if problem is None:
+                raise
+            raise problem from exc
         return [dict(row) for row in rows]
 
     async def advisory_lock(self, key: str) -> None:
         """Take a transaction-scoped advisory lock derived from ``key``."""
         number = int.from_bytes(hashlib.sha256(key.encode()).digest()[:8], "big", signed=True)
         await self.execute("SELECT pg_advisory_xact_lock(:n)", {"n": number})
+
+
+_UNDEFINED_TABLE = "42P01"
+
+
+def _missing_table(exc: Exception) -> ConfigurationError | None:
+    """The error to raise instead of ``exc`` when a Honeyguide table does not exist."""
+    if getattr(exc, "sqlstate", None) != _UNDEFINED_TABLE:
+        return None
+    return missing_table(exc)

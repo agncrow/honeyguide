@@ -1,5 +1,7 @@
 """A first durable workflow: two nodes, one step, and a journal in a SQLite file.
 
+Nothing needs to be set up first: no database server, no migration step and no tenant.
+
 Run it from the repository root::
 
     uv run python examples/quickstart/first_workflow.py
@@ -12,7 +14,7 @@ from typing import Annotated, Any
 
 from pydantic import BaseModel
 
-from honeyguide.core import END, START, Context, Graph, Scope, append, step
+from honeyguide.core import END, START, Context, Graph, append, step
 from honeyguide.runtime import Runtime
 
 
@@ -49,14 +51,13 @@ def build_graph() -> Graph[OrderState]:
     return graph
 
 
-async def main(database_url: str = "sqlite:///quickstart.db") -> None:
-    runtime = await Runtime.open(database_url)
-    await runtime.migrate()
+async def main() -> None:
+    # With no database named, the runs are kept in honeyguide.db in the current folder.
+    # The file and its tables are created the first time.
+    runtime = await Runtime.open()
     runtime.register(build_graph())
 
-    # The scope says which tenant the run belongs to and who it acts for.
-    scope = Scope.system("acme")
-    record = await runtime.run("order", {"order_id": "A-100"}, scope=scope)
+    record = await runtime.run("order", {"order_id": "A-100"})
     print(f"status: {record.status.value}")
     print(f"result: {record.result}")
 

@@ -57,6 +57,7 @@ from honeyguide.core.memory import (
 from honeyguide.core.provenance import Provenance
 from honeyguide.core.redaction import Redactor
 from honeyguide.core.refs import ContextRef
+from honeyguide.core.scope import DEFAULT_TENANT
 from honeyguide.core.step import RetryPolicy, StepFunction
 from honeyguide.core.tools import Tool
 
@@ -114,7 +115,12 @@ class RuntimeSettings(BaseModel):
     version_retry_seconds: float = Field(default=5.0, ge=0)
     """How long a run goes back to the queue when this worker does not have its graph version."""
     on_code_change: Literal["error", "warn", "allow"] = "warn"
-    """What to do when a registered graph version has different code than the database remembers."""
+    """What to do when a registered graph version has different code than the database
+    remembers while runs of that version have not finished."""
+    default_tenant: str | None = Field(default=DEFAULT_TENANT, min_length=1)
+    """The tenant of a run started without ``scope=``. Such a run acts for the service
+    principal ``system``. ``None`` makes ``scope=`` required, which suits a service that
+    serves several tenants: a forgotten scope is then an error, not a run in a shared tenant."""
 
 
 @dataclass

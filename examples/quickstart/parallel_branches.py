@@ -12,7 +12,7 @@ from typing import Annotated, Any, ClassVar
 
 from pydantic import BaseModel
 
-from honeyguide.core import END, START, Command, Context, Graph, Handoff, Scope, Send, append, step
+from honeyguide.core import END, START, Command, Context, Graph, Handoff, Send, append, step
 from honeyguide.runtime import Runtime
 
 
@@ -80,10 +80,9 @@ def build_graph() -> Graph[ResearchState]:
 
 async def main(database_url: str = "sqlite://") -> None:
     runtime = await Runtime.open(database_url)
-    await runtime.migrate()
     runtime.register(build_graph())
 
-    record = await runtime.run("research", {"company": "Acme"}, scope=Scope.system("acme"))
+    record = await runtime.run("research", {"company": "Acme"})
     result = record.result or {}
     print(f"status: {record.status.value}")
     print(f"summary: {result.get('summary')}")

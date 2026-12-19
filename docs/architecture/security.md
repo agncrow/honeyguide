@@ -27,6 +27,12 @@ A `Scope` names the tenant, the person or service the run acts for (`Principal`,
 roles and groups), and optionally one customer account. Your code builds it from an
 authenticated request and passes it when the run starts.
 
+A run started without a scope, as in a script or a service with one customer, belongs to
+the tenant `default` and acts for the service principal `system`. A service that serves
+several tenants should switch that off with `RuntimeSettings(default_tenant=None)`: a
+run started without a scope is then an error instead of a run in a tenant shared by
+every such call.
+
 - The scope is fixed for the life of the run. It is never read from model output.
 - A handoff between agents cannot carry a tenant or a principal. A handoff class with
   such a field is refused when it is defined, and the runtime attaches both itself.
@@ -40,8 +46,9 @@ authenticated request and passes it when the run starts.
   accounts. Asking for another account is an error.
 
 The command line is an operator's tool for people who hold the database URL. It acts for
-the tenant it is given, and commands such as `runs show` and `trace export` reach any
-run when `--tenant` is left out.
+the tenant it is given. `run`, `runs list` and the `approvals` commands use the tenant
+`default` when `--tenant` is left out, and commands such as `runs show` and `trace
+export` reach any run.
 
 ## Where data came from
 

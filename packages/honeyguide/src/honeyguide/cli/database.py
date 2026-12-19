@@ -36,7 +36,8 @@ def migrate_command(db_url: str | None, db_schema: str | None, simulated_crm: bo
 
     Migrations only go forward, and each is applied once. The command can be run again
     at any time, and from several processes at once. On Postgres it also adds the
-    pgvector column of the memory tables when the extension can be used.
+    pgvector column of the memory tables when the extension can be used. Without --db
+    and HONEYGUIDE_DATABASE_URL it creates honeyguide.db in the current folder.
     """
     sets = [
         CORE_MIGRATIONS,
@@ -50,7 +51,7 @@ def migrate_command(db_url: str | None, db_schema: str | None, simulated_crm: bo
         sets.append(SIMCRM_MIGRATIONS)
 
     async def main() -> tuple[list[str], dict[str, int]]:
-        async with open_database(db_url, db_schema) as database:
+        async with open_database(db_url, db_schema, create=True) as database:
             applied = await migrate(database, *sets)
             # The memory store decides about the pgvector column, which no migration can.
             await MemoryStore(database, SystemClock()).migrate()

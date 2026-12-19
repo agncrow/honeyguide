@@ -8,6 +8,7 @@ that exist, the programs on the pages run, and the umbrella page names the versi
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 import sys
@@ -118,8 +119,16 @@ def test_the_program_on_the_page_runs(name: str, tmp_path: Path) -> None:
     code = readme(ROOT / "packages" / name).split("```python\n", 1)[1].split("```", 1)[0]
     script = tmp_path / "page.py"
     script.write_text(code)
+    # A database named in the environment would replace the SQLite file the program opens.
+    env = {key: value for key, value in os.environ.items() if key != "HONEYGUIDE_DATABASE_URL"}
     result = subprocess.run(
-        [sys.executable, str(script)], cwd=tmp_path, capture_output=True, text=True, timeout=60, check=False
+        [sys.executable, str(script)],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.splitlines() == PROGRAMS[name]

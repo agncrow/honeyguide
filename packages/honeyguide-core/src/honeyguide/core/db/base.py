@@ -31,13 +31,32 @@ from typing import Any, Literal
 
 from ..errors import ConfigurationError
 
-__all__ = ["Database", "Dialect", "Params", "Row", "expand_in"]
+__all__ = ["Database", "Dialect", "Params", "Row", "expand_in", "missing_table"]
 
 Row = dict[str, Any]
 Params = Mapping[str, Any] | None
 Dialect = Literal["postgres", "sqlite"]
 
 _PARAM = re.compile(r"(?<![:\w]):([A-Za-z_][A-Za-z0-9_]*)")
+# How SQLite and Postgres report a table that does not exist. Every Honeyguide table starts with hg_.
+_MISSING_TABLE = re.compile(r'(?:no such table: (?:\w+\.)?|relation "(?:\w+\.)?)(hg_\w+)')
+
+
+def missing_table(exc: BaseException) -> ConfigurationError | None:
+    """The error to raise instead of ``exc`` when a statement failed because a Honeyguide table is missing.
+
+    That happens when the database was never migrated, and the driver's own message
+    ("no such table", "relation does not exist") does not say what to do about it.
+    Returns ``None`` for any other error.
+    """
+    match = _MISSING_TABLE.search(str(exc))
+    if match is None:
+        return None
+    return ConfigurationError(
+        f"the table {match.group(1)} does not exist: this database has not been set up for Honeyguide. "
+        "Run `honeyguide db migrate`, or call `await runtime.migrate()` (and `migrate()` of the "
+        "action plane or memory that uses the database)"
+    )
 
 
 def expand_in(name: str, values: Sequence[Any]) -> tuple[str, dict[str, Any]]:

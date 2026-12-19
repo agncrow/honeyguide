@@ -15,7 +15,7 @@ from typing import Annotated, Any
 
 from pydantic import BaseModel
 
-from honeyguide.core import END, START, Context, Escalate, Graph, Scope, append
+from honeyguide.core import END, START, Context, Escalate, Graph, append
 from honeyguide.runtime import Runtime
 
 THREE_DAYS = 3 * 24 * 3600
@@ -66,11 +66,9 @@ def build_graph() -> Graph[RefundState]:
 
 async def main(database_url: str = "sqlite://") -> None:
     runtime = await Runtime.open(database_url)
-    await runtime.migrate()
     runtime.register(build_graph())
-    scope = Scope.system("acme")
 
-    parked = await runtime.run("refund", {"order_id": "A-100", "amount": 120.0}, scope=scope)
+    parked = await runtime.run("refund", {"order_id": "A-100", "amount": 120.0})
     print(f"status: {parked.status.value}, waiting on {parked.waiting_on}")
 
     # Later, from a web handler, a chat bot or the command line: deliver the person's answer.

@@ -7,20 +7,29 @@ commit in the same transaction.
 
 ## Postgres and SQLite
 
-Postgres is the database for production. The tests run on Postgres 16, which is also what
-`docker-compose.yml` starts. SQLite is built in and is meant for development, tests and
-examples; it has a single writer.
+SQLite is built in and needs no server. A SQLite file keeps runs durable on one machine:
+a run survives its process being killed, which the crash tests check on SQLite, and
+several processes on the machine can share the file, one writing at a time. The file is
+kept in WAL mode with `synchronous=NORMAL`, so a power failure or a crash of the
+operating system can lose the last few commits, though it cannot corrupt the file.
+
+Postgres is the database for a service with many workers, several machines or many
+tenants: writers do not wait for each other, row-level security protects memory a second
+time, and pgvector gives vector search. The tests run on Postgres 16, which is also what
+`docker-compose.yml` starts.
 
 ## Connecting
 
 | URL | Database |
 |---|---|
+| none | `HONEYGUIDE_DATABASE_URL` when it is set, and otherwise `sqlite:///honeyguide.db`. |
 | `postgresql://user:password@host:5432/name` | Postgres. `postgres://` works too. |
 | `sqlite:///honeyguide.db` | A SQLite file, relative to the current folder. `sqlite:////var/lib/hg.db` for an absolute path. |
 | `sqlite://` | SQLite in memory, for tests. |
 
-The command line reads the URL from `HONEYGUIDE_DATABASE_URL`, and the Postgres schema
-from `HONEYGUIDE_DATABASE_SCHEMA`. A schema that does not exist is created, and the
+`Runtime.open()` and the command line read the URL from `HONEYGUIDE_DATABASE_URL` when
+they are given none. The command line reads the Postgres schema from
+`HONEYGUIDE_DATABASE_SCHEMA`. A schema that does not exist is created, and the
 connection's search path is that schema, then `public`.
 
 Postgres needs the `postgres` extra, which installs the asyncpg driver:
@@ -83,6 +92,9 @@ and tests only.
 In code, each part migrates its own tables: `runtime.migrate()` those of the core and the
 runtime, plus the sets passed as `Runtime(..., migrations=[ROUTING_MIGRATIONS])`;
 `plane.migrate()` the action ledger; `memory.migrate()` memory and the vector column.
+`Runtime.open()` calls `runtime.migrate()` itself for a SQLite database, and for Postgres
+only when it is given `migrate=True`. A query on a database whose tables were never
+created fails with an error that names the missing table and this command.
 
 *Recommendation:* when you upgrade Honeyguide, run the migrations before you start
 workers with the new version.

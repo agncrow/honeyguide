@@ -9,7 +9,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
 
-from .base import Database, Dialect, Params, Row
+from .base import Database, Dialect, Params, Row, missing_table
 
 __all__ = ["SqliteDatabase"]
 
@@ -78,7 +78,7 @@ class SqliteDatabase(Database):
                 conn.execute("COMMIT")
 
     async def _execute(self, conn: Any, sql: str, params: Params) -> int:
-        cursor = conn.execute(sql, dict(params or {}))
+        cursor = _run(conn, sql, params)
         try:
             if cursor.description is not None:
                 # A statement with RETURNING: consume it so the change is applied.
@@ -88,7 +88,7 @@ class SqliteDatabase(Database):
             cursor.close()
 
     async def _fetch(self, conn: Any, sql: str, params: Params) -> list[Row]:
-        cursor = conn.execute(sql, dict(params or {}))
+        cursor = _run(conn, sql, params)
         try:
             if cursor.description is None:
                 return []
@@ -99,3 +99,13 @@ class SqliteDatabase(Database):
     async def advisory_lock(self, key: str) -> None:
         # BEGIN IMMEDIATE already serializes writers.
         return None
+
+
+def _run(conn: sqlite3.Connection, sql: str, params: Params) -> sqlite3.Cursor:
+    try:
+        return conn.execute(sql, dict(params or {}))
+    except sqlite3.OperationalError as exc:
+        problem = missing_table(exc)
+        if problem is None:
+            raise
+        raise problem from exc

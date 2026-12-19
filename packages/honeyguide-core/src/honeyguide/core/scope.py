@@ -11,7 +11,10 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-__all__ = ["Principal", "Scope"]
+__all__ = ["DEFAULT_TENANT", "Principal", "Scope"]
+
+DEFAULT_TENANT = "default"
+"""The tenant of a run that was started without a scope, as in a script or a single-tenant service."""
 
 
 class Principal(BaseModel):

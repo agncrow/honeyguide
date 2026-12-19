@@ -16,7 +16,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel
 
-from honeyguide.core import END, START, Agent, Budget, Graph, ModelResponse, Scope, tool
+from honeyguide.core import END, START, Agent, Budget, Graph, ModelResponse, tool
 from honeyguide.core.testing import ScriptedModel, tool_call
 from honeyguide.runtime import Runtime
 
@@ -78,14 +78,9 @@ def scripted_model() -> ScriptedModel:
 async def main(database_url: str = "sqlite://") -> None:
     model = scripted_model()
     runtime = await Runtime.open(database_url, model=model)
-    await runtime.migrate()
     runtime.register(build_graph())
 
-    record = await runtime.run(
-        "support",
-        {"ticket": "I was charged twice for order A-100."},
-        scope=Scope.system("acme"),
-    )
+    record = await runtime.run("support", {"ticket": "I was charged twice for order A-100."})
     print(f"status: {record.status.value}")
     print(f"triage: {(record.result or {}).get('triage')}")
 

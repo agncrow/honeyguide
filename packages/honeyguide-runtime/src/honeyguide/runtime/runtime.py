@@ -30,7 +30,7 @@ from honeyguide.core.budget import Budget
 from honeyguide.core.clock import Clock, SystemClock
 from honeyguide.core.connectors import Connector
 from honeyguide.core.controls import CORE_MIGRATIONS
-from honeyguide.core.db import Database, MigrationSet, connect, migrate
+from honeyguide.core.db import Database, MigrationSet, connect, default_database_url, migrate
 from honeyguide.core.errors import (
     ConfigurationError,
     GraphError,
@@ -90,6 +90,10 @@ class Runtime:
     model named as ``provider:model``, for example ``"anthropic:claude-sonnet-5-5"``. A
     name builds a router for that one model with :meth:`Router.for_model
     <honeyguide.routing.Router.for_model>`, and :meth:`close` closes it.
+
+    :meth:`open` is the short way to build one: ``await Runtime.open()`` keeps the runs in
+    the SQLite file ``honeyguide.db`` and creates its tables, so a script needs no
+    database server and no set-up step.
     """
 
     def __init__(
@@ -133,12 +137,33 @@ class Runtime:
     # -- lifecycle --------------------------------------------------------------------------
 
     @classmethod
-    async def open(cls, url: str, **kwargs: Any) -> Runtime:
-        """Connect to a database URL (``postgresql://...`` or ``sqlite:///file.db``) and build a runtime."""
-        db = connect(url)
+    async def open(cls, url: str | None = None, *, migrate: bool | None = None, **kwargs: Any) -> Runtime:
+        """Connect to a database and build a runtime on it. Takes the same options as the constructor.
+
+        ``url`` names the database: ``postgresql://...``, ``sqlite:///file.db``, or
+        ``sqlite://`` for one in memory. Without it the runtime uses the database that
+        ``HONEYGUIDE_DATABASE_URL`` names, and when that is not set either, the SQLite file
+        ``honeyguide.db`` in the current folder, which is created when it does not exist.
+
+        ``migrate`` creates or upgrades the tables as the database opens, as :meth:`migrate`
+        does. By default a SQLite database is migrated and a Postgres database is not: a
+        production database is usually migrated once per deploy, with ``honeyguide db
+        migrate``, by a role that may create tables. Pass ``True`` or ``False`` to choose.
+        """
+        db = connect(url or default_database_url())
         await db.open()
-        runtime = cls(db, **kwargs)
+        try:
+            runtime = cls(db, **kwargs)
+        except BaseException:
+            await db.close()
+            raise
         runtime._owns_db = True
+        if migrate if migrate is not None else db.dialect == "sqlite":
+            try:
+                await runtime.migrate()
+            except BaseException:
+                await runtime.close()
+                raise
         return runtime
 
     async def close(self) -> None:
@@ -162,9 +187,11 @@ class Runtime:
     async def verify_versions(self) -> list[str]:
         """Compare registered graphs with the code hashes the database remembers.
 
-        A version whose code changed without a version bump is unsafe for runs that are
-        in flight. Depending on ``settings.on_code_change`` this raises, warns or passes.
-        Returns the warnings.
+        A version whose code changed without a version bump is unsafe for its runs that
+        have not finished: they resume on the new code. When there are such runs, this
+        raises, warns or passes, depending on ``settings.on_code_change``. When there are
+        none, as while a workflow is being written and run again, the new code is simply
+        recorded. Returns the warnings.
         """
         warnings: list[str] = []
         for graph in self.registry:
@@ -175,19 +202,41 @@ class Runtime:
                 graph.name, graph.version, graph.code_hash, graph.describe()
             )
             if previous is not None:
-                message = (
-                    f"workflow {graph.name!r} version {graph.version!r} has different code than the "
-                    "version recorded in the database. Runs that are in flight may fail with a "
-                    "determinism error. Give changed workflows a new version."
-                )
-                if self.settings.on_code_change == "error":
-                    raise ConfigurationError(message)
-                if self.settings.on_code_change == "warn":
-                    log.warning(message)
-                    warnings.append(message)
+                unfinished = await self.store.count_unfinished(graph.name, graph.version)
+                if unfinished:
+                    runs = (
+                        "1 run of that version has"
+                        if unfinished == 1
+                        else f"{unfinished} runs of that version have"
+                    )
+                    message = (
+                        f"workflow {graph.name!r} version {graph.version!r} has different code than the "
+                        f"version recorded in the database, and {runs} not finished. They resume on the "
+                        "new code and may fail with a determinism error. Give changed workflows a new version."
+                    )
+                    if self.settings.on_code_change == "error":
+                        raise ConfigurationError(message)
+                    if self.settings.on_code_change == "warn":
+                        log.warning(message)
+                        warnings.append(message)
                 await self.store.update_graph_version(graph.name, graph.version, graph.code_hash)
             self._verified.add(key)
         return warnings
+
+    def default_scope(self) -> Scope:
+        """The scope of a run started without one: the tenant ``settings.default_tenant``
+        (``"default"`` unless it is changed), acting as the service principal ``system``.
+
+        Raises :class:`~honeyguide.core.errors.ConfigurationError` when the settings have
+        no default tenant, so that every run must be given a scope.
+        """
+        tenant = self.settings.default_tenant
+        if tenant is None:
+            raise ConfigurationError(
+                "this runtime has no default tenant (RuntimeSettings.default_tenant is None): "
+                "pass scope= with the tenant and principal of the request"
+            )
+        return Scope.system(tenant)
 
     # -- starting and inspecting runs ---------------------------------------------------------
 
@@ -196,7 +245,7 @@ class Runtime:
         workflow: str,
         input: Mapping[str, Any] | BaseModel | None = None,
         *,
-        scope: Scope,
+        scope: Scope | None = None,
         version: str | None = None,
         mode: str = "live",
         budget: Budget | None = None,
@@ -213,7 +262,8 @@ class Runtime:
 
         ``scope`` carries the tenant and the principal from the authenticated request. They
         are stored on the run and injected into every call the run makes; nothing a model
-        produces can change them.
+        produces can change them. Without a scope the run gets :meth:`default_scope`: the
+        tenant ``default``, acting as the service principal ``system``.
 
         ``idempotency_key`` makes the call safe to repeat: a second call with the same key
         for the same tenant returns the run that already exists.
@@ -221,6 +271,7 @@ class Runtime:
         ``input_trust`` labels the input for provenance tracking. Pass ``"external"`` when
         the input was written outside the tenant (a web form, an inbound email).
         """
+        scope = scope if scope is not None else self.default_scope()
         await self.verify_versions()
         graph = self.registry.get(workflow, version)
         payload = input.model_dump(mode="json") if isinstance(input, BaseModel) else dict(input or {})
@@ -281,14 +332,14 @@ class Runtime:
     async def list_runs(
         self,
         *,
-        scope: Scope,
+        scope: Scope | None = None,
         status: RunStatus | str | None = None,
         workflow: str | None = None,
         limit: int = 50,
     ) -> list[RunRecord]:
-        runs = await self.store.list_runs(
-            tenant_id=scope.tenant_id, status=status, workflow=workflow, limit=limit
-        )
+        """The newest runs of the scope's tenant, of the default tenant without a scope."""
+        tenant = (scope if scope is not None else self.default_scope()).tenant_id
+        runs = await self.store.list_runs(tenant_id=tenant, status=status, workflow=workflow, limit=limit)
         return [run.record for run in runs]
 
     async def events(
@@ -493,7 +544,7 @@ class Runtime:
         workflow: str,
         input: Mapping[str, Any] | BaseModel | None = None,
         *,
-        scope: Scope,
+        scope: Scope | None = None,
         **options: Any,
     ) -> RunRecord:
         """Start a run and execute it in this process. Takes the same options as :meth:`start`."""
@@ -550,15 +601,17 @@ class Runtime:
         event: str,
         payload: Mapping[str, Any] | None = None,
         *,
-        scope: Scope,
+        scope: Scope | None = None,
         dedupe_key: str | None = None,
         input_trust: TrustLevel | str = TrustLevel.EXTERNAL,
     ) -> list[RunRecord]:
         """Publish an application event and start the workflows that subscribed to it.
 
         With ``dedupe_key`` the same event can be published more than once (webhooks are
-        often delivered twice) and still starts each workflow only once.
+        often delivered twice) and still starts each workflow only once. Without a scope
+        the runs get :meth:`default_scope`.
         """
+        scope = scope if scope is not None else self.default_scope()
         body = dict(payload or {})
         started: list[RunRecord] = []
         for trigger in self._triggers.get(event, []):
@@ -584,7 +637,7 @@ class Runtime:
         schedule_id: str,
         workflow: str,
         *,
-        scope: Scope,
+        scope: Scope | None = None,
         input: Mapping[str, Any] | None = None,
         every: float | None = None,
         cron: str | None = None,
@@ -592,9 +645,13 @@ class Runtime:
         start_at: float | None = None,
         enabled: bool = True,
     ) -> ScheduleRecord:
-        """Create or replace a schedule: run ``workflow`` every ``every`` seconds or on a cron expression (UTC)."""
+        """Create or replace a schedule: run ``workflow`` every ``every`` seconds or on a cron expression (UTC).
+
+        The runs get the schedule's scope, which is :meth:`default_scope` when none is given.
+        """
         if (every is None) == (cron is None):
             raise ConfigurationError("a schedule needs exactly one of every= (seconds) or cron=")
+        scope = scope if scope is not None else self.default_scope()
         now = self.clock.now()
         first = (
             start_at if start_at is not None else next_fire_time(after=now, cron=cron, interval_seconds=every)

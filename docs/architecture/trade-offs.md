@@ -21,7 +21,7 @@ reasoning at more length.
 | Choice | What it gives | What it costs |
 |---|---|---|
 | One database for everything | Transactions across the journal, the ledger and memory. One thing to back up and secure. | The database carries the whole load. 0.1.0 has not been load-tested. |
-| The same SQL on SQLite and Postgres | Development, tests and examples run on SQLite without a server, on the same code paths as production. | Timestamps are stored as numbers and JSON as text or `jsonb`, not in Postgres-specific types. SQLite is for development only. |
+| The same SQL on SQLite and Postgres | Scripts, tests, examples and small services on one machine run on SQLite without a server, on the same code paths as production. | Timestamps are stored as numbers and JSON as text or `jsonb`, not in Postgres-specific types. SQLite has one writer at a time and no row-level security or vector index, so a service with many workers or tenants needs Postgres. |
 | Row-level security for memory only | A second line of defence where retrieval meets text from many tenants. | Runs and actions rely on the scope the code passes. |
 
 ## Writes to other systems

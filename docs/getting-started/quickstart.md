@@ -45,23 +45,25 @@ The graph
 :   `Graph` wires the nodes together. `START` and `END` mark where a run begins and ends.
 
 The runtime
-:   `Runtime` executes graphs on a database. Here the database is a SQLite file,
-    `quickstart.db`, which now holds the run and its journal. `Scope.system("acme")` says
-    which tenant the run belongs to.
+:   `Runtime` executes graphs on a database. `Runtime.open()` was given none, so it keeps
+    the runs in the SQLite file `honeyguide.db` in the current folder and created the
+    file and its tables on the first run. Nothing else has to be set up: no database
+    server, no migration step. The run belongs to the tenant `default`; a service that
+    serves several customers passes each run a `scope` with the tenant and the user of
+    the request ([Security model](../architecture/security.md#who-a-run-acts-for)).
 
 The numbered lines in the output are the run's journal. That one record is what makes a
 run durable, and it is also its audit trail and its trace.
 
 ## Look at the run again
 
-The run is in `quickstart.db`, so the command line can show it after the script has
-ended. Name the database once, list the runs of the tenant, and write the trace of the
-run to a file:
+The run is in `honeyguide.db`, so the command line can show it after the script has
+ended. Run in the same folder, the commands find the file and the tenant `default` by
+themselves. List the runs and write the trace of the run to a file:
 
 ```bash
-export HONEYGUIDE_DATABASE_URL=sqlite:///quickstart.db
-uv run honeyguide runs list --tenant acme
-uv run honeyguide trace export <run id> --tenant acme -o order.json
+uv run honeyguide runs list
+uv run honeyguide trace export <run id> -o order.json
 uv run honeyguide trace show order.json
 ```
 
