@@ -3488,16 +3488,6 @@ production yet. Each guide ends with the limits of its area. The ones that matte
 </tr>
 <tr>
 <td>Durable execution</td>
-<td>In 0.1.1, a worker that claims runs while its heartbeat is in flight can stop them without handing them back, and they stay <code>running</code>. Fixed on <code>main</code> for the next release.</td>
-<td><a href="../deployment/load-tests/#a-run-could-stay-leased-to-a-worker-that-had-stopped-it">Load tests</a></td>
-</tr>
-<tr>
-<td>Durable execution</td>
-<td>In 0.1.1 on Postgres, a node that builds a string from a dict, such as with <code>json.dumps</code>, can fail with <code>NonDeterminismError</code> after a resume. Fixed on <code>main</code> for the next release.</td>
-<td><a href="../deployment/load-tests/#a-resumed-run-could-fail-on-the-order-of-json-keys">Load tests</a></td>
-</tr>
-<tr>
-<td>Durable execution</td>
 <td>Only single calls may run side by side in a node. Chains of calls belong in nodes of their own.</td>
 <td><a href="../guides/workflows/#calls-side-by-side">Workflows</a></td>
 </tr>
