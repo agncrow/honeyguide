@@ -4,32 +4,6 @@ All notable changes to Honeyguide are recorded here. The project follows
 [semantic versioning](https://semver.org/); before 1.0, minor versions may change public
 interfaces.
 
-## Unreleased
-
-### Fixes
-
-- A worker no longer stops a run without handing it back. A run claimed while the
-  worker's heartbeat was in flight could be taken for lost: the worker stopped executing
-  it but went on renewing its lease, so no other worker took it over and it stayed
-  `running`. A heartbeat now judges only the runs the worker held when it was sent, and
-  a worker hands back every run it stops.
-- A run resumed on Postgres no longer fails with `NonDeterminismError` when a node builds
-  a string from a dict, for example with `json.dumps`. Postgres does not keep the order of
-  the keys in JSON, so the dict came back from the database with its keys in another
-  order. Nodes now get the state and the results of calls with the keys of every dict
-  sorted, the first time they run and after a resume.
-- Checking a value against a JSON schema no longer raises when a keyword of the schema
-  has a value of the wrong shape, such as `"enum": null`. Such a keyword is ignored, as an
-  unknown keyword is.
-
-### Load tests
-
-- A load test in `scripts/loadtest/`: many runs at once on several worker processes and
-  one Postgres database, with scripted models that take a set time, workers killed on
-  request, and figures for throughput, latency, the framework's time per step and the
-  database. The results are on the
-  [Load tests](https://agncrow.github.io/honeyguide/dev/deployment/load-tests/) page.
-
 ## 0.1.1 - 2026-12-19
 
 ### A durable run with nothing to set up
@@ -72,6 +46,30 @@ interfaces.
   changelog, issues and the security policy, all in the repository or on its
   documentation site.
 - Summaries, keywords and classifiers that describe each package.
+
+### Load tests
+
+- A load test in `scripts/loadtest/`: many runs at once on several worker processes and
+  one Postgres database, with scripted models that take a set time, workers killed on
+  request, and figures for throughput, latency, the framework's time per step and the
+  database. The results, up to 5,000 runs at once on one machine, are on the
+  [load tests](https://agncrow.github.io/honeyguide/deployment/load-tests/) page.
+
+### Fixes
+
+- A worker no longer stops a run without handing it back. A run claimed while the
+  worker's heartbeat was in flight could be taken for lost: the worker stopped executing
+  it but went on renewing its lease, so no other worker took it over and it stayed
+  `running`. A heartbeat now judges only the runs the worker held when it was sent, and
+  a worker hands back every run it stops.
+- A run resumed on Postgres no longer fails with `NonDeterminismError` when a node builds
+  a string from a dict, for example with `json.dumps`. Postgres does not keep the order of
+  the keys in JSON, so the dict came back from the database with its keys in another
+  order. Nodes now get the state and the results of calls with the keys of every dict
+  sorted, the first time they run and after a resume.
+- Checking a value against a JSON schema no longer raises when a keyword of the schema
+  has a value of the wrong shape, such as `"enum": null`. Such a keyword is ignored, as an
+  unknown keyword is.
 
 ## 0.1.0 - 2026-12-18
 
