@@ -49,6 +49,14 @@ make eval-gate  # the evaluation gate CI runs
 make docs       # build the documentation site
 ```
 
+The documentation site has a version per release and one for `main`, published with
+[mike](https://github.com/jimporter/mike) by the Docs workflow. A push to `main` updates
+`dev`, and a release `vX.Y.Z` updates `X.Y` and makes it `latest`, the version the site
+opens with, once the Release workflow has uploaded the packages. To look at the versions locally, run
+`uv run --with mike mike serve` after a `mike deploy` of your own. To publish the
+documentation of an earlier commit or tag, run the Docs workflow by hand with its `ref`,
+`version` and `latest` inputs.
+
 Rules of the road:
 
 - Every change needs tests. Durability and write-back changes need a crash or fault

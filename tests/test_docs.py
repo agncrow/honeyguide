@@ -14,10 +14,12 @@ option is on it, and it names no option that does not exist.
 from __future__ import annotations
 
 import importlib.util
+import json
 import re
 import sys
 from collections.abc import Iterator
 from pathlib import Path
+from types import ModuleType
 
 import click
 import pytest
@@ -152,3 +154,66 @@ def test_the_published_report_pages_are_what_the_viewer_writes(tmp_path: Path) -
         assert published.read_bytes() == page.read_bytes(), (
             f"{published.relative_to(ROOT)} is out of date: run python scripts/reports.py"
         )
+
+
+def _docs_site() -> ModuleType:
+    spec = importlib.util.spec_from_file_location("docs_site", ROOT / "scripts" / "docs_site.py")
+    assert spec is not None
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _page(path: Path, text: str = "<html>page</html>") -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def test_old_addresses_lead_to_the_same_page_of_the_latest_release(tmp_path: Path) -> None:
+    """The site's pages lived at its root before it had versions, and links to them are out there."""
+    versions = [
+        {"version": "dev", "title": "dev (unreleased)", "aliases": []},
+        {"version": "0.1", "title": "0.1", "aliases": ["latest"]},
+    ]
+    (tmp_path / "versions.json").write_text(json.dumps(versions), encoding="utf-8")
+    root_index = _page(tmp_path / "index.html", "mike's redirect to latest/")
+    for folder in ("dev", "0.1", "latest"):
+        _page(tmp_path / folder / "index.html")
+        _page(tmp_path / folder / "status" / "index.html")
+        _page(tmp_path / folder / "reports" / "run.html")
+        _page(tmp_path / folder / "404.html")
+    before = {path: path.read_text() for path in tmp_path.rglob("*") if path.is_file()}
+
+    written = _docs_site().add_redirects(tmp_path, "/honeyguide/")
+
+    assert sorted(path.relative_to(tmp_path).as_posix() for path in written) == [
+        "404.html",
+        "reports/run.html",
+        "status/index.html",
+    ]
+    assert all(path.read_text() == text for path, text in before.items()), "a page that was there changed"
+    assert root_index.read_text() == "mike's redirect to latest/"
+    status = (tmp_path / "status" / "index.html").read_text()
+    assert 'url=../latest/status/"' in status and 'location.replace("../latest/status/"' in status
+    assert 'url=../latest/reports/run.html"' in (tmp_path / "reports" / "run.html").read_text()
+    not_found = (tmp_path / "404.html").read_text()
+    assert 'base = "/honeyguide/"' in not_found and '["0.1", "dev", "latest"]' in not_found
+
+
+def test_before_a_release_old_addresses_lead_to_dev(tmp_path: Path) -> None:
+    (tmp_path / "versions.json").write_text(
+        json.dumps([{"version": "dev", "title": "dev", "aliases": []}]), encoding="utf-8"
+    )
+    _page(tmp_path / "dev" / "status" / "index.html")
+
+    _docs_site().add_redirects(tmp_path, "/honeyguide/")
+
+    assert 'url=../dev/status/"' in (tmp_path / "status" / "index.html").read_text()
+
+
+def test_the_site_has_a_version_menu_and_a_banner_for_other_versions() -> None:
+    config = (ROOT / "mkdocs.yml").read_text(encoding="utf-8")
+    assert "provider: mike" in config and "default: latest" in config and "custom_dir: overrides" in config
+    assert "{% block outdated %}" in (ROOT / "overrides" / "main.html").read_text(encoding="utf-8")

@@ -199,6 +199,8 @@ Each has example files that the tests check against the code.
 
 ## Not available yet
 
+The [roadmap](project/roadmap.md) says which of these come next.
+
 **More model providers.** There are adapters for the Claude API and for servers that
 speak the OpenAI chat format. Both are tested against recorded HTTP exchanges, not
 against the live services. Another API needs an

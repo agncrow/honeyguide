@@ -1,67 +1,184 @@
 name: Docs
 
+# The documentation has a version per release and one for main. mike builds each version
+# into a folder of the gh-pages branch: a push to main updates "dev", and a release vX.Y.Z
+# updates "X.Y" and moves the alias "latest" to it once the Release workflow has put the
+# packages on PyPI. The site opens with "latest". The deploy job publishes the branch to
+# GitHub Pages, with pages at the old addresses that lead to the same page of "latest"
+# (scripts/docs_site.py).
+#
+# A release is published from a run of the Release workflow, not from the release event,
+# because such a run belongs to main: the github-pages environment takes deployments from
+# main only, and a run for a tag would be refused.
+#
+# To publish the documentation of an earlier commit or tag as a version, run the workflow
+# by hand with ref, version and latest.
+
 on:
   push:
     branches: [main]
     paths:
       - "docs/**"
       - "mkdocs.yml"
+      - "overrides/**"
       - "packages/**"
       - "examples/**"
       - "scripts/griffe_rst.py"
+      - "scripts/docs_site.py"
+      - "CHANGELOG.md"
       - ".github/workflows/docs.yml"
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
   workflow_dispatch:
+    inputs:
+      ref:
+        description: "The commit, tag or branch whose documentation is built (main when empty)"
+        required: false
+        default: ""
+      version:
+        description: "The version it is published as, such as 0.1 (dev when empty)"
+        required: false
+        default: ""
+      latest:
+        description: "Also make it the latest release, the version the site opens with"
+        type: boolean
+        default: false
 
 permissions:
-  contents: read
+  contents: write # mike commits each version to the gh-pages branch
   pages: write
   id-token: write
 
-concurrency:
-  group: pages
-  cancel-in-progress: false
-
 env:
   UV_FROZEN: "1"
+  MIKE: "mike==2.2.0"
 
 jobs:
   build:
+    # A run of the Release workflow counts when it uploaded a tag vX.Y.Z; a run started by
+    # hand only builds the packages.
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       startsWith(github.event.workflow_run.head_branch, 'v'))
     runs-on: ubuntu-latest
-    outputs:
-      pages_enabled: ${{ steps.pages.outputs.enabled }}
+    # Runs for pushes to main wait for each other, and the newest one waiting goes next.
+    # A release or a run by hand has a group of its own, so nothing cancels it.
+    concurrency:
+      group: docs-build-${{ github.event_name == 'push' && 'main' || github.run_id }}
+      cancel-in-progress: false
     steps:
+      - name: Choose the version
+        id: target
+        env:
+          EVENT: ${{ github.event_name }}
+          TAG: ${{ github.event.workflow_run.head_branch }}
+          INPUT_REF: ${{ inputs.ref }}
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_LATEST: ${{ inputs.latest }}
+        run: |
+          case "$EVENT" in
+            workflow_run)
+              ref="$TAG"
+              version="$(echo "${TAG#v}" | cut -d. -f1,2)"
+              # A pre-release such as v0.2.0rc1 gets its version, and "latest" stays put.
+              latest=false
+              if echo "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then latest=true; fi
+              ;;
+            workflow_dispatch)
+              ref="${INPUT_REF:-main}"
+              version="${INPUT_VERSION:-dev}"
+              latest="${INPUT_LATEST:-false}"
+              ;;
+            *)
+              ref="$GITHUB_SHA"
+              version=dev
+              latest=false
+              ;;
+          esac
+          if ! echo "$version" | grep -Eq '^(dev|[0-9]+\.[0-9]+)$'; then
+            echo "::error::a version is dev or MAJOR.MINOR, not '$version'"
+            exit 1
+          fi
+          if [ "$version" = dev ]; then title="dev (unreleased)"; else title="$version"; fi
+          {
+            echo "ref=$ref"
+            echo "version=$version"
+            echo "latest=$latest"
+            echo "title=$title"
+          } >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ steps.target.outputs.ref }}
+          fetch-depth: 0
       - uses: astral-sh/setup-uv@v7
         with:
           python-version: "3.13"
           enable-cache: true
       - run: uv sync --all-groups
       - run: uv run mkdocs build --strict
-      - name: Check whether GitHub Pages is enabled
-        id: pages
+      - name: Publish the version to the gh-pages branch
         env:
-          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.target.outputs.version }}
+          LATEST: ${{ steps.target.outputs.latest }}
+          TITLE: ${{ steps.target.outputs.title }}
         run: |
-          if gh api "repos/${{ github.repository }}/pages" >/dev/null 2>&1; then
-            echo "enabled=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::GitHub Pages is not enabled for this repository yet (Settings > Pages > Source: GitHub Actions). The site was built but not deployed."
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          config=mkdocs.yml
+          if ! grep -q "provider: mike" mkdocs.yml; then
+            # Documentation from before versions: add the version menu without changing it.
+            config=mkdocs.versioned.yml
+            printf 'INHERIT: mkdocs.yml\nextra:\n  version:\n    provider: mike\n    default: latest\n    alias: true\n' > "$config"
           fi
-      - uses: actions/configure-pages@v5
-        if: steps.pages.outputs.enabled == 'true'
-      - uses: actions/upload-pages-artifact@v4
-        if: steps.pages.outputs.enabled == 'true'
-        with:
-          path: site
+          aliases=()
+          if [ "$LATEST" = "true" ]; then aliases=(latest); fi
+          publish() {
+            git fetch origin "+gh-pages:gh-pages" || echo "there is no gh-pages branch yet"
+            uv run --with "$MIKE" mike deploy --config-file "$config" --push --update-aliases \
+              --alias-type copy --title "$TITLE" "$VERSION" "${aliases[@]}" || return 1
+            # The site opens with the latest release, or with dev until there is a release.
+            versions="$(uv run --with "$MIKE" mike list --config-file "$config" --json)" || return 1
+            default=dev
+            if echo "$versions" | python3 -c "import json, sys; sys.exit(0 if any('latest' in v['aliases'] for v in json.load(sys.stdin)) else 1)"; then
+              default=latest
+            fi
+            uv run --with "$MIKE" mike set-default --config-file "$config" --push "$default"
+          }
+          # Another run may push to gh-pages at the same time: start again from its state.
+          for attempt in 1 2 3; do
+            if publish; then exit 0; fi
+            sleep $((attempt * 10))
+          done
+          exit 1
 
   deploy:
     needs: build
-    if: needs.build.outputs.pages_enabled == 'true'
     runs-on: ubuntu-latest
+    # One deployment at a time, each of the newest state of the gh-pages branch.
+    concurrency:
+      group: pages
+      cancel-in-progress: false
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: scripts/docs_site.py
+          sparse-checkout-cone-mode: false
+          path: source
+      - uses: actions/checkout@v5
+        with:
+          ref: gh-pages
+          path: site
+      - name: Lead the old addresses to the latest version
+        run: python3 source/scripts/docs_site.py site --base "/${{ github.event.repository.name }}/"
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
       - id: deployment
         uses: actions/deploy-pages@v4

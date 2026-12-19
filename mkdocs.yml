@@ -16,6 +16,7 @@ validation:
 
 theme:
   name: material
+  custom_dir: overrides
   logo: assets/honeyguide.svg
   favicon: assets/favicon.png
   features:
@@ -51,6 +52,12 @@ theme:
     repo: fontawesome/brands/github
 
 extra:
+  # Each release and main have their own copy of the documentation, published with mike
+  # by .github/workflows/docs.yml. The menu at the top switches between them.
+  version:
+    provider: mike
+    default: latest
+    alias: true
   social:
     - icon: fontawesome/brands/github
       link: https://github.com/agncrow/honeyguide
@@ -179,6 +186,7 @@ nav:
       - honeyguide.evals: reference/evals.md
   - Project:
       - Status: status.md
+      - Roadmap: project/roadmap.md
       - FAQ: project/faq.md
       - Changelog: project/changelog.md
       - Help and contributing: project/help.md

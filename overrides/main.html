@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+
+{#- Shown by the theme on every version of the documentation other than the latest release. -#}
+{% block outdated %}
+  This is not the documentation of the latest release.
+  <a href="{{ '../' ~ base_url }}"><strong>Go to the latest release.</strong></a>
+{% endblock %}
