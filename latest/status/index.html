@@ -3112,11 +3112,11 @@
 
 
 <h1 id="status">Status<a class="headerlink" href="#status" title="Permanent link">&para;</a></h1>
-<p>This page describes Honeyguide 0.1.1, an early release: what is in it, what is not,
+<p>This page describes Honeyguide 0.1.2, an early release: what is in it, what is not,
 and the limits to know before you build on it. The rest of the documentation describes
 only what is listed here as available.</p>
 <h2 id="capabilities-at-a-glance">Capabilities at a glance<a class="headerlink" href="#capabilities-at-a-glance" title="Permanent link">&para;</a></h2>
-<p>All five areas are in 0.1.1, in these packages: orchestration and durable execution in
+<p>All five areas are in 0.1.2, in these packages: orchestration and durable execution in
 <code>honeyguide-core</code> and <code>honeyguide-runtime</code>, safe actions in <code>honeyguide-actions</code>,
 memory and retrieval in <code>honeyguide-context</code>, model routing in <code>honeyguide-routing</code>, and
 evaluation and trace debugging in <code>honeyguide-evals</code>.</p>
@@ -3125,7 +3125,7 @@ evaluation and trace debugging in <code>honeyguide-evals</code>.</p>
 <tr>
 <th>Area</th>
 <th>Capability</th>
-<th>In 0.1.1</th>
+<th>In 0.1.2</th>
 <th>Tested against</th>
 </tr>
 </thead>
@@ -3458,7 +3458,7 @@ a case, and nothing compares two versions on production traffic.</p>
 <p><strong>Pruning the journal.</strong> The journal is append-only, and no job removes the journal of
 runs that ended long ago.</p>
 <h2 id="known-limits">Known limits<a class="headerlink" href="#known-limits" title="Permanent link">&para;</a></h2>
-<p>0.1.1 is an early release. Its tests check correctness on SQLite and Postgres, with killed
+<p>0.1.2 is an early release. Its tests check correctness on SQLite and Postgres, with killed
 workers, injected failures and planted instructions. It has been load-tested on one
 machine, as <a href="../deployment/load-tests/">Load tests</a> describes, and it has not run in
 production yet. Each guide ends with the limits of its area. The ones that matter most:</p>
@@ -3478,12 +3478,12 @@ production yet. Each guide ends with the limits of its area. The ones that matte
 </tr>
 <tr>
 <td>Durable execution</td>
-<td>Workers look at the queue every half second by default. Nothing wakes them.</td>
+<td>Workers look at the queue about every 50 ms by default. Nothing wakes them sooner.</td>
 <td><a href="../guides/workflows/#limits">Workflows</a></td>
 </tr>
 <tr>
 <td>Durable execution</td>
-<td>Under load on one machine with four cores, the framework added 58 to 209 ms per step at the median, far more than the 10 ms it aims for.</td>
+<td>Under load on one machine with four cores, the framework added 11 to 22 ms per step at the median and 21 to 65 ms at the 95th percentile, more than the 10 ms it aims for.</td>
 <td><a href="../deployment/load-tests/#where-the-time-goes">Load tests</a></td>
 </tr>
 <tr>

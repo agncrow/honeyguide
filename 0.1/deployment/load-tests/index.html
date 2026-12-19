@@ -2157,6 +2157,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#before-and-after" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Before and after
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#the-set-up" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3067,6 +3078,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#before-and-after" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Before and after
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#the-set-up" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3273,31 +3295,139 @@ The numbers show where the limits of such a machine are and how Honeyguide behav
 them. They are not a forecast for a production deployment, where Postgres has a host of
 its own. The harness is in <code>scripts/loadtest/</code>, so the tests can be run again on other
 hardware: see <a href="#run-them-yourself">Run them yourself</a>.</p>
+<p>The figures come from version 0.1.2, with the changes that the
+<a href="../../project/changelog/">changelog</a> lists under 0.1.2.
+<a href="#before-and-after">Before and after</a> compares them with the same tests on 0.1.1.</p>
 <h2 id="what-the-tests-found">What the tests found<a class="headerlink" href="#what-the-tests-found" title="Permanent link">&para;</a></h2>
 <ul>
-<li><strong>No run was lost or finished twice.</strong> All 47,462 runs of the eight tests below
+<li><strong>No run was lost or finished twice.</strong> All 99,074 runs of the eleven tests below
   completed, including the runs whose workers were killed with <code>SIGKILL</code> while they
   executed. In the reference application, no lead got its CRM write twice and none went
   without it.</li>
+<li><strong>The framework's time per step</strong> was 6 ms at the median with one run at a time, and 11
+  and 14 ms with 100 and 500 runs open, against 58 and 209 ms in 0.1.1. At the 95th
+  percentile it was 21 and 32 ms, against 157 and 854 ms. With model calls whose times
+  vary, as real ones do, the median was 4 and 8 ms. The design target, under 10 ms per
+  step at the 95th percentile, is met only with one run at a time and supersteps that
+  make one call: the agent's superstep, with three calls, took 15 ms at the 95th
+  percentile, and under load the 95th percentile was 21 to 65 ms with 100 to 1,000 runs
+  open.</li>
+<li><strong>307 runs a second</strong> with 1,000 runs open, for a workflow of three model calls, with
+  the machine 63% busy. 0.1.1 carried about 110 to 130 a second at most. A burst of 5,000
+  runs had finished 14 seconds after the first one started, against 38 seconds.</li>
 <li><strong>5,000 runs executed at the same time</strong> on four workers and one database, with model
-  calls that took 20 seconds each. On average 4,972 runs were executing, and the
-  machine was 60% busy.</li>
-<li><strong>About 110 to 130 runs a second</strong> was the most this machine carried for a workflow of
-  three model calls, and about 36 a second for the reference application, which
-  uses all five areas in every run. Postgres and the workers then used about the same
-  share of the four cores, and the cores were nearly all busy.</li>
-<li><strong>The framework's time per step</strong> was 10 ms at the median with one run at a time.
-  Under load it rose to between 58 and 209 ms at the median and to between 0.16 and 0.85
-  seconds at the 95th percentile, even when most of the machine was idle. Most of the
-  rise comes from runs that start together and stay in step, so that their database
-  calls queue in one worker at the same moments: see
-  <a href="#where-the-time-goes">Where the time goes</a>. The design target, under 10 ms per step at
-  the 95th percentile, is not met.</li>
+  calls that took 20 seconds each, and the machine was 28% busy (60% in 0.1.1). The time
+  per step was 10 ms at the median.</li>
+<li><strong>60.9 runs a second for the reference application</strong>, which uses all five areas in
+  every run, against 36 in 0.1.1. The machine was then 95% busy, so each step also waited
+  for the CPU: the time per step was 202 ms at the median. A third of a worker's time
+  went to the action plane: see <a href="#where-the-time-goes">Where the time goes</a>.</li>
 <li><strong>The runs of a killed worker</strong> were taken over about 30 seconds after the kill, the
   length of a lease, and finished.</li>
-<li><strong>Two bugs showed up only under load</strong> and are fixed, each with a test: a run
+<li><strong>Two bugs showed up only under load</strong> in 0.1.1 and are fixed, each with a test: a run
   <a href="#a-run-could-stay-leased-to-a-worker-that-had-stopped-it">could stay leased to a worker that had stopped it</a>,
   and a resumed run <a href="#a-resumed-run-could-fail-on-the-order-of-json-keys">could fail on the order of the keys in a JSON object</a>.</li>
+</ul>
+<h2 id="before-and-after">Before and after<a class="headerlink" href="#before-and-after" title="Permanent link">&para;</a></h2>
+<p>The same tests on 0.1.1 and on 0.1.2. Framework time per superstep at the
+median and the 95th percentile, then runs per second and how busy the machine was:</p>
+<div class="hg-compare">
+<table>
+<thead>
+<tr>
+<th>Test</th>
+<th>0.1.1</th>
+<th>0.1.2</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Support, one at a time</td>
+<td>10 / 22 ms</td>
+<td>6 / 13 ms</td>
+</tr>
+<tr>
+<td>Support, 100 open</td>
+<td>58 / 157 ms, 27.5 runs/s</td>
+<td>11 / 21 ms, 31.7 runs/s</td>
+</tr>
+<tr>
+<td>Support, 500 open</td>
+<td>209 / 854 ms, 112.8 runs/s, 83% busy</td>
+<td>14 / 32 ms, 155.4 runs/s, 36% busy</td>
+</tr>
+<tr>
+<td>Support, 5,000 open, 20-second model calls</td>
+<td>65 / 261 ms, 60% busy</td>
+<td>10 / 25 ms, 28% busy</td>
+</tr>
+<tr>
+<td>Support, a burst of 5,000</td>
+<td>all done after 38 s</td>
+<td>all done after 14 s</td>
+</tr>
+<tr>
+<td>Lead assignment, 300 open</td>
+<td>604 / 3,511 ms, 36.1 runs/s, 98% busy</td>
+<td>202 / 948 ms, 60.9 runs/s, 95% busy</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>What a run cost, with 500 support runs open and with the lead assignment:</p>
+<div class="hg-compare">
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Support, 0.1.1</th>
+<th>Support, 0.1.2</th>
+<th>Lead assignment, 0.1.1</th>
+<th>Lead assignment, 0.1.2</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Database transactions per run</td>
+<td>59</td>
+<td>11</td>
+<td>226</td>
+<td>74</td>
+</tr>
+<tr>
+<td>Worker CPU per run</td>
+<td>15.1 ms</td>
+<td>4.5 ms</td>
+<td>60.7 ms</td>
+<td>33.4 ms</td>
+</tr>
+<tr>
+<td>Postgres CPU per run</td>
+<td>12.7 ms</td>
+<td>3.9 ms</td>
+<td>44.9 ms</td>
+<td>27.7 ms</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>What changed:</p>
+<ul>
+<li><strong>The writes of many runs share a commit.</strong> On Postgres, the journal writes,
+  checkpoints and ends of runs that a worker's runs make at the same moment go to the
+  database together: one statement each, in one transaction and one round trip. Each
+  statement still checks its own run's lease.</li>
+<li><strong>Runs no longer move in step.</strong> A worker took every queued run it had a slot for, so
+  runs started together began in one worker and, with model calls that all took the same
+  time, made their calls at the same moments, waiting for each other's work. Workers now
+  look at the queue about every 50 ms, at moments that vary, and take at most 8 runs at a
+  look.</li>
+<li><strong>Fewer round trips per write.</strong> A write that runs alone is one statement, without
+  <code>BEGIN</code>, <code>COMMIT</code> and the reset of the connection's session, which made four round
+  trips of every write. A run's events about its own progress, <code>run.started</code>,
+  <code>superstep.started</code> and <code>node.started</code>, go to the database with its next write.</li>
+<li><strong>Less Python per event.</strong> The JSON schema of a model is built once per class, SQL
+  texts are converted once, and JSON values that are already plain are not walked again.</li>
 </ul>
 <h2 id="the-set-up">The set-up<a class="headerlink" href="#the-set-up" title="Permanent link">&para;</a></h2>
 <table>
@@ -3318,11 +3448,11 @@ hardware: see <a href="#run-them-yourself">Run them yourself</a>.</p>
 </tr>
 <tr>
 <td>Workers</td>
-<td>Four processes, each running <code>runtime.worker()</code> with 1,250 slots and a pool of 20 connections. Leases of 30 seconds, renewed every 10 seconds. Each worker looks at the queue every half second.</td>
+<td>Four processes, each running <code>runtime.worker()</code> with 1,250 slots and a pool of 20 connections. Leases of 30 seconds, renewed every 10 seconds. Each worker looks at the queue about every 50 ms and takes at most 8 runs at a look, the defaults.</td>
 </tr>
 <tr>
 <td>Models</td>
-<td>Scripted. Each model call waits a fixed time, 1, 10 or 20 seconds, and returns a fixed answer. No model API is called, so the tests measure Honeyguide and Postgres, not a provider.</td>
+<td>Scripted. Each model call waits a set time, 1, 10 or 20 seconds, and returns a fixed answer. In two tests the time of each call varies at random between half and one and a half times that. No model API is called, so the tests measure Honeyguide and Postgres, not a provider.</td>
 </tr>
 <tr>
 <td>Load</td>
@@ -3333,20 +3463,19 @@ hardware: see <a href="#run-them-yourself">Run them yourself</a>.</p>
 <p>There are two workloads.</p>
 <p><strong>Support</strong> (<code>scripts/loadtest/workloads.py</code>) is a workflow of three nodes. An agent with
 one tool and a typed answer triages a ticket, with two model calls and one tool call; a
-node asks the model for a reply; a step stores the reply. A run has 3 supersteps, 3
-model calls and 27 journal events, about 16 KB of journal.</p>
+node asks the model for a reply; a step stores the reply. A run has 3 supersteps, 3 model
+calls and 27 journal events, about 16 KB of journal.</p>
 <p><strong>Lead assignment</strong> is the <a href="../../examples/lead-assignment/">reference application</a>,
-unchanged except that its scripted models wait before they answer. A run reads
-untrusted text from a web form, routes its model calls between two models, hands off
-between two agents, reads the tenant's routing rules from memory and assigns the lead
-with a governed write to the simulated CRM through the action plane. A run has 4
-supersteps, 3.6 model calls and 57 journal events, about 46 KB of journal. The simulated
-CRM keeps its records in the same database, so its work is part of the figures.</p>
-<p><strong>Framework time per superstep</strong> is the time from the start of one superstep to the
-start of the next, minus the time the scripted models and tools waited. It is
-everything Honeyguide does around the calls: journal writes, checkpoints, and waiting
-for a database connection and for the worker's event loop. Only runs that executed in
-one attempt count.</p>
+unchanged except that its scripted models wait before they answer. A run reads untrusted
+text from a web form, routes its model calls between two models, hands off between two
+agents, reads the tenant's routing rules from memory and assigns the lead with a governed
+write to the simulated CRM through the action plane. A run has 4 supersteps, 3.5 model
+calls and 57 journal events, about 46 KB of journal. The simulated CRM keeps its records
+in the same database, so its work is part of the figures.</p>
+<p><strong>Framework time per superstep</strong> is the time from the start of one superstep to the start
+of the next, minus the time the scripted models and tools waited. It is everything
+Honeyguide does around the calls: journal writes, checkpoints, and waiting for a database
+connection and for the worker's event loop. Only runs that executed in one attempt count.</p>
 <h2 id="results">Results<a class="headerlink" href="#results" title="Permanent link">&para;</a></h2>
 <div class="hg-compare">
 <table>
@@ -3367,70 +3496,102 @@ one attempt count.</p>
 <td>Support, one at a time</td>
 <td>1</td>
 <td>1 s</td>
-<td>18</td>
+<td>20</td>
 <td>0.3</td>
-<td>3.48 / 3.51 s</td>
-<td>10 / 22 / 24 ms</td>
+<td>3.08 / 3.10 s</td>
+<td>6 / 13 / 16 ms</td>
 <td>2%</td>
 </tr>
 <tr>
 <td>Support</td>
 <td>100</td>
 <td>1 s</td>
-<td>2,151</td>
-<td>27.5</td>
-<td>3.48 / 3.73 s</td>
-<td>58 / 157 / 208 ms</td>
-<td>19%</td>
+<td>2,402</td>
+<td>31.7</td>
+<td>3.12 / 3.15 s</td>
+<td>11 / 21 / 26 ms</td>
+<td>8%</td>
+</tr>
+<tr>
+<td>Support</td>
+<td>100</td>
+<td>0.5 to 1.5 s</td>
+<td>2,441</td>
+<td>31.9</td>
+<td>3.06 / 3.88 s</td>
+<td>4 / 12 / 14 ms</td>
+<td>14%</td>
 </tr>
 <tr>
 <td>Support</td>
 <td>500</td>
 <td>1 s</td>
-<td>10,430</td>
-<td>112.8</td>
-<td>4.08 / 5.86 s</td>
-<td>209 / 854 / 1,331 ms</td>
-<td>83%</td>
+<td>14,073</td>
+<td>155.4</td>
+<td>3.14 / 3.18 s</td>
+<td>14 / 32 / 43 ms</td>
+<td>36%</td>
+</tr>
+<tr>
+<td>Support</td>
+<td>500</td>
+<td>0.5 to 1.5 s</td>
+<td>14,365</td>
+<td>157.4</td>
+<td>3.11 / 3.94 s</td>
+<td>8 / 27 / 39 ms</td>
+<td>57%</td>
+</tr>
+<tr>
+<td>Support</td>
+<td>1,000</td>
+<td>1 s</td>
+<td>27,626</td>
+<td>307.1</td>
+<td>3.18 / 3.26 s</td>
+<td>22 / 65 / 95 ms</td>
+<td>63%</td>
 </tr>
 <tr>
 <td>Support</td>
 <td>5,000</td>
 <td>20 s</td>
-<td>16,468</td>
-<td>82.1</td>
-<td>60.69 / 61.05 s</td>
-<td>65 / 261 / 419 ms</td>
-<td>60%</td>
+<td>16,613</td>
+<td>83.0</td>
+<td>60.12 / 60.18 s</td>
+<td>10 / 25 / 92 ms</td>
+<td>28%</td>
 </tr>
 <tr>
 <td>Support, a burst</td>
 <td>5,000 started at once</td>
 <td>1 s</td>
 <td>5,000</td>
-<td>130.7</td>
-<td>27.84 / 33.18 s</td>
-<td>6.1 / 15.2 / 19.3 s</td>
-<td>95%</td>
+<td>364.3</td>
+<td>6.83 / 9.02 s</td>
+<td>33 / 280 / 361 ms</td>
+<td>76%</td>
 </tr>
 <tr>
 <td>Lead assignment</td>
 <td>300</td>
 <td>1 s</td>
-<td>3,055</td>
-<td>36.1</td>
-<td>7.66 / 13.09 s</td>
-<td>604 / 3,511 / 4,462 ms</td>
-<td>98%</td>
+<td>5,577</td>
+<td>60.9</td>
+<td>4.90 / 6.29 s</td>
+<td>202 / 948 / 1,339 ms</td>
+<td>95%</td>
 </tr>
 </tbody>
 </table>
 </div>
 <p>A run's time includes waiting for the models: 3 seconds in the support workflow with
-1-second calls, 60 seconds with 20-second calls, and 3.5 seconds in the lead assignment.
-In the burst, all 5,000 runs had completed 38 seconds after the first one was started.
-The workers claimed each run within three seconds of its start, but then held more runs
-than the machine could serve, so each run waited seconds for its turn at every step.</p>
+1-second calls, 60 seconds with 20-second calls, and about 3.5 seconds in the lead
+assignment. In the burst, all 5,000 runs had completed 14 seconds after the first one was
+started. A run waited 3.7 seconds in the queue at the median, because each worker takes
+at most 8 runs at a look, and then moved on at 33 ms per step at the median. In 0.1.1 the
+workers claimed every run within three seconds and then held more runs than the machine
+could serve, so each run waited seconds for its turn at every step.</p>
 <p>What the database and the workers did, as averages over each test:</p>
 <div class="hg-compare">
 <table>
@@ -3448,56 +3609,85 @@ than the machine could serve, so each run waited seconds for its turn at every s
 <tbody>
 <tr>
 <td>Support, 100 open</td>
-<td>1,706</td>
-<td>801</td>
+<td>422</td>
+<td>872</td>
 <td>1.2 MB</td>
+<td>0.1</td>
+<td>0.2</td>
+<td>55 MB</td>
+</tr>
+<tr>
+<td>Support, 100 open, varying model times</td>
+<td>793</td>
+<td>901</td>
+<td>1.3 MB</td>
+<td>0.2</td>
 <td>0.3</td>
-<td>0.4</td>
-<td>61 MB</td>
+<td>54 MB</td>
 </tr>
 <tr>
 <td>Support, 500 open</td>
-<td>6,600</td>
-<td>3,167</td>
-<td>5.0 MB</td>
-<td>1.4</td>
-<td>1.7</td>
-<td>80 MB</td>
+<td>1,709</td>
+<td>4,393</td>
+<td>6.3 MB</td>
+<td>0.6</td>
+<td>0.7</td>
+<td>69 MB</td>
+</tr>
+<tr>
+<td>Support, 500 open, varying model times</td>
+<td>3,155</td>
+<td>4,435</td>
+<td>6.1 MB</td>
+<td>0.8</td>
+<td>1.3</td>
+<td>66 MB</td>
+</tr>
+<tr>
+<td>Support, 1,000 open</td>
+<td>3,067</td>
+<td>8,586</td>
+<td>12.8 MB</td>
+<td>1.0</td>
+<td>1.3</td>
+<td>78 MB</td>
 </tr>
 <tr>
 <td>Support, 5,000 open</td>
-<td>4,804</td>
-<td>2,299</td>
+<td>1,029</td>
+<td>2,319</td>
 <td>4.0 MB</td>
-<td>1.0</td>
-<td>1.3</td>
-<td>136 MB</td>
+<td>0.4</td>
+<td>0.6</td>
+<td>123 MB</td>
 </tr>
 <tr>
 <td>Support, a burst</td>
-<td>7,524</td>
-<td>3,618</td>
-<td>5.6 MB</td>
-<td>1.5</td>
-<td>2.1</td>
-<td>114 MB</td>
+<td>3,150</td>
+<td>9,602</td>
+<td>13.8 MB</td>
+<td>1.3</td>
+<td>1.3</td>
+<td>84 MB</td>
 </tr>
 <tr>
 <td>Lead assignment, 300 open</td>
-<td>8,160</td>
-<td>2,948</td>
-<td>4.5 MB</td>
-<td>1.6</td>
-<td>2.2</td>
-<td>117 MB</td>
+<td>4,530</td>
+<td>5,024</td>
+<td>7.6 MB</td>
+<td>1.7</td>
+<td>2.0</td>
+<td>94 MB</td>
 </tr>
 </tbody>
 </table>
 </div>
-<p>A support run made about 58 transactions and a lead assignment run about 225.</p>
+<p>A support run made about 11 transactions with 500 runs open and a lead assignment run
+about 74. When the model times varied, runs shared fewer commits: a support run then made
+20 transactions with 500 runs open.</p>
 <h3 id="killed-workers">Killed workers<a class="headerlink" href="#killed-workers" title="Permanent link">&para;</a></h3>
-<p>In two tests, worker processes were killed with <code>SIGKILL</code> while they executed runs, and
-a new worker was started five seconds after each kill.</p>
+<p>In two tests, worker processes were killed with <code>SIGKILL</code> while they executed runs, and a
+new worker was started five seconds after each kill.</p>
 <div class="hg-compare">
 <table>
 <thead>
@@ -3513,29 +3703,29 @@ a new worker was started five seconds after each kill.</p>
 <tr>
 <td>Support, 2,000 open, 10-second model calls</td>
 <td>Worker 0 after 70 s</td>
-<td>581</td>
-<td>29.4 / 30.5 s</td>
-<td>All 8,902 runs of the test completed, none twice.</td>
+<td>459</td>
+<td>29.9 / 30.4 s</td>
+<td>All 9,460 runs of the test completed, none twice.</td>
 </tr>
 <tr>
 <td></td>
 <td>Worker 1 after 110 s</td>
-<td>701</td>
-<td>29.5 / 31.7 s</td>
+<td>458</td>
+<td>30.8 / 31.3 s</td>
 <td></td>
 </tr>
 <tr>
 <td>Lead assignment, 400 open, 10-second model calls</td>
 <td>Worker 0 after 70 s</td>
-<td>67</td>
-<td>29.3 / 30.2 s</td>
-<td>All 1,438 runs of the test completed, none twice. 2,229 writes to the CRM, no lead written twice, none missing.</td>
+<td>111</td>
+<td>31.6 / 31.7 s</td>
+<td>All 1,497 runs of the test completed, none twice. 2,321 writes to the CRM, no lead written twice, none missing.</td>
 </tr>
 <tr>
 <td></td>
 <td>Worker 2 after 100 s</td>
-<td>174</td>
-<td>29.2 / 29.8 s</td>
+<td>79</td>
+<td>29.5 / 30.5 s</td>
 <td></td>
 </tr>
 </tbody>
@@ -3543,82 +3733,91 @@ a new worker was started five seconds after each kill.</p>
 </div>
 <ul>
 <li>A lease is renewed every 10 seconds for 30 seconds, so the runs of a dead worker are
-  taken over 20 to 30 seconds after it dies, and at the next look at the queue. Here the
-  kills came just after a heartbeat, close to the longest case.</li>
+  free again 20 to 30 seconds after it dies, and they are taken over at the next look for
+  such runs. Each worker makes that look every 5 seconds or so, at moments that vary, so
+  with three or four workers the first look comes soon: every run here was taken over
+  29.5 to 31.7 seconds after the kill.</li>
 <li>A call that was in flight when its worker died was made again by the worker that took
   the run over, as the <a href="../../architecture/guarantees/">guarantees</a> say. Nearly every run
   that a killed worker held had such a call, mostly a model call, since that is what a
-  run waited on most of the time. The governed writes of the lead assignment were not sent
-  twice: the action plane looks at its ledger and at the target before it sends a write
-  again.</li>
-<li>One worker took most of a dead worker's runs at once, because a worker claims as many
-  runs as it has free slots. In both tests the second kill hit the worker that had taken
-  most of the first worker's runs, so those runs were taken over twice. They completed
-  about 80 seconds after the first kill at the median.</li>
+  run waited on most of the time. The governed writes of the lead assignment were not
+  sent twice: the action plane looks at its ledger and at the target before it sends a
+  write again.</li>
+<li>The first worker that looked for the runs of a dead worker took them, 8 at a time, all
+  within a second. In the lead assignment, one worker took all 111 runs of the first
+  worker that was killed, and the worker started after that kill took 78 of the 79 runs
+  of the second.</li>
 </ul>
 <h2 id="where-the-time-goes">Where the time goes<a class="headerlink" href="#where-the-time-goes" title="Permanent link">&para;</a></h2>
-<p>These figures come from <code>pg_stat_statements</code>, from the CPU time of each process, from
-the times in the journal, and from probes that timed database calls on their own.</p>
+<p>These figures come from <code>pg_stat_statements</code>, from the CPU time of each process, from the
+times in the journal, and from profiles of the workers taken with cProfile and py-spy.</p>
 <ul>
-<li><strong>With one run at a time,</strong> a superstep took 10 ms at the median: about 1 ms for each of
-  its nine or so journal events, most of it spent in the database layer. Honeyguide runs
-  each statement in a transaction of its own, so a journal write takes four or five round
-  trips: <code>BEGIN</code>, the statement, <code>COMMIT</code>, and the <code>RESET ALL</code> that the connection pool
-  sends when the connection goes back. <code>SELECT 1</code> through the database layer took 0.46 ms
-  at the median, against 0.12 ms on a bare asyncpg connection. Postgres itself spent
-  less than 0.1 ms on each statement of a run.</li>
-<li><strong>Runs that start together stay in step.</strong> When a worker looks at the queue, it claims
-  every queued run it has a free slot for, so the runs started in the same half second
-  begin together, in one worker. The scripted models all take exactly the same time, so
-  those runs then make their calls at the same moments: with 100 runs open, they started
-  in groups of 25 to 100 within 50 ms of each other. Their database calls reach the
-  worker's event loop together and wait for each other. Inside one worker, a database
-  call took 0.8 ms at the median with one run executing and 7 to 8 ms with 25 runs in
-  step. Running the same 100 runs on 16 workers instead of 4 did not change the time per
-  step, because each group still landed in one worker. Models whose answers take more or
-  less time would spread the runs out more than these tests did.</li>
-<li><strong>Postgres and the workers need about the same CPU.</strong> With 500 runs open, Postgres
-  used 1.4 cores and the four workers 1.7 cores together. On a machine where both share
-  four cores, they run out together.</li>
-<li><strong>Claiming gets slower as more runs execute.</strong> To keep tenants fair, the query that
-  claims runs counts how many runs each tenant has executing. With 5,000 runs executing
-  it took 10 ms on average, and each worker runs it every half second.</li>
+<li><strong>One run at a time,</strong> a superstep took 6 ms at the median, and how long depended on
+  what it did: the superstep that stores the reply, with one step call, took 1.6 ms; the
+  one that asks the model for the reply took 5.5 ms; the agent's superstep, with two
+  model calls and a tool call, took 12 ms, which sets the 95th percentile. Every call
+  writes <code>call.started</code> before it runs and <code>call.completed</code> after it, so that a crash in
+  between is noticed, and each of those writes is a round trip of about 0.25 ms here.
+  Most of the rest is Python: building, checking and encoding each event, and the agent's
+  own work on each answer.</li>
+<li><strong>Under load, runs share their writes, and wait for each other's work.</strong> A worker runs
+  all its runs on one event loop, so the Python work of a run waits behind that of the
+  runs that are due at the same moment. With 100 runs open, the time per step was 11 ms
+  at the median when every model call took one second, and 4 ms when the times varied,
+  because runs that keep in step are due together. Runs that keep in step share more
+  commits, though: a run made 13 transactions when the times were the same and 25 when
+  they varied.</li>
+<li><strong>Where a worker's CPU goes.</strong> Profiles of the workers put about half of it in
+  Honeyguide's own Python for each event and each call (checking values with pydantic,
+  encoding JSON in its canonical form, removing secrets) and about a third in the
+  database driver, TLS and the kernel's socket calls. TLS alone took about 12%.</li>
+<li><strong>Looking for the runs of dead workers reads every running run.</strong> With 5,000 runs
+  executing, such a look took 64 ms on average, against 0.07 ms for a look at the queue
+  alone, so a worker makes it only every 5 seconds or so, at moments that vary. In 0.1.1
+  every look at the queue counted the executing runs, twice a second per worker.</li>
 <li><strong>A heartbeat renews all of a worker's leases in one statement.</strong> With 1,250 runs per
   worker it took 18 ms on average, every 10 seconds per worker.</li>
-<li><strong>A governed write takes a lock per tenant.</strong> The action plane takes an advisory lock
-  for the tenant while it counts the tenant's recent writes against the caps of the
-  action and records the write, so the writes of one tenant follow one another. In the
-  lead assignment, taking an advisory lock took 1 ms on average, and each of the two
-  counts behind the caps 0.6 to 0.7 ms.</li>
+<li><strong>In the lead assignment, the action plane takes the largest share.</strong> A third of a
+  worker's time went to governed writes. Each one moves through the stages of the ledger,
+  proposed, ready, reserved, executing, written and succeeded, with database writes at
+  each stage: about 30 statements per governed write, besides those of the simulated CRM.
+  While a write counts the tenant's recent writes against the caps of its action, it
+  holds an advisory lock for the tenant, so the writes of one tenant follow one another.
+  Waiting for that lock took 2.8 ms on average, and the two counts took 1.3 and 1.1 ms.
+  The counts read every write of the tenant in the last hour, so they take longer as a
+  tenant writes more.</li>
 </ul>
 <h2 id="what-this-means-for-a-deployment">What this means for a deployment<a class="headerlink" href="#what-this-means-for-a-deployment" title="Permanent link">&para;</a></h2>
 <p><em>Recommendations</em>, from these tests:</p>
 <ul>
-<li>Give Postgres a host of its own. In these tests it needed about as much CPU as all the
+<li>Give Postgres a host of its own. In these tests it needed nearly as much CPU as the
   workers together.</li>
 <li>Plan for runs per second rather than runs open. A run that waits for a model holds a
-  slot and little else: 5,000 executing runs kept this machine 60% busy when each model
-  call took 20 seconds, and 500 runs kept it 83% busy when each call took one second.
-  Work out the database's load from the runs per second: about 58 transactions per run
-  of a small agent workflow here, and about 225 per run of the lead assignment.</li>
-<li>Many slots per worker are fine for runs that mostly wait for models. Workers with
-  1,250 slots used at most 136 MB of memory, and their event loops lagged by 1 to 9 ms at
-  the median. Size the slots, the connection pool and the database's
-  <code>max_connections</code> together (<a href="../database/#connecting">Connections</a>).</li>
-<li>Leave each worker room for the runs of a worker that dies, since one worker can take
-  them all at once.</li>
-<li>Lower <code>lease_seconds</code> if 20 to 30 seconds is too long to wait before the runs of a dead
+  slot and little else: 5,000 executing runs kept this machine 28% busy when each model
+  call took 20 seconds. Work out the database's load from the runs per second: about 11
+  transactions per run of a small agent workflow here, and about 74 per run of the lead
+  assignment.</li>
+<li>Many slots per worker are fine for runs that mostly wait for models. Workers with 1,250
+  slots used at most 123 MB of memory. Size the slots, the connection pool and the
+  database's <code>max_connections</code> together (<a href="../database/#connecting">Connections</a>).</li>
+<li>Leave each worker room for the runs of a worker that dies, since the first worker that
+  looks for them can take them all.</li>
+<li>With many workers, consider a longer <code>--poll-interval</code>. Each worker looks at the queue
+  about 20 times a second: with one run at a time, four workers kept 2% of a core of
+  Postgres busy, mostly with those looks, and 100 workers would look 25 times as often.</li>
+<li>Lower <code>lease_seconds</code> if 20 to 35 seconds is too long to wait before the runs of a dead
   worker continue. Heartbeats then have to come more often.</li>
 </ul>
 <h2 id="two-bugs-the-tests-found">Two bugs the tests found<a class="headerlink" href="#two-bugs-the-tests-found" title="Permanent link">&para;</a></h2>
+<p>Both were found in the load tests of 0.1.1 and fixed in it.</p>
 <h3 id="a-run-could-stay-leased-to-a-worker-that-had-stopped-it">A run could stay leased to a worker that had stopped it<a class="headerlink" href="#a-run-could-stay-leased-to-a-worker-that-had-stopped-it" title="Permanent link">&para;</a></h3>
 <p>With 5,000 runs open, 53 of 16,407 runs stayed <code>running</code> and never finished. A worker had
 claimed them while its heartbeat statement was in flight. The answer to the heartbeat did
 not list them yet, so the worker took them for lost and stopped executing them, but its
-later heartbeats kept renewing their leases, so no other worker could take them over.
-Now a heartbeat only judges the runs that the worker held when the heartbeat was sent,
-and a worker hands back every run it stops. Handing back is fenced by the lease, so it
-changes nothing when another worker owns the run. The tests are in
+later heartbeats kept renewing their leases, so no other worker could take them over. Now
+a heartbeat only judges the runs that the worker held when the heartbeat was sent, and a
+worker hands back every run it stops. Handing back is fenced by the lease, so it changes
+nothing when another worker owns the run. The tests are in
 <code>packages/honeyguide-runtime/tests/test_worker.py</code>. With the fix, all 16,468 runs of the
 same test completed.</p>
 <h3 id="a-resumed-run-could-fail-on-the-order-of-json-keys">A resumed run could fail on the order of JSON keys<a class="headerlink" href="#a-resumed-run-could-fail-on-the-order-of-json-keys" title="Permanent link">&para;</a></h3>
@@ -3636,28 +3835,30 @@ the same test completed.</p>
 <ul>
 <li>One machine. Postgres, four workers and the load generator shared four cores, and the
   workers reached Postgres without a network in between. Over a network every round trip
-  takes longer, so each journal write does too, although the database does no more work.</li>
+  takes longer, so each write does too, although the database does no more work. Shared
+  commits then save more.</li>
 <li>A file system without write barriers, where an fsync took about 50 µs. With
   <code>synchronous_commit</code> on, every commit waits for an fsync, and a disk that really
   flushes its cache takes longer.</li>
-<li>Scripted models that always take the same time, which keeps runs that start together
-  in step. Nothing tested rate limits, errors, retries or streaming from a provider.</li>
-<li>Short tests, 75 to 200 seconds each after a warm-up, on empty tables. Hours of load,
+<li>Scripted models. In most tests every call takes the same time, which keeps runs that
+  start together in step; two tests vary the times. Nothing tested rate limits, errors,
+  retries or streaming from a provider.</li>
+<li>Short tests, 60 to 200 seconds each after a warm-up, on empty tables. Hours of load,
   with the journal growing (nothing prunes it yet) and autovacuum at work, were not
   tested.</li>
 <li>Only workers were killed. Postgres was not restarted, failed over or cut off.</li>
 <li>SQLite was not load-tested. It is meant for one process.</li>
 </ul>
 <h2 id="run-them-yourself">Run them yourself<a class="headerlink" href="#run-them-yourself" title="Permanent link">&para;</a></h2>
-<p>You need the repository with its development dependencies (<code>uv sync --all-groups</code>) and
-a Postgres database you can spare: the test needs a superuser or the owner of its schema,
+<p>You need the repository with its development dependencies (<code>uv sync --all-groups</code>) and a
+Postgres database you can spare: the test needs a superuser or the owner of its schema,
 and it resets <code>pg_stat_statements</code>. Then, for example:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nb">export</span><span class="w"> </span><span class="nv">HONEYGUIDE_DATABASE_URL</span><span class="o">=</span>postgresql://honeyguide:honeyguide@127.0.0.1:5432/honeyguide
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>scripts/loadtest/run.py<span class="w"> </span>--workload<span class="w"> </span>support<span class="w"> </span>--inflight<span class="w"> </span><span class="m">500</span><span class="w"> </span>--duration<span class="w"> </span><span class="m">90</span>
 </code></pre></div>
-<p>The test drops and creates the schema <code>loadtest</code>, starts the workers, keeps the runs
-open for <code>--duration</code> seconds, waits for the open runs to end and prints a summary with
-the figures used on this page. It also writes them, with one sample per second, to a JSON
+<p>The test drops and creates the schema <code>loadtest</code>, starts the workers, keeps the runs open
+for <code>--duration</code> seconds, waits for the open runs to end and prints a summary with the
+figures used on this page. It also writes them, with one sample per second, to a JSON
 file in <code>scripts/loadtest/out/</code>. When Postgres loads the extension <code>pg_stat_statements</code>,
 the summary also lists the statements that took the most time.</p>
 <table>
@@ -3690,9 +3891,24 @@ the summary also lists the statements that took the most time.</p>
 <td>Database connections per worker</td>
 </tr>
 <tr>
+<td><code>--poll-interval</code></td>
+<td>0.05</td>
+<td>Seconds between two looks at the queue, on average</td>
+</tr>
+<tr>
+<td><code>--claim-batch</code></td>
+<td>8</td>
+<td>Most runs a worker takes at one look</td>
+</tr>
+<tr>
 <td><code>--model-latency</code></td>
 <td>1</td>
 <td>Seconds each model call takes</td>
+</tr>
+<tr>
+<td><code>--model-jitter</code></td>
+<td>0</td>
+<td>For <code>support</code>: vary the time of each call by up to this share either way, such as 0.5 for 50%</td>
 </tr>
 <tr>
 <td><code>--inflight</code></td>
@@ -3737,7 +3953,7 @@ the summary also lists the statements that took the most time.</p>
 </tbody>
 </table>
 <p><code>scripts/loadtest/README.md</code> has the command for each test on this page, and
-<code>scripts/loadtest/results/</code> the summary that each one printed.</p>
+<code>scripts/loadtest/results/</code> the summary that each one printed, with those of 0.1.1.</p>
 
 
 

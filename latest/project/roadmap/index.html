@@ -3140,12 +3140,13 @@ today, and the <a href="../changelog/">changelog</a> what changed in each releas
 <p>The plan follows the same rule as the framework: the five areas, durable workflows, safe
 actions, memory, evaluation and model routing, get equal weight.</p>
 <h2 id="now">Now<a class="headerlink" href="#now" title="Permanent link">&para;</a></h2>
-<p><strong>Less time per step.</strong> The <a href="../../deployment/load-tests/">load tests</a> found the
-framework adding 58 to 209 ms per step at the median under load on four cores, where it
-aims for under 10 ms. They also show
-<a href="../../deployment/load-tests/#where-the-time-goes">where the time goes</a>: runs claimed
-together compete in one worker, each journal write takes four or five round trips to the
-database, and the claim query counts every executing run.</p>
+<p><strong>Less time per step.</strong> Under load on four cores, the framework now adds 11 to 22 ms per
+step at the median in the <a href="../../deployment/load-tests/">load tests</a>, down from 58 to
+209 ms, and 21 to 65 ms at the 95th percentile, where it aims for under 10 ms.
+<a href="../../deployment/load-tests/#where-the-time-goes">Where the time goes</a> says what is
+left: Python work for each event, two round trips for each call, and in the lead
+assignment the action plane, whose cap checks count every recent write of a tenant while
+they hold a lock for it.</p>
 <h2 id="next">Next<a class="headerlink" href="#next" title="Permanent link">&para;</a></h2>
 <p>Planned for the coming releases. The status page lists both as not available yet.</p>
 <p><strong>Adapters for other agent frameworks.</strong> Safe actions and evaluation can be called from
@@ -3197,6 +3198,11 @@ it for.</p>
 </div>
 <h2 id="done-recently">Done recently<a class="headerlink" href="#done-recently" title="Permanent link">&para;</a></h2>
 <ul>
+<li><strong>0.1.2</strong> (19 December 2026): less time per step. The writes of many runs share one
+  commit, a write is one round trip, and runs no longer move in step in one worker. With
+  500 runs open on the load-test machine, the time per step fell from 209 to 14 ms at the
+  median, and with 1,000 open the machine carried 307 runs a second, where 0.1.1 managed
+  about 130. See <a href="../../deployment/load-tests/#before-and-after">Load tests</a>.</li>
 <li><strong>Load tests</strong> (19 December 2026): up to 5,000 runs at once on four workers and one
   Postgres database, and workers killed under load, with no run lost or finished twice.
   The <a href="../../deployment/load-tests/">results</a> include two bugs the tests found, fixed in
