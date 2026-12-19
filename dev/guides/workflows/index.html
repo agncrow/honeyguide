@@ -4480,7 +4480,7 @@ production.</p>
   executed again. A write through a <a href="../write-back/">safe action</a> is checked against the
   target before it is sent again. <a href="#what-happens-after-a-crash">What happens after a crash</a> has the cases.</li>
 <li><strong>Workers look at the queue; nothing calls them.</strong> A run that becomes runnable is
-  picked up at a worker's next look, half a second apart by default (<code>poll_interval</code>).
+  picked up at a worker's next look, 50 ms apart on average by default (<code>poll_interval</code>).
   That is the delay to expect after a signal, a timer or an approval.</li>
 <li><strong>Side by side means single calls.</strong> A chain of calls beside another call in one node
   is refused when the node is executed again. Give each chain a node of its own. See

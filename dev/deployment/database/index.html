@@ -3224,8 +3224,12 @@ connection's search path is that schema, then <code>public</code>.</p>
 <code>pip install "honeyguide[postgres]"</code>
 (<a href="../../getting-started/installation/#extras">Installation</a>).</p>
 <p><strong>Connections.</strong> Each process opens a pool of one to ten connections, with a timeout of
-60 seconds per statement. To change the pool, open the database yourself and hand it to
-the runtime:</p>
+60 seconds per statement. A statement that runs alone is sent without <code>BEGIN</code> and
+<code>COMMIT</code>, and a connection goes back to the pool without a reset of its session, which
+saves up to three round trips per write. Honeyguide never changes the settings of a
+session, so its own statements need no reset. If your code runs <code>SET</code>, <code>LISTEN</code> or
+session-level advisory locks on the same database object, pass <code>reset_connections=True</code>
+to <code>connect</code>. To change the pool, open the database yourself and hand it to the runtime:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">honeyguide.core.db</span><span class="w"> </span><span class="kn">import</span> <span class="n">connect</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">honeyguide.runtime</span><span class="w"> </span><span class="kn">import</span> <span class="n">Runtime</span>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>

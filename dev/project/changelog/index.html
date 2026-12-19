@@ -2628,6 +2628,34 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#unreleased" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Unreleased
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Unreleased">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#less-time-per-step" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Less time per step
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#011-2026-12-19" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3092,6 +3120,34 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#unreleased" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Unreleased
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Unreleased">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#less-time-per-step" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Less time per step
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#011-2026-12-19" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3337,6 +3393,42 @@
 <p>All notable changes to Honeyguide are recorded here. The project follows
 <a href="https://semver.org/">semantic versioning</a>; before 1.0, minor versions may change public
 interfaces.</p>
+<h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
+<h3 id="less-time-per-step">Less time per step<a class="headerlink" href="#less-time-per-step" title="Permanent link">&para;</a></h3>
+<p>On the load-test machine, the framework's time per step with 500 runs open fell from 209
+to 14 ms at the median, while the machine was 36% busy instead of 83%, and four workers
+with one Postgres database carried 307 runs a second with 1,000 runs open, where 0.1.1
+managed about 130 at most. The
+<a href="https://agncrow.github.io/honeyguide/deployment/load-tests/">load tests</a> page has the
+figures before and after.</p>
+<ul>
+<li>On Postgres, the writes that the runs of one worker make at the same moment share one
+  round trip and one commit. Each write still checks its own run's lease: a write whose
+  lease is gone, or whose value the database refuses, fails alone.</li>
+<li><code>run.started</code>, <code>superstep.started</code> and <code>node.started</code> are written with the run's next
+  write, or 50 ms later, and keep the time they happened. A run that ends writes its last
+  events and its result in one statement, and a checkpoint is one statement too.</li>
+<li>A statement outside a transaction is sent without <code>BEGIN</code> and <code>COMMIT</code>, and a
+  connection goes back to the pool without a reset of its session. Pass
+  <code>reset_connections=True</code> to <code>connect</code> if your own code uses <code>SET</code>, <code>LISTEN</code> or
+  session-level advisory locks on the same database.</li>
+<li><code>Database.fetch_many(sql, params)</code> runs a statement once for each set of parameters,
+  all or nothing, in one round trip on Postgres.</li>
+<li>Workers look at the queue about every 50 ms instead of every 500 ms, at slightly random
+  moments, and take at most 8 runs at each look (<code>claim_batch=</code>, <code>--claim-batch</code>), so
+  runs that start together spread over the workers instead of moving in step in one of
+  them. An idle worker thus looks at the queue about 20 times a second; in the load
+  tests, four idle workers kept 2% of a core of Postgres busy. <code>--poll-interval 0.5</code>
+  restores the old pace.</li>
+<li>A look at the queue counts the executing runs only of tenants that have a concurrency
+  limit. Runs whose worker died are looked for every 5 seconds or so, a sixth of the
+  lease, because that look reads every running run; they are then taken over a batch at
+  a time.</li>
+<li>A heartbeat locks a worker's runs in the order shared writes lock them, so the two
+  cannot deadlock.</li>
+<li>Smaller savings: SQL texts are converted once, the JSON schema of a model is built once
+  per class, and JSON values that are already plain are not walked again.</li>
+</ul>
 <h2 id="011-2026-12-19">0.1.1 - 2026-12-19<a class="headerlink" href="#011-2026-12-19" title="Permanent link">&para;</a></h2>
 <h3 id="a-durable-run-with-nothing-to-set-up">A durable run with nothing to set up<a class="headerlink" href="#a-durable-run-with-nothing-to-set-up" title="Permanent link">&para;</a></h3>
 <ul>

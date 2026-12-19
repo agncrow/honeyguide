@@ -3266,7 +3266,10 @@ worker that was only slow cannot corrupt a run that another worker has taken ove
 code can still be running until its next write or heartbeat, so a call can be made twice;
 <a href="../guarantees/#ownership-commits-and-execution">Ownership, commits and execution</a> says
 what holds.</p>
-<p>The worker writes <code>run.started</code>, with its id and the number of the attempt.</p>
+<p>The worker records <code>run.started</code>, with its id and the number of the attempt. This event,
+<code>superstep.started</code> and <code>node.started</code> below are written together with the run's next
+write, or 50 ms later if nothing else is written by then. Each keeps the time it happened,
+and each saves a round trip and a commit.</p>
 <h2 id="parallel-execution-cycles">Parallel execution cycles<a class="headerlink" href="#parallel-execution-cycles" title="Permanent link">&para;</a></h2>
 <p>A run advances in cycles that the journal calls <em>supersteps</em>:</p>
 <ol>
@@ -3289,9 +3292,10 @@ of it.</p>
 paused is executed again from its beginning. Every call it had completed is answered from
 the journal, and the call that waited now gets its answer.</p>
 <h2 id="crashes">Crashes<a class="headerlink" href="#crashes" title="Permanent link">&para;</a></h2>
-<p>When a worker dies, nothing is written. Its lease expires, and another worker claims the
-run and starts a new attempt. The cycle that was interrupted runs again, and its calls
-are answered from the journal where they completed:</p>
+<p>When a worker dies, nothing is written, and the started events it had not written yet are
+lost with it. Its lease expires, and another worker claims the run and starts a new
+attempt. The cycle that was interrupted runs again, and its calls are answered from the
+journal where they completed:</p>
 <table>
 <thead>
 <tr>

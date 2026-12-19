@@ -3112,6 +3112,16 @@ reasoning at more length.</p>
 <td>Two entries per call and one checkpoint per cycle: more writes than an engine that only saves state, and a table that grows with every run. This release removes nothing.</td>
 </tr>
 <tr>
+<td>Writes of many runs share a commit</td>
+<td>On Postgres, a busy worker makes one round trip and one commit for the writes its runs make at the same moment, so the time per step stays low as runs are added.</td>
+<td>A write waits while the batch before it is in flight, usually one round trip. A commit that fails, for example on a dropped connection, fails every write in it.</td>
+</tr>
+<tr>
+<td>Started events wait for the next write</td>
+<td><code>run.started</code>, <code>superstep.started</code> and <code>node.started</code> cost no round trip of their own.</td>
+<td>They reach the journal up to about 50 ms after they happened, and a worker that dies before writing them loses them.</td>
+</tr>
+<tr>
 <td>Calls that run at least once</td>
 <td>A crash never loses work, and nothing has to know whether a call finished.</td>
 <td>A call that was in flight runs again, so steps and tools have to be safe to repeat, or be marked <code>idempotent=False</code>, which escalates instead.</td>
@@ -3119,12 +3129,12 @@ reasoning at more length.</p>
 <tr>
 <td>Leases with fencing tokens</td>
 <td>No lock service and no coordinator: the database decides who owns a run, and a worker that lost its lease cannot write.</td>
-<td>Ownership is not exclusive execution. A stalled worker can still run code that another worker is running too, and a dead worker's runs wait for its lease to expire, 30 seconds by default.</td>
+<td>Ownership is not exclusive execution. A stalled worker can still run code that another worker is running too, and a dead worker's runs wait for its lease to expire, 30 seconds by default, and then for the next look for such runs, every 5 seconds or so.</td>
 </tr>
 <tr>
 <td>Workers that poll</td>
 <td>No message broker. A worker that dies loses nothing.</td>
-<td>A run waits up to the poll interval, half a second by default, before a worker sees it.</td>
+<td>A run can wait up to 75 ms by default before a worker sees it (the poll interval of 50 ms, varied by half either way), and each worker looks at the queue about 20 times a second even when it is empty. In the <a href="../../deployment/load-tests/">load tests</a>, four idle workers kept 2% of a core of Postgres busy.</td>
 </tr>
 <tr>
 <td>Deterministic nodes</td>

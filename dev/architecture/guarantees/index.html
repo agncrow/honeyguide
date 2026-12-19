@@ -3177,7 +3177,7 @@ limits.</p>
 <td><code>test_store.py</code></td>
 </tr>
 <tr>
-<td>A worker that lost its lease cannot change the run: every write to the journal, the checkpoint and the pins names the lease and its token, each new claim raises the token, and a write with an old token is refused.</td>
+<td>A worker that lost its lease cannot change the run: every write to the journal, the checkpoint and the pins names the lease and its token, each new claim raises the token, and a write with an old token is refused, also when it shares a commit with the writes of other runs.</td>
 <td>The workers share the database.</td>
 <td><code>test_store.py</code></td>
 </tr>

@@ -3201,7 +3201,7 @@ through the same pages.</p>
 </tr>
 <tr>
 <td><code>ts</code></td>
-<td>When the entry was written, in seconds since 1970, by the clock of the worker that wrote it.</td>
+<td>When the event happened, in seconds since 1970, by the clock of the worker that wrote it. The events that announce a start are written with the run's next write, up to about 50 ms later (<a href="../lifecycle/#claim">Execution lifecycle</a>).</td>
 </tr>
 <tr>
 <td><code>type</code></td>
@@ -3275,6 +3275,12 @@ Postgres), so nothing depends on one dialect.</p>
 <li><strong>Only the owner writes.</strong> Every append takes its <code>seq</code> from the run's row in the same
   statement or transaction that checks the lease holder and its token. A worker that lost
   its lease cannot add an entry, so entries of two workers never interleave.</li>
+<li><strong>Writes of many runs share a commit.</strong> On Postgres, the writes that the runs of one
+  worker make at the same moment go to the database together, one statement each in one
+  transaction, so a busy worker makes one round trip and one commit for many of them.
+  Each statement still checks its own run's lease: a write whose lease is gone is refused
+  alone, and so is a value the database refuses. A write returns only once the commit it
+  shares has been made.</li>
 <li><strong>Nothing is rewritten.</strong> A database trigger refuses an update of a journal row, on
   Postgres and on SQLite. On Postgres it refuses a delete too, unless the session opts in
   with <code>honeyguide.allow_journal_delete</code>, which nothing in this release does.</li>

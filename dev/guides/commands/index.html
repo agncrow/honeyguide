@@ -3641,7 +3641,11 @@ sessions on this page:</p>
 </tr>
 <tr>
 <td><code>--poll-interval</code></td>
-<td>Seconds between two looks at the queue. 0.5 by default.</td>
+<td>Seconds between two looks at the queue. 0.05 by default.</td>
+</tr>
+<tr>
+<td><code>--claim-batch</code></td>
+<td>Most runs taken from the queue at one look, so that runs that become runnable together spread over the workers. 8 by default.</td>
 </tr>
 <tr>
 <td><code>--sweep-interval</code></td>

@@ -3478,12 +3478,12 @@ production yet. Each guide ends with the limits of its area. The ones that matte
 </tr>
 <tr>
 <td>Durable execution</td>
-<td>Workers look at the queue every half second by default. Nothing wakes them.</td>
+<td>Workers look at the queue about every 50 ms by default. Nothing wakes them sooner.</td>
 <td><a href="../guides/workflows/#limits">Workflows</a></td>
 </tr>
 <tr>
 <td>Durable execution</td>
-<td>Under load on one machine with four cores, the framework added 58 to 209 ms per step at the median, far more than the 10 ms it aims for.</td>
+<td>Under load on one machine with four cores, the framework added 11 to 22 ms per step at the median and 21 to 65 ms at the 95th percentile, more than the 10 ms it aims for.</td>
 <td><a href="../deployment/load-tests/#where-the-time-goes">Load tests</a></td>
 </tr>
 <tr>
