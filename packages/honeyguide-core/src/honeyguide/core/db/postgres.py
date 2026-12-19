@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import hashlib
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -19,6 +19,14 @@ class PostgresDatabase(Database):
     ``schema`` selects the schema for Honeyguide's tables (it is created by ``open`` if it
     does not exist). The ``public`` schema stays on the search path so the ``vector``
     extension is found.
+
+    A statement outside a transaction runs on its own, without ``BEGIN`` and ``COMMIT``:
+    Postgres makes a single statement atomic anyway, and it saves two round trips.
+    Connections go back to the pool without a reset of their session, which saves one
+    more. Honeyguide never changes session state: it scopes settings with
+    ``set_config(..., true)`` and takes only transaction-level advisory locks. Pass
+    ``reset_connections=True`` if your own statements on this database use ``SET``,
+    ``LISTEN`` or session-level advisory locks.
     """
 
     dialect: Dialect = "postgres"
@@ -31,6 +39,7 @@ class PostgresDatabase(Database):
         min_size: int = 1,
         max_size: int = 10,
         command_timeout: float = 60.0,
+        reset_connections: bool = False,
     ) -> None:
         super().__init__()
         if schema is not None and not schema.replace("_", "").isalnum():
@@ -40,6 +49,7 @@ class PostgresDatabase(Database):
         self._min_size = min_size
         self._max_size = max_size
         self._command_timeout = command_timeout
+        self._reset_connections = reset_connections
         self._pool: Any = None
 
     async def open(self) -> None:
@@ -68,6 +78,9 @@ class PostgresDatabase(Database):
             max_size=self._max_size,
             command_timeout=self._command_timeout,
             server_settings=server_settings,
+            # asyncpg still rolls back a transaction left open; this only skips RESET ALL,
+            # UNLISTEN, CLOSE ALL and pg_advisory_unlock_all (see the class docstring).
+            reset=None if self._reset_connections else _keep_session,
         )
 
     async def close(self) -> None:
@@ -92,6 +105,11 @@ class PostgresDatabase(Database):
             if tenant is not None:
                 await conn.execute("SELECT set_config('honeyguide.tenant_id', $1, true)", tenant)
             yield conn
+
+    def _single(self) -> Any:
+        if self._pool is None:
+            raise RuntimeError("database is not open; call await db.open() first")
+        return self._pool.acquire()
 
     async def _execute(self, conn: Any, sql: str, params: Params) -> int:
         query, values = to_positional(sql, params)
@@ -119,10 +137,38 @@ class PostgresDatabase(Database):
             raise problem from exc
         return [dict(row) for row in rows]
 
+    async def fetch_many(self, sql: str, params: Sequence[Params]) -> list[Row]:
+        if not params:
+            return []
+        rendered = self.render(sql)
+        query = rendered
+        args: list[list[Any]] = []
+        for item in params:
+            query, values = to_positional(rendered, item)
+            args.append(values)
+        state = self._tx.get()
+        try:
+            if state is not None and state.active:
+                rows = await state.conn.fetchmany(query, args)
+            else:
+                # asyncpg sends every execution, then one Sync: one round trip and one commit.
+                async with self._single() as conn:
+                    rows = await conn.fetchmany(query, args)
+        except Exception as exc:
+            problem = _missing_table(exc)
+            if problem is None:
+                raise
+            raise problem from exc
+        return [dict(row) for row in rows]
+
     async def advisory_lock(self, key: str) -> None:
         """Take a transaction-scoped advisory lock derived from ``key``."""
         number = int.from_bytes(hashlib.sha256(key.encode()).digest()[:8], "big", signed=True)
         await self.execute("SELECT pg_advisory_xact_lock(:n)", {"n": number})
+
+
+async def _keep_session(connection: Any) -> None:
+    """Hand a connection back to the pool as it is (see :class:`PostgresDatabase`)."""
 
 
 _UNDEFINED_TABLE = "42P01"

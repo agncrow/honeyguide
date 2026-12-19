@@ -33,7 +33,7 @@ from .llm import Message, ModelGateway, ModelRequest, ModelRequirements, ToolCal
 from .memory import ContextQuery
 from .refs import ContextRef
 from .scope import Scope
-from .tools import Tool, _clean_schema
+from .tools import Tool, _schema_of
 from .trace import Trace
 
 __all__ = ["DATA_POLICY", "Agent", "AgentResult", "HandoffTarget", "Prompt"]
@@ -96,7 +96,7 @@ class HandoffTarget:
         return f"handoff_to_{self.node}"
 
     def tool_spec(self) -> ToolSpec:
-        schema = _clean_schema(self.payload.model_json_schema())
+        schema = _schema_of(self.payload)
         if self.payload.constrained:
             # A constrained handoff has no room for text: the model is not offered any.
             properties = schema.get("properties", {})
@@ -326,7 +326,7 @@ class Agent:
             *(self._action_tool_spec(d) for d in action_descriptions.values()),
             *(h.tool_spec() for h in self.handoffs),
         ]
-        schema = _clean_schema(self.output_type.model_json_schema()) if self.output_type is not None else None
+        schema = _schema_of(self.output_type) if self.output_type is not None else None
 
         while True:
             usage.seconds = ctx.elapsed()

@@ -161,7 +161,8 @@ executed 1 run
 |---|---|
 | `--concurrency` | Runs executed at a time. 8 by default. |
 | `--workflow` | Only take runs of this workflow. May be given again. |
-| `--poll-interval` | Seconds between two looks at the queue. 0.5 by default. |
+| `--poll-interval` | Seconds between two looks at the queue. 0.05 by default. |
+| `--claim-batch` | Most runs taken from the queue at one look, so that runs that become runnable together spread over the workers. 8 by default. |
 | `--sweep-interval` | Seconds between two rounds of the action plane's housekeeping: timeouts of approvals, retries of writes, reconciliation. 5 by default. |
 | `--no-sweeps` | Leave that housekeeping to another process. |
 | `--no-schedules` | Leave starting scheduled runs to another worker. |

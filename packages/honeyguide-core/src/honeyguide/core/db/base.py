@@ -22,6 +22,7 @@ what lets the journal and the action ledger commit together.
 
 from __future__ import annotations
 
+import functools
 import re
 from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator, Mapping, Sequence
@@ -166,6 +167,14 @@ class Database(ABC):
     def _begin(self, tenant: str | None) -> Any:
         """Async context manager that yields a connection inside a new transaction."""
 
+    def _single(self) -> Any:
+        """Async context manager that yields a connection for one statement outside a transaction.
+
+        A single statement is atomic on its own, so a backend may run it without ``BEGIN``
+        and ``COMMIT``. The default opens a transaction.
+        """
+        return self._begin(None)
+
     # -- statements -------------------------------------------------------------------
 
     async def execute(self, sql: str, params: Params = None) -> int:
@@ -173,14 +182,14 @@ class Database(ABC):
         state = self._tx.get()
         if state is not None and state.active:
             return await self._execute(state.conn, self.render(sql), params)
-        async with self._begin(None) as conn:
+        async with self._single() as conn:
             return await self._execute(conn, self.render(sql), params)
 
     async def fetch_all(self, sql: str, params: Params = None) -> list[Row]:
         state = self._tx.get()
         if state is not None and state.active:
             return await self._fetch(state.conn, self.render(sql), params)
-        async with self._begin(None) as conn:
+        async with self._single() as conn:
             return await self._fetch(conn, self.render(sql), params)
 
     async def fetch_one(self, sql: str, params: Params = None) -> Row | None:
@@ -192,6 +201,21 @@ class Database(ABC):
         if row is None:
             return None
         return next(iter(row.values()))
+
+    async def fetch_many(self, sql: str, params: Sequence[Params]) -> list[Row]:
+        """Run ``sql`` once for each set of parameters, all or nothing, and return the rows in order.
+
+        Outside a transaction the executions commit together. Postgres sends them all in
+        one round trip. To match rows to parameter sets, give a statement that returns
+        exactly one row each time.
+        """
+        if not params:
+            return []
+        async with self.transaction():
+            rows: list[Row] = []
+            for item in params:
+                rows.extend(await self.fetch_all(sql, item))
+            return rows
 
     async def execute_script(self, statements: Sequence[str]) -> None:
         """Run several statements in one transaction."""
@@ -212,17 +236,30 @@ class Database(ABC):
 
 def to_positional(sql: str, params: Params) -> tuple[str, list[Any]]:
     """Convert ``:name`` parameters to ``$1, $2, ...`` for drivers that need positional arguments."""
-    values: list[Any] = []
-    index: dict[str, int] = {}
+    query, names = _positional_plan(sql)
     source = params or {}
+    values: list[Any] = []
+    for name in names:
+        if name not in source:
+            raise ConfigurationError(f"missing SQL parameter :{name}")
+        values.append(source[name])
+    return query, values
+
+
+@functools.lru_cache(maxsize=4096)
+def _positional_plan(sql: str) -> tuple[str, tuple[str, ...]]:
+    """The positional form of ``sql`` and the parameter name behind each ``$n``, in order.
+
+    The same statements run again and again, so the parsing is done once per text.
+    """
+    names: list[str] = []
+    index: dict[str, int] = {}
 
     def replace(match: re.Match[str]) -> str:
         name = match.group(1)
         if name not in index:
-            if name not in source:
-                raise ConfigurationError(f"missing SQL parameter :{name}")
-            values.append(source[name])
-            index[name] = len(values)
+            names.append(name)
+            index[name] = len(names)
         return f"${index[name]}"
 
-    return _PARAM.sub(replace, sql), values
+    return _PARAM.sub(replace, sql), tuple(names)

@@ -31,6 +31,15 @@ def to_jsonable(value: Any) -> Any:
     Supports pydantic models, dataclasses, enums, sets, tuples, bytes, datetimes,
     decimals and UUIDs. Sets are sorted so the output is deterministic.
     """
+    # The common cases first, by exact type: this runs for every value of every journal
+    # event. Subclasses, such as enums based on str or int, take the general path below.
+    cls = type(value)
+    if cls is str or cls is int or cls is bool or value is None:
+        return value
+    if cls is dict:
+        return {key if type(key) is str else str(key): to_jsonable(item) for key, item in value.items()}
+    if cls is list:
+        return [to_jsonable(item) for item in value]
     if isinstance(value, enum.Enum):
         return to_jsonable(value.value)
     if value is None or isinstance(value, bool | int | str):

@@ -15,6 +15,10 @@ carry the design:
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
+import contextvars
+from collections import deque
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -24,7 +28,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from honeyguide.core.budget import Budget, BudgetUsage
 from honeyguide.core.canonical import from_json, to_json
 from honeyguide.core.clock import Clock, SystemClock
-from honeyguide.core.db import Database, expand_in
+from honeyguide.core.db import Database, Row, expand_in
 from honeyguide.core.errors import LeaseLostError, NotFoundError
 from honeyguide.core.handoff import HandoffEnvelope
 from honeyguide.core.ids import new_id
@@ -76,6 +80,8 @@ class NewEvent:
     type: str
     visit: str | None = None
     payload: Mapping[str, Any] | None = None
+    ts: float | None = None
+    """When it happened, for an event written later than that. ``None`` means when it is written."""
 
 
 class StoredRun(BaseModel):
@@ -115,6 +121,16 @@ _RUNNABLE = """(
      OR (r.status = 'running' AND r.lease_expires_at < :now)
 )"""
 
+# Runs waiting in the queue or for a timer or signal that came: _RUNNABLE without the runs
+# whose worker died. Finding those means looking at every running run.
+_RUNNABLE_NOT_EXPIRED = """(
+        (r.status = 'queued' AND (r.wake_at IS NULL OR r.wake_at <= :now))
+     OR (r.status = 'waiting' AND ((r.wake_at IS NOT NULL AND r.wake_at <= :now) OR r.signal_pending = 1))
+)"""
+
+UNLIMITED_CONCURRENCY = 1_000_000
+"""A tenant concurrency this high counts as no limit."""
+
 _RUN_COLUMNS = (
     "run_id, tenant_id, principal, account_id, workflow, workflow_version, status, mode, input, checkpoint, "
     "result, error, pins, budget, usage, tags, parent_run_id, idempotency_key, priority, wake_at, waiting_on, "
@@ -123,12 +139,210 @@ _RUN_COLUMNS = (
 )
 
 
+# One journal append, fenced by the lease. It always returns one row, whose seq is NULL
+# when the lease is gone, so that rows can be matched to the appends of a batch.
+_APPEND_ONE = """
+WITH bump AS (
+    UPDATE hg_runs SET next_seq = next_seq + 1, updated_at = :ts
+    WHERE run_id = :run_id AND lease_owner = :owner AND lease_token = :token
+    RETURNING next_seq - 1 AS seq
+),
+written AS (
+    INSERT INTO hg_journal (run_id, seq, ts, type, visit, payload)
+    SELECT :run_id, seq, :ts, :type::text, :visit::text, :payload::jsonb FROM bump
+    RETURNING seq
+)
+SELECT (SELECT seq FROM written) AS seq
+"""
+
+# A superstep commit: the event and the checkpoint in one statement. The checkpoint records
+# the sequence number of its own event, which is the run's next_seq before the bump.
+_COMMIT_ONE = """
+WITH bump AS (
+    UPDATE hg_runs
+    SET next_seq = next_seq + 1, updated_at = :ts,
+        checkpoint = jsonb_set(:checkpoint::jsonb, '{seq}', to_jsonb(next_seq)),
+        usage = :usage::jsonb
+    WHERE run_id = :run_id AND lease_owner = :owner AND lease_token = :token
+    RETURNING next_seq - 1 AS seq
+),
+written AS (
+    INSERT INTO hg_journal (run_id, seq, ts, type, visit, payload)
+    SELECT :run_id, seq, :ts, :type::text, :visit::text, :payload::jsonb FROM bump
+    RETURNING seq
+)
+SELECT (SELECT seq FROM written) AS seq
+"""
+
+
+# A run's last write: its final events, the checkpoint if one is given, the terminal status
+# and the release of the lease, in one statement. The checkpoint records the sequence
+# number of the last event. ``first`` is NULL when the lease is gone.
+_FINISH_ONE = """
+WITH bump AS (
+    UPDATE hg_runs
+    SET next_seq = next_seq + :count, updated_at = :now,
+        checkpoint = COALESCE(jsonb_set(:checkpoint::jsonb, '{seq}', to_jsonb(next_seq + :count - 1)), checkpoint),
+        status = :status, result = :result::jsonb, error = :error::jsonb, usage = :usage::jsonb,
+        ended_at = :now, wake_at = NULL, waiting_on = '[]'::jsonb, lease_owner = NULL, lease_expires_at = NULL
+    WHERE run_id = :run_id AND lease_owner = :owner AND lease_token = :token
+    RETURNING next_seq - :count AS first
+),
+written AS (
+    INSERT INTO hg_journal (run_id, seq, ts, type, visit, payload)
+    SELECT :run_id, bump.first + e.n - 1, e.ts, e.type, e.visit, e.payload::jsonb
+    FROM bump,
+         unnest(:times::float8[], :types::text[], :visits::text[], :payloads::text[])
+             WITH ORDINALITY AS e(ts, type, visit, payload, n)
+    RETURNING seq
+)
+SELECT (SELECT first FROM bump) AS first, (SELECT count(*) FROM written) AS written
+"""
+
+
+@dataclass(eq=False)
+class _Entry:
+    """Statements of one run that must commit together, and the future of their rows."""
+
+    key: str
+    params: list[dict[str, Any]]
+    future: asyncio.Future[list[Row]]
+
+
+class _Batcher:
+    """Sends the writes that wait at the same moment together: one round trip, one commit.
+
+    The first write goes out at once. Writes submitted while a batch is in flight wait for
+    it and then go out together, up to ``max_items`` statements at a time, through
+    :meth:`Database.fetch_many`, which commits them all or none. So no write waits for more
+    than the batch ahead of it, and under load many runs share one round trip and one
+    commit. Each write is still fenced by its own lease, and :meth:`submit` returns only
+    after the commit.
+    """
+
+    def __init__(self, db: Database, sql: str, *, max_items: int = 100) -> None:
+        self.db = db
+        self.sql = sql
+        self.max_items = max_items
+        self._waiting: deque[_Entry] = deque()
+        self._drainer: asyncio.Task[None] | None = None
+
+    async def submit(self, key: str, params: list[dict[str, Any]]) -> list[Row]:
+        """Run the statement once per item of ``params``, in one transaction, and return its rows.
+
+        ``key`` is the run id. The items of one call are never split between batches.
+        """
+        loop = asyncio.get_running_loop()
+        entry = _Entry(key, params, loop.create_future())
+        self._waiting.append(entry)
+        drainer = self._drainer
+        if drainer is None or drainer.done() or drainer.get_loop() is not loop:
+            # A fresh context: the drainer must never see a transaction of the task that
+            # happened to start it.
+            self._drainer = loop.create_task(
+                self._drain(), name="honeyguide-write-batcher", context=contextvars.Context()
+            )
+        try:
+            return await entry.future
+        except asyncio.CancelledError:
+            # Not sent yet: take it back, so that a cancelled write is not made later.
+            with contextlib.suppress(ValueError):
+                self._waiting.remove(entry)
+            raise
+
+    async def _drain(self) -> None:
+        try:
+            while self._waiting:
+                batch = [self._waiting.popleft()]
+                size = len(batch[0].params)
+                while self._waiting and size + len(self._waiting[0].params) <= self.max_items:
+                    entry = self._waiting.popleft()
+                    batch.append(entry)
+                    size += len(entry.params)
+                # Rows are locked in run id order in every batch, so that two statements that
+                # lock several runs cannot wait for each other. The sort is stable: the writes
+                # of one run keep their order.
+                batch.sort(key=lambda entry: entry.key)
+                await self._send(batch)
+        except BaseException as exc:
+            for entry in self._waiting:
+                _settle(entry.future, exc)
+            self._waiting.clear()
+            raise
+
+    async def _send(self, batch: list[_Entry]) -> None:
+        live = [entry for entry in batch if not entry.future.done()]
+        if not live:
+            return
+        try:
+            rows = await self._fetch_many([params for entry in live for params in entry.params])
+        except BaseException as exc:
+            if len(live) > 1 and _sqlstate_class(exc) in _ONE_VALUE_REFUSED:
+                # The server refused a value and rolled the batch back. Send each write on
+                # its own, so that only the write with that value fails.
+                for entry in live:
+                    await self._send([entry])
+                return
+            for entry in live:
+                _settle(entry.future, exc)
+            if not isinstance(exc, Exception):
+                raise
+            return
+        expected = sum(len(entry.params) for entry in live)
+        if len(rows) != expected:
+            mismatch = RuntimeError(f"a batch of {expected} statements returned {len(rows)} rows")
+            for entry in live:
+                _settle(entry.future, mismatch)
+            return
+        offset = 0
+        for entry in live:
+            count = len(entry.params)
+            if not entry.future.done():
+                entry.future.set_result(rows[offset : offset + count])
+            offset += count
+
+    async def _fetch_many(self, params: list[dict[str, Any]]) -> list[Row]:
+        for attempt in range(3):
+            try:
+                return await self.db.fetch_many(self.sql, params)
+            except Exception as exc:
+                # A deadlock or a serialization failure rolled the batch back: send it again.
+                if attempt == 2 or _sqlstate_class(exc) != "40":
+                    raise
+        raise AssertionError("unreachable")  # pragma: no cover
+
+
+# SQLSTATE classes of errors that a single value can cause: data exceptions (22) and
+# integrity constraint violations (23).
+_ONE_VALUE_REFUSED = frozenset({"22", "23"})
+
+
+def _sqlstate_class(exc: BaseException) -> str | None:
+    sqlstate = getattr(exc, "sqlstate", None)
+    return sqlstate[:2] if isinstance(sqlstate, str) else None
+
+
+def _settle(future: asyncio.Future[list[Row]], exc: BaseException) -> None:
+    if future.done():
+        return
+    if isinstance(exc, asyncio.CancelledError):
+        future.cancel()
+    else:
+        future.set_exception(exc)
+
+
 class RunStore:
     """SQL access to runs and their journal."""
 
-    def __init__(self, db: Database, clock: Clock | None = None) -> None:
+    def __init__(self, db: Database, clock: Clock | None = None, *, batch_writes: bool = True) -> None:
         self.db = db
         self.clock = clock or SystemClock()
+        # On Postgres, journal appends and checkpoint commits of all the runs in this
+        # process that are waiting at the same moment go out together (see _Batcher).
+        batching = batch_writes and db.dialect == "postgres"
+        self._appends = _Batcher(db, _APPEND_ONE) if batching else None
+        self._commits = _Batcher(db, _COMMIT_ONE) if batching else None
+        self._finishes = _Batcher(db, _FINISH_ONE) if batching else None
 
     # -- runs ---------------------------------------------------------------------------
 
@@ -314,13 +528,18 @@ class RunStore:
         limit: int,
         lease_seconds: float,
         workflows: Sequence[str] | None = None,
-        default_max_concurrency: int = 1_000_000,
+        default_max_concurrency: int = UNLIMITED_CONCURRENCY,
+        include_expired: bool = True,
     ) -> list[Lease]:
         """Claim up to ``limit`` runnable runs, fairly across tenants.
 
         Candidates are ordered round-robin by tenant (weighted), then by priority, and a
         tenant that is at its concurrency limit or paused is skipped. That keeps one
         tenant's bulk backfill from starving another tenant's interactive request.
+
+        ``include_expired=False`` leaves out the runs whose worker died. A worker that looks
+        at the queue often looks for those only now and then, because finding them means
+        looking at every running run.
         """
         if limit <= 0:
             return []
@@ -331,56 +550,69 @@ class RunStore:
             clause, extra = expand_in("wf", list(workflows))
             workflow_filter = f"AND r.workflow IN ({clause})"
             params.update(extra)
-
+        params["unlimited"] = UNLIMITED_CONCURRENCY
+        runnable = _RUNNABLE if include_expired else _RUNNABLE_NOT_EXPIRED
+        # Only the tenants with candidates and a concurrency limit get their running runs
+        # counted, once each: without limits a look at the queue reads no running run.
+        select = f"""
+            WITH cand AS (
+                SELECT r.run_id, r.tenant_id, r.priority, r.created_at,
+                       ROW_NUMBER() OVER (
+                           PARTITION BY r.tenant_id
+                           ORDER BY r.priority DESC, COALESCE(r.wake_at, 0), r.created_at, r.run_id
+                       ) AS rn,
+                       COALESCE(l.max_concurrency, :default_max) AS cap,
+                       COALESCE(l.weight, 1.0) AS weight
+                FROM hg_runs r
+                LEFT JOIN hg_tenant_limits l ON l.tenant_id = r.tenant_id
+                WHERE {runnable}
+                  AND (l.paused_until IS NULL OR l.paused_until <= :now)
+                  {workflow_filter}
+            ),
+            capped AS (SELECT DISTINCT tenant_id FROM cand WHERE cap < :unlimited),
+            running AS (
+                SELECT capped.tenant_id,
+                       (SELECT COUNT(*) FROM hg_runs x
+                        WHERE x.tenant_id = capped.tenant_id AND x.status = 'running'
+                          AND x.lease_expires_at >= :now) AS c
+                FROM capped
+            )
+            SELECT cand.run_id FROM cand
+            LEFT JOIN running ON running.tenant_id = cand.tenant_id
+            WHERE cand.rn + COALESCE(running.c, 0) <= cand.cap
+            ORDER BY (cand.rn / cand.weight), cand.priority DESC, cand.created_at, cand.run_id
+            LIMIT :limit
+        """  # noqa: S608
+        if self.db.dialect == "postgres":
+            # No transaction: under READ COMMITTED each statement sees its own snapshot anyway,
+            # and the update checks again that every candidate is runnable and skips the rows
+            # another worker is claiming. That saves BEGIN and COMMIT on every look.
+            return await self._claim_candidates(owner, select, params, lease_seconds, now)
         async with self.db.transaction():
-            candidates = await self.db.fetch_all(
-                f"""
-                WITH running AS (
-                    SELECT tenant_id, COUNT(*) AS c FROM hg_runs
-                    WHERE status = 'running' AND lease_expires_at >= :now
-                    GROUP BY tenant_id
-                ),
-                cand AS (
-                    SELECT r.run_id, r.priority, r.created_at,
-                           ROW_NUMBER() OVER (
-                               PARTITION BY r.tenant_id
-                               ORDER BY r.priority DESC, COALESCE(r.wake_at, 0), r.created_at, r.run_id
-                           ) AS rn,
-                           COALESCE(running.c, 0) AS running_c,
-                           COALESCE(l.max_concurrency, :default_max) AS cap,
-                           COALESCE(l.weight, 1.0) AS weight
-                    FROM hg_runs r
-                    LEFT JOIN running ON running.tenant_id = r.tenant_id
-                    LEFT JOIN hg_tenant_limits l ON l.tenant_id = r.tenant_id
-                    WHERE {_RUNNABLE}
-                      AND (l.paused_until IS NULL OR l.paused_until <= :now)
-                      {workflow_filter}
-                )
-                SELECT run_id FROM cand
-                WHERE rn + running_c <= cap
-                ORDER BY (rn / weight), priority DESC, created_at, run_id
-                LIMIT :limit
-                """,  # noqa: S608
-                params,
+            return await self._claim_candidates(owner, select, params, lease_seconds, now)
+
+    async def _claim_candidates(
+        self, owner: str, select: str, params: dict[str, Any], lease_seconds: float, now: float
+    ) -> list[Lease]:
+        candidates = await self.db.fetch_all(select, params)
+        if not candidates:
+            return []
+        clause, id_params = expand_in("id", [row["run_id"] for row in candidates])
+        claimed = await self.db.fetch_all(
+            f"""
+            UPDATE hg_runs
+            SET status = 'running', lease_owner = :owner, lease_token = lease_token + 1,
+                lease_expires_at = :expires, attempts = attempts + 1, signal_pending = 0,
+                started_at = COALESCE(started_at, :now), updated_at = :now
+            WHERE run_id IN (
+                SELECT r.run_id FROM hg_runs r
+                WHERE r.run_id IN ({clause}) AND {_RUNNABLE}
+                {{SKIP_LOCKED}}
             )
-            if not candidates:
-                return []
-            clause, id_params = expand_in("id", [row["run_id"] for row in candidates])
-            claimed = await self.db.fetch_all(
-                f"""
-                UPDATE hg_runs
-                SET status = 'running', lease_owner = :owner, lease_token = lease_token + 1,
-                    lease_expires_at = :expires, attempts = attempts + 1, signal_pending = 0,
-                    started_at = COALESCE(started_at, :now), updated_at = :now
-                WHERE run_id IN (
-                    SELECT r.run_id FROM hg_runs r
-                    WHERE r.run_id IN ({clause}) AND {_RUNNABLE}
-                    {{SKIP_LOCKED}}
-                )
-                RETURNING run_id, lease_token
-                """,  # noqa: S608
-                {"owner": owner, "expires": now + lease_seconds, "now": now, **id_params},
-            )
+            RETURNING run_id, lease_token
+            """,  # noqa: S608
+            {"owner": owner, "expires": now + lease_seconds, "now": now, **id_params},
+        )
         order = {row["run_id"]: index for index, row in enumerate(candidates)}
         claimed.sort(key=lambda row: order.get(row["run_id"], 0))
         return [Lease(run_id=row["run_id"], owner=owner, token=int(row["lease_token"])) for row in claimed]
@@ -411,34 +643,49 @@ class RunStore:
         Returns ``{run_id: (lease_token, cancel_requested)}`` for the runs it still owns. A
         run the worker believes it owns that is missing from the result has been taken over.
         """
-        rows = await self.db.fetch_all(
-            """
-            UPDATE hg_runs SET lease_expires_at = :expires
-            WHERE lease_owner = :owner AND status = 'running'
-            RETURNING run_id, lease_token, cancel_requested
-            """,
-            {"owner": owner, "expires": self.clock.now() + lease_seconds},
-        )
+        params = {"owner": owner, "expires": self.clock.now() + lease_seconds}
+        if self.db.dialect == "postgres":
+            # Lock the rows in run id order, the order batched writes lock them in (see
+            # _Batcher), so that the heartbeat and a batch never wait for each other.
+            rows = await self.db.fetch_all(
+                """
+                WITH mine AS (
+                    SELECT run_id FROM hg_runs
+                    WHERE lease_owner = :owner AND status = 'running'
+                    ORDER BY run_id
+                    FOR UPDATE
+                )
+                UPDATE hg_runs r SET lease_expires_at = :expires
+                FROM mine WHERE r.run_id = mine.run_id
+                RETURNING r.run_id, r.lease_token, r.cancel_requested
+                """,
+                params,
+            )
+        else:
+            rows = await self.db.fetch_all(
+                """
+                UPDATE hg_runs SET lease_expires_at = :expires
+                WHERE lease_owner = :owner AND status = 'running'
+                RETURNING run_id, lease_token, cancel_requested
+                """,
+                params,
+            )
         return {row["run_id"]: (int(row["lease_token"]), bool(row["cancel_requested"])) for row in rows}
 
     # -- the journal ----------------------------------------------------------------------
 
     async def append(self, lease: Lease, event: NewEvent) -> JournalEvent:
         """Append one event to the run's journal. Raises :class:`LeaseLostError` if the lease is gone."""
-        ts = self.clock.now()
-        payload = dict(event.payload or {})
+        return (await self.append_many(lease, [event]))[0]
+
+    async def append_many(self, lease: Lease, events: Sequence[NewEvent]) -> list[JournalEvent]:
+        """Append events to the run's journal, all or none, in this order."""
+        if not events:
+            return []
+        now = self.clock.now()
         if self.db.dialect == "postgres" and not self.db.in_transaction():
-            seq = await self.db.fetch_val(
-                """
-                WITH bump AS (
-                    UPDATE hg_runs SET next_seq = next_seq + 1, updated_at = :ts
-                    WHERE run_id = :run_id AND lease_owner = :owner AND lease_token = :token
-                    RETURNING next_seq - 1 AS seq
-                )
-                INSERT INTO hg_journal (run_id, seq, ts, type, visit, payload)
-                SELECT :run_id, seq, :ts, :type::text, :visit::text, :payload::jsonb FROM bump
-                RETURNING seq
-                """,
+            times = [event.ts if event.ts is not None else now for event in events]
+            params: list[dict[str, Any]] = [
                 {
                     "run_id": lease.run_id,
                     "owner": lease.owner,
@@ -446,25 +693,39 @@ class RunStore:
                     "ts": ts,
                     "type": event.type,
                     "visit": event.visit,
-                    "payload": to_json(payload),
-                },
-            )
-            if seq is None:
+                    "payload": to_json(dict(event.payload or {})),
+                }
+                for event, ts in zip(events, times, strict=True)
+            ]
+            if self._appends is not None:
+                rows = await self._appends.submit(lease.run_id, params)
+            elif len(params) == 1:
+                rows = [{"seq": await self.db.fetch_val(_APPEND_ONE, params[0])}]
+            else:
+                rows = await self.db.fetch_many(_APPEND_ONE, params)
+            # The statements commit together, and the first one locks the run's row: the
+            # lease is either held for all of them or for none.
+            if any(row["seq"] is None for row in rows):
                 raise LeaseLostError(f"lease on run {lease.run_id} was lost")
-            return JournalEvent(
-                run_id=lease.run_id, seq=int(seq), ts=ts, type=event.type, visit=event.visit, payload=payload
-            )
+            return [
+                JournalEvent(
+                    run_id=lease.run_id,
+                    seq=int(row["seq"]),
+                    ts=ts,
+                    type=event.type,
+                    visit=event.visit,
+                    payload=dict(event.payload or {}),
+                )
+                for event, ts, row in zip(events, times, rows, strict=True)
+            ]
         async with self.db.transaction():
-            return (await self._append_locked(lease, [event], ts))[0]
-
-    async def append_many(self, lease: Lease, events: Sequence[NewEvent]) -> list[JournalEvent]:
-        if not events:
-            return []
-        async with self.db.transaction():
-            return await self._append_locked(lease, events, self.clock.now())
+            return await self._append_locked(lease, events, now)
 
     async def _append_locked(self, lease: Lease, events: Sequence[NewEvent], ts: float) -> list[JournalEvent]:
-        """Append inside the current transaction, checking the lease."""
+        """Append inside the current transaction, checking the lease.
+
+        ``ts`` is the time of the events that do not carry their own.
+        """
         end = await self.db.fetch_val(
             """
             UPDATE hg_runs SET next_seq = next_seq + :count, updated_at = :ts
@@ -485,13 +746,14 @@ class RunStore:
         written: list[JournalEvent] = []
         for offset, event in enumerate(events):
             payload = dict(event.payload or {})
+            event_ts = event.ts if event.ts is not None else ts
             await self.db.execute(
                 "INSERT INTO hg_journal (run_id, seq, ts, type, visit, payload) "
                 "VALUES (:run_id, :seq, :ts, :type, :visit, :payload)",
                 {
                     "run_id": lease.run_id,
                     "seq": first + offset,
-                    "ts": ts,
+                    "ts": event_ts,
                     "type": event.type,
                     "visit": event.visit,
                     "payload": to_json(payload),
@@ -501,7 +763,7 @@ class RunStore:
                 JournalEvent(
                     run_id=lease.run_id,
                     seq=first + offset,
-                    ts=ts,
+                    ts=event_ts,
                     type=event.type,
                     visit=event.visit,
                     payload=payload,
@@ -537,6 +799,27 @@ class RunStore:
 
     async def commit_checkpoint(self, lease: Lease, checkpoint: Checkpoint, event: NewEvent) -> Checkpoint:
         """Commit a superstep: write the event and the new checkpoint in one transaction."""
+        if self.db.dialect == "postgres" and not self.db.in_transaction():
+            # One statement instead of a transaction of three: the checkpoint records the
+            # sequence number of its own event, which is the run's next_seq before the bump.
+            params = {
+                "run_id": lease.run_id,
+                "owner": lease.owner,
+                "token": lease.token,
+                "ts": self.clock.now(),
+                "checkpoint": to_json(checkpoint),
+                "usage": to_json(checkpoint.usage),
+                "type": event.type,
+                "visit": event.visit,
+                "payload": to_json(dict(event.payload or {})),
+            }
+            if self._commits is not None:
+                seq = (await self._commits.submit(lease.run_id, [params]))[0]["seq"]
+            else:
+                seq = await self.db.fetch_val(_COMMIT_ONE, params)
+            if seq is None:
+                raise LeaseLostError(f"lease on run {lease.run_id} was lost")
+            return checkpoint.model_copy(update={"seq": int(seq)})
         async with self.db.transaction():
             (written,) = await self._append_locked(lease, [event], self.clock.now())
             committed = checkpoint.model_copy(update={"seq": written.seq})
@@ -607,6 +890,31 @@ class RunStore:
         can never be seen as finished with a stale state or the other way round.
         """
         now = self.clock.now()
+        if self.db.dialect == "postgres" and not self.db.in_transaction() and events:
+            params = {
+                "run_id": lease.run_id,
+                "owner": lease.owner,
+                "token": lease.token,
+                "now": now,
+                "count": len(events),
+                "checkpoint": to_json(checkpoint) if checkpoint is not None else None,
+                "status": status.value,
+                "result": to_json(dict(result)) if result is not None else None,
+                "error": to_json(dict(error)) if error is not None else None,
+                "usage": to_json(usage),
+                "times": [event.ts if event.ts is not None else now for event in events],
+                "types": [event.type for event in events],
+                "visits": [event.visit for event in events],
+                "payloads": [to_json(dict(event.payload or {})) for event in events],
+            }
+            finished: Row | None
+            if self._finishes is not None:
+                (finished,) = await self._finishes.submit(lease.run_id, [params])
+            else:
+                finished = await self.db.fetch_one(_FINISH_ONE, params)
+            if finished is None or finished["first"] is None:
+                raise LeaseLostError(f"lease on run {lease.run_id} was lost")
+            return
         async with self.db.transaction():
             written = await self._append_locked(lease, events, now)
             if checkpoint is not None:
@@ -654,6 +962,56 @@ class RunStore:
 
     async def set_pin(self, lease: Lease, key: str, value: Any) -> Any:
         """Pin a value on the run. The first writer wins; returns the value that is pinned."""
+        event = NewEvent(EventType.PIN_SET.value, payload={"key": key, "value": value})
+        if self.db.dialect == "postgres" and not self.db.in_transaction():
+            # One statement instead of a transaction of four. ``cur`` locks the row and
+            # checks the lease; the pin and its event are written only if the key is new.
+            ts = self.clock.now()
+            row = await self.db.fetch_one(
+                """
+                WITH cur AS (
+                    SELECT pins FROM hg_runs
+                    WHERE run_id = :run_id AND lease_owner = :owner AND lease_token = :token
+                    FOR UPDATE
+                ),
+                bump AS (
+                    UPDATE hg_runs
+                    SET next_seq = next_seq + 1, updated_at = :ts,
+                        pins = hg_runs.pins || jsonb_build_object(:key::text, :value::jsonb)
+                    FROM cur
+                    WHERE hg_runs.run_id = :run_id AND hg_runs.lease_owner = :owner
+                      AND hg_runs.lease_token = :token AND NOT (cur.pins ? :key::text)
+                    RETURNING next_seq - 1 AS seq
+                ),
+                written AS (
+                    INSERT INTO hg_journal (run_id, seq, ts, type, visit, payload)
+                    SELECT :run_id, seq, :ts, :type::text, :visit::text, :payload::jsonb FROM bump
+                    RETURNING seq
+                )
+                SELECT (SELECT count(*) FROM cur) AS held,
+                       (SELECT cur.pins ? :key::text FROM cur) AS had,
+                       (SELECT cur.pins -> :key::text FROM cur) AS existing,
+                       (SELECT count(*) FROM written) AS added
+                """,
+                {
+                    "run_id": lease.run_id,
+                    "owner": lease.owner,
+                    "token": lease.token,
+                    "ts": ts,
+                    "key": key,
+                    "value": to_json(value),
+                    "type": event.type,
+                    "visit": event.visit,
+                    "payload": to_json(dict(event.payload or {})),
+                },
+            )
+            if row is None or not row["held"]:
+                raise LeaseLostError(f"lease on run {lease.run_id} was lost")
+            if row["had"]:
+                return from_json(row["existing"])
+            if not row["added"]:
+                raise LeaseLostError(f"lease on run {lease.run_id} was lost")
+            return value
         async with self.db.transaction():
             row = await self.db.fetch_one(
                 "SELECT pins FROM hg_runs WHERE run_id = :run_id AND lease_owner = :owner AND lease_token = :token",
@@ -669,11 +1027,7 @@ class RunStore:
                 "UPDATE hg_runs SET pins = :pins WHERE run_id = :run_id",
                 {"pins": to_json(pins), "run_id": lease.run_id},
             )
-            await self._append_locked(
-                lease,
-                [NewEvent(EventType.PIN_SET.value, payload={"key": key, "value": value})],
-                self.clock.now(),
-            )
+            await self._append_locked(lease, [event], self.clock.now())
         return value
 
     async def request_cancel(self, run_id: str, *, tenant_id: str | None = None) -> bool:

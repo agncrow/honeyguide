@@ -12,6 +12,7 @@ journal recorded, that is a determinism bug and the run fails with
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import random
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -79,6 +80,10 @@ __all__ = [
 
 P = ParamSpec("P")
 R = TypeVar("R")
+
+
+DEFER_SECONDS = 0.05
+"""Longest time an event about the engine's own progress waits for the run's next write."""
 
 
 class RuntimeSettings(BaseModel):
@@ -316,6 +321,11 @@ class RunEnv:
         """Committed usage plus everything spent in the superstep in flight."""
         self.active_since = services.clock.now()
         self._pin_lock = asyncio.Lock()
+        self._deferred: list[NewEvent] = []
+        self.write_order = asyncio.Lock()
+        """Held by a write that carries deferred events, so that later writes of the run wait for it."""
+        self._flush_timer: asyncio.TimerHandle | None = None
+        self._background: set[asyncio.Task[None]] = set()
 
     @property
     def store(self) -> RunStore:
@@ -332,8 +342,65 @@ class RunEnv:
     async def append(
         self, event_type: EventType | str, visit: str | None, payload: Mapping[str, Any]
     ) -> JournalEvent:
+        """Write an event to the journal, after the deferred events, and return it."""
         name = event_type.value if isinstance(event_type, EventType) else event_type
-        return await self.store.append(self.lease, NewEvent(name, visit, payload))
+        event = NewEvent(name, visit, payload)
+        if not self._deferred and not self.write_order.locked():
+            return await self.store.append(self.lease, event)
+        async with self.write_order:
+            events = [*self.take_deferred(), event]
+            return (await self.store.append_many(self.lease, events))[-1]
+
+    def defer(self, event_type: EventType | str, visit: str | None, payload: Mapping[str, Any]) -> float:
+        """Record an event about the engine's own progress, to be written with the next write.
+
+        For the events nothing outside the run waits for, such as a node that starts: they
+        reach the journal, with the time they happened, together with the next event, which
+        saves a round trip and a commit each. Returns that time. A run that crashes before
+        its next write loses only these events, and redoes the work they announced.
+        """
+        name = event_type.value if isinstance(event_type, EventType) else event_type
+        ts = self.clock.now()
+        self._deferred.append(NewEvent(name, visit, payload, ts=ts))
+        if self._flush_timer is None:
+            # A node that writes nothing for a while still shows up in the journal soon.
+            loop = asyncio.get_running_loop()
+            self._flush_timer = loop.call_later(DEFER_SECONDS, self._flush_later)
+        return ts
+
+    def _flush_later(self) -> None:
+        self._flush_timer = None
+        if self._deferred:
+            task = asyncio.get_running_loop().create_task(self._flush_quietly())
+            self._background.add(task)
+            task.add_done_callback(self._background.discard)
+
+    async def _flush_quietly(self) -> None:
+        # A lost lease or a database error is reported by the run's own next write.
+        with contextlib.suppress(Exception):
+            await self.flush()
+
+    def close(self) -> None:
+        """Stop the timer and the background writes of deferred events: the run has ended here."""
+        if self._flush_timer is not None:
+            self._flush_timer.cancel()
+            self._flush_timer = None
+        for task in self._background:
+            task.cancel()
+
+    def take_deferred(self) -> list[NewEvent]:
+        """Hand the deferred events to a write that carries them (hold :attr:`write_order`)."""
+        events, self._deferred = self._deferred, []
+        return events
+
+    async def flush(self) -> None:
+        """Write the deferred events now, before a write that cannot carry them."""
+        if not self._deferred and not self.write_order.locked():
+            return
+        async with self.write_order:
+            events = self.take_deferred()
+            if events:
+                await self.store.append_many(self.lease, events)
 
     def spend(self, usage: BudgetUsage) -> None:
         self.spent.tokens += usage.tokens
@@ -366,6 +433,7 @@ class RunEnv:
         async with self._pin_lock:
             if key in self.pins:
                 return self.pins[key]
+            await self.flush()
             actual = await self.store.set_pin(self.lease, key, value)
             self.pins[key] = actual
             return actual

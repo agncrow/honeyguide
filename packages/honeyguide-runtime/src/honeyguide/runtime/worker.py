@@ -11,6 +11,7 @@ import asyncio
 import contextlib
 import logging
 import os
+import random
 import socket
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -29,6 +30,9 @@ __all__ = ["Worker"]
 
 log = logging.getLogger("honeyguide.runtime.worker")
 
+EXPIRED_CHECK_SECONDS = 1.0
+"""How often a polling worker looks for runs whose worker died."""
+
 
 @dataclass
 class _Active:
@@ -38,14 +42,20 @@ class _Active:
 
 
 class Worker:
-    """Claims runnable runs and executes up to ``concurrency`` of them at a time."""
+    """Claims runnable runs and executes up to ``concurrency`` of them at a time.
+
+    The worker looks at the queue every ``poll_interval`` seconds and takes up to
+    ``claim_batch`` runs at a time, so that runs that become runnable together spread over
+    the workers. A look at an empty queue reads only the queue index.
+    """
 
     def __init__(
         self,
         runtime: Runtime,
         *,
         concurrency: int = 8,
-        poll_interval: float = 0.5,
+        poll_interval: float = 0.05,
+        claim_batch: int = 8,
         workflows: Sequence[str] | None = None,
         owner: str | None = None,
         run_schedules: bool = True,
@@ -54,14 +64,18 @@ class Worker:
     ) -> None:
         if concurrency < 1:
             raise ValueError("concurrency must be at least 1")
+        if claim_batch < 1:
+            raise ValueError("claim_batch must be at least 1")
         self.runtime = runtime
         self.concurrency = concurrency
         self.poll_interval = poll_interval
+        self.claim_batch = claim_batch
         self.workflows = list(workflows) if workflows is not None else None
         self.owner = owner or f"{socket.gethostname()}:{os.getpid()}:{new_id('w')[-8:]}"
         self.run_schedules = run_schedules
         self.schedule_interval = schedule_interval
         self.default_tenant_concurrency = default_tenant_concurrency
+        self._expired_checked = float("-inf")
         self._active: dict[str, _Active] = {}
         self._stop = asyncio.Event()
         self.executed = 0
@@ -92,8 +106,9 @@ class Worker:
         loop = asyncio.get_running_loop()
         try:
             while not self._stop.is_set():
+                claimed = 0
                 try:
-                    await self._claim_more()
+                    claimed = await self._claim_more(self.claim_batch)
                     if self.run_schedules and loop.time() - last_schedule_tick >= self.schedule_interval:
                         last_schedule_tick = loop.time()
                         await self.runtime.tick_schedules()
@@ -101,7 +116,7 @@ class Worker:
                     raise
                 except Exception:
                     log.exception("worker %s: polling failed, retrying", self.owner)
-                await self._idle()
+                await self._idle(more_waiting=claimed >= self.claim_batch)
         finally:
             heartbeat.cancel()
             with contextlib.suppress(asyncio.CancelledError, Exception):
@@ -117,20 +132,29 @@ class Worker:
             await asyncio.gather(*tasks, return_exceptions=True)
         return len(tasks)
 
-    async def _claim_more(self) -> None:
+    async def _claim_more(self, batch: int | None = None) -> int:
+        """Claim up to ``batch`` runs (all the free slots without one) and start them."""
         free = self.concurrency - len(self._active)
         if free <= 0:
-            return
+            return 0
         settings = self.runtime.settings
+        # Runs whose worker died are looked for once a second: that takes a look at every
+        # running run, and their leases run for many seconds anyway.
+        now = asyncio.get_running_loop().time()
+        include_expired = batch is None or now - self._expired_checked >= EXPIRED_CHECK_SECONDS
+        if include_expired:
+            self._expired_checked = now
         leases = await self.runtime.store.claim(
             self.owner,
-            limit=free,
+            limit=free if batch is None else min(free, batch),
+            include_expired=include_expired,
             lease_seconds=settings.lease_seconds,
             workflows=self.workflows if self.workflows is not None else self.runtime.registry.workflows(),
             default_max_concurrency=self.default_tenant_concurrency,
         )
         for lease in leases:
             self._spawn(lease)
+        return len(leases)
 
     def _spawn(self, lease: Lease) -> None:
         control = RunControl()
@@ -164,14 +188,25 @@ class Worker:
         self.executed += 1
         return outcome
 
-    async def _idle(self) -> None:
-        """Wait for the poll interval, a free slot, or the stop request, whichever comes first."""
+    async def _idle(self, *, more_waiting: bool = False) -> None:
+        """Wait for the poll interval, a free slot, or the stop request, whichever comes first.
+
+        The wait varies by half the interval either way, so that workers started together do
+        not look at the queue at the same moments. After a full batch more runs are probably
+        waiting: the worker looks again after a quarter of the interval, which leaves other
+        workers a moment to take some. Runs that become runnable together thus spread over
+        the workers instead of all starting, and then moving in step, in one of them.
+        """
+        if more_waiting:
+            timeout = self.poll_interval / 4
+        else:
+            timeout = self.poll_interval * random.uniform(0.5, 1.5)
         stop = asyncio.create_task(self._stop.wait())
         waiters: set[asyncio.Task[Any]] = {stop}
         if len(self._active) >= self.concurrency:
             waiters.update(active.task for active in self._active.values())
         try:
-            await asyncio.wait(waiters, timeout=self.poll_interval, return_when=asyncio.FIRST_COMPLETED)
+            await asyncio.wait(waiters, timeout=timeout, return_when=asyncio.FIRST_COMPLETED)
         finally:
             stop.cancel()
             with contextlib.suppress(asyncio.CancelledError):

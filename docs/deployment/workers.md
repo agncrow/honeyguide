@@ -24,7 +24,8 @@ the workflows guide has the code.
 |---|---|---|
 | `--concurrency` | 8 | Runs executed at a time. |
 | `--workflow` | all | Only take runs of this workflow. May be given again. |
-| `--poll-interval` | 0.5 | Seconds between two looks at the queue. |
+| `--poll-interval` | 0.05 | Seconds between two looks at the queue. |
+| `--claim-batch` | 8 | Most runs taken from the queue at one look. |
 | `--grace` | 20 | Seconds the active runs get to reach a checkpoint when the worker stops. |
 | `--no-sweeps` | | Leave the action plane's housekeeping to other processes. |
 | `--no-schedules` | | Leave starting scheduled runs to other workers. |

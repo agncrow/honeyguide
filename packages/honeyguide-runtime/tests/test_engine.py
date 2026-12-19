@@ -23,6 +23,7 @@ from honeyguide.core import (
     append,
     step,
 )
+from honeyguide.core.clock import FakeClock
 from honeyguide.core.errors import NotFoundError, ValidationFailedError
 from honeyguide.runtime import Runtime
 
@@ -427,3 +428,54 @@ async def test_subgraph_runs_as_nested_visits(runtime: Runtime) -> None:
         "1.0:team/1.0:b",
     ]
     assert trace.trajectory() == ["a/step:add_one"]
+
+
+async def test_started_events_reach_the_journal_with_the_next_write_and_their_own_times(
+    runtime: Runtime, fake_clock: FakeClock
+) -> None:
+    async def slow_start(ctx: Context, state: State) -> dict[str, Any]:
+        fake_clock.advance(5)  # the node thinks for a while before its first call
+        return {"value": await add_one(ctx, state.value)}
+
+    graph = Graph("timed", State)
+    graph.add_node("slow_start", slow_start)
+    graph.add_edge(START, "slow_start")
+    graph.add_edge("slow_start", END)
+    runtime.register(graph)
+    record = await runtime.start("timed", {}, scope=SCOPE)
+    started_at = fake_clock.now()
+
+    assert (await runtime.drive(record.run_id)).status is RunStatus.COMPLETED
+
+    events = {event.type: event for event in await runtime.events(record.run_id)}
+    order = ["run.started", "superstep.started", "node.started", "call.started"]
+    assert [events[name].seq for name in order] == sorted(events[name].seq for name in order)
+    assert events["node.started"].ts == started_at
+    assert events["call.started"].ts == started_at + 5
+
+
+async def test_a_node_that_writes_nothing_for_a_while_still_shows_up_soon(runtime: Runtime) -> None:
+    import asyncio
+
+    from honeyguide.runtime.context import DEFER_SECONDS
+
+    release = asyncio.Event()
+
+    async def waits(ctx: Context, state: State) -> dict[str, Any]:
+        await release.wait()
+        return {"value": 1}
+
+    graph = Graph("quiet", State)
+    graph.add_node("waits", waits)
+    graph.add_edge(START, "waits")
+    graph.add_edge("waits", END)
+    runtime.register(graph)
+    record = await runtime.start("quiet", {}, scope=SCOPE)
+    drive = asyncio.create_task(runtime.drive(record.run_id))
+
+    await asyncio.sleep(DEFER_SECONDS * 4)
+    types = [event.type for event in await runtime.events(record.run_id)]
+    release.set()
+
+    assert types[-3:] == ["run.started", "superstep.started", "node.started"]
+    assert (await drive).status is RunStatus.COMPLETED

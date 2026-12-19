@@ -627,7 +627,7 @@ runtime = await Runtime.open(url, settings=RuntimeSettings(lease_seconds=60, hea
   executed again. A write through a [safe action](write-back.md) is checked against the
   target before it is sent again. [What happens after a crash](#what-happens-after-a-crash) has the cases.
 - **Workers look at the queue; nothing calls them.** A run that becomes runnable is
-  picked up at a worker's next look, half a second apart by default (`poll_interval`).
+  picked up at a worker's next look, 50 ms apart on average by default (`poll_interval`).
   That is the delay to expect after a signal, a timer or an approval.
 - **Side by side means single calls.** A chain of calls beside another call in one node
   is refused when the node is executed again. Give each chain a node of its own. See

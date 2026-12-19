@@ -12,7 +12,9 @@ so a slow one does not hold up the other runs of the process.
 from __future__ import annotations
 
 import asyncio
+import copy
 import inspect
+import weakref
 from collections.abc import Callable, Mapping
 from typing import Any, get_type_hints, overload
 
@@ -40,6 +42,22 @@ def _clean_schema(schema: dict[str, Any]) -> dict[str, Any]:
     cleaned.setdefault("type", "object")
     cleaned.setdefault("properties", {})
     return cleaned
+
+
+_SCHEMAS: weakref.WeakKeyDictionary[type[BaseModel], dict[str, Any]] = weakref.WeakKeyDictionary()
+
+
+def _schema_of(model: type[BaseModel]) -> dict[str, Any]:
+    """The cleaned JSON schema of ``model``, as a fresh copy.
+
+    Pydantic builds a schema anew on every call, which costs more than a whole journal
+    write, and an agent asks for its schemas on every turn. So each class's schema is built
+    once, and callers get a copy they may change.
+    """
+    schema = _SCHEMAS.get(model)
+    if schema is None:
+        schema = _SCHEMAS[model] = _clean_schema(model.model_json_schema())
+    return copy.deepcopy(schema)
 
 
 def _type_hints(fn: Callable[..., Any]) -> dict[str, Any]:
@@ -102,7 +120,7 @@ class Tool:
         return ToolSpec(
             name=self.name,
             description=self.description,
-            parameters=_clean_schema(self.params_model.model_json_schema()),
+            parameters=_schema_of(self.params_model),
         )
 
     def validate_arguments(self, arguments: Mapping[str, Any]) -> BaseModel:

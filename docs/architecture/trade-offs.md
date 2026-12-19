@@ -13,7 +13,7 @@ reasoning at more length.
 | A journal entry for every call | A run resumes exactly where it stopped, and the same record serves audit, debugging, replay and evaluation. | Two entries per call and one checkpoint per cycle: more writes than an engine that only saves state, and a table that grows with every run. This release removes nothing. |
 | Calls that run at least once | A crash never loses work, and nothing has to know whether a call finished. | A call that was in flight runs again, so steps and tools have to be safe to repeat, or be marked `idempotent=False`, which escalates instead. |
 | Leases with fencing tokens | No lock service and no coordinator: the database decides who owns a run, and a worker that lost its lease cannot write. | Ownership is not exclusive execution. A stalled worker can still run code that another worker is running too, and a dead worker's runs wait for its lease to expire, 30 seconds by default. |
-| Workers that poll | No message broker. A worker that dies loses nothing. | A run waits up to the poll interval, half a second by default, before a worker sees it. |
+| Workers that poll | No message broker. A worker that dies loses nothing. | A run waits up to the poll interval, 75 ms at most by default, before a worker sees it, and each worker looks at the queue 20 times a second even when it is empty. A look at an empty queue costs about 0.15 ms of database time. |
 | Deterministic nodes | A node can be executed again and reach the same point, which is what resume and replay rest on. | Time, randomness and I/O have to go through the context, and changed code under a run in flight raises `NonDeterminismError` instead of guessing. |
 
 ## Data

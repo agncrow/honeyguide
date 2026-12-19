@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 import pytest
@@ -10,7 +11,9 @@ from pydantic import BaseModel
 from honeyguide.core import END, START, Context, Graph, RunStatus, Scope
 from honeyguide.core.clock import FakeClock
 from honeyguide.core.errors import LeaseLostError
+from honeyguide.core.journal import JournalEvent
 from honeyguide.runtime import NewEvent, Runtime
+from honeyguide.runtime.store import Lease, RunStore
 
 
 class State(BaseModel):
@@ -149,3 +152,132 @@ async def test_worker_runs_claimed_work_concurrently_and_stops_cleanly(rt: Runti
     assert final == [RunStatus.COMPLETED] * 6
     assert worker.executed == 6
     assert worker.active_runs == []
+
+
+async def claimed(rt: Runtime, count: int, owner: str = "w1") -> list[Lease]:
+    leases = []
+    for _ in range(count):
+        record = await rt.start("noop", {}, scope=Scope.system("t"))
+        lease = await rt.store.claim_run(record.run_id, owner, lease_seconds=30)
+        assert lease is not None
+        leases.append(lease)
+    return leases
+
+
+async def test_appends_of_many_runs_share_round_trips_and_keep_their_order(
+    rt: Runtime, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    leases = await claimed(rt, 6)
+    batches: list[int] = []
+    fetch_many = rt.store.db.fetch_many
+
+    async def counting(sql: str, params: Any) -> Any:
+        batches.append(len(params))
+        return await fetch_many(sql, params)
+
+    monkeypatch.setattr(rt.store.db, "fetch_many", counting)
+
+    async def write(lease: Lease) -> list[JournalEvent]:
+        return [await rt.store.append(lease, NewEvent("custom", None, {"n": n})) for n in range(3)]
+
+    written = await asyncio.gather(*(write(lease) for lease in leases))
+
+    for lease, events in zip(leases, written, strict=True):
+        journal = await rt.store.load_events(lease.run_id)
+        custom = [event for event in journal if event.type == "custom"]
+        assert [event.seq for event in custom] == [event.seq for event in events]
+        assert [event.payload for event in custom] == [{"n": 0}, {"n": 1}, {"n": 2}]
+        assert [event.seq for event in journal] == list(range(1, len(journal) + 1))
+    if rt.store.db.dialect == "postgres":
+        assert sum(batches) == 18
+        assert len(batches) < 18  # runs waiting at the same moment shared a statement
+    else:
+        assert batches == []  # SQLite has one writer: nothing to share
+
+
+async def test_a_batch_refuses_only_the_write_whose_lease_is_gone(rt: Runtime, fake_clock: FakeClock) -> None:
+    kept, lost = await claimed(rt, 2)
+    fake_clock.advance(31)
+    assert await rt.store.claim_run(lost.run_id, "w2", lease_seconds=30) is not None
+
+    results = await asyncio.gather(
+        rt.store.append(kept, NewEvent("custom", None, {})),
+        rt.store.append(lost, NewEvent("custom", None, {})),
+        return_exceptions=True,
+    )
+
+    assert isinstance(results[0], JournalEvent)
+    assert isinstance(results[1], LeaseLostError)
+
+
+async def test_a_value_the_database_refuses_fails_only_its_own_write(rt: Runtime) -> None:
+    if rt.store.db.dialect != "postgres":
+        pytest.skip("only Postgres refuses a NUL character in JSON")
+    good, bad = await claimed(rt, 2)
+
+    results = await asyncio.gather(
+        rt.store.append(good, NewEvent("custom", None, {"text": "fine"})),
+        rt.store.append(bad, NewEvent("custom", None, {"text": "nul \x00"})),
+        return_exceptions=True,
+    )
+
+    assert isinstance(results[0], JournalEvent)
+    assert isinstance(results[1], Exception) and getattr(results[1], "sqlstate", "").startswith("22")
+    assert [event.type for event in await rt.store.load_events(bad.run_id)] == ["run.created"]
+
+
+async def test_a_cancelled_write_that_was_still_waiting_is_not_made(
+    rt: Runtime, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    if rt.store.db.dialect != "postgres":
+        pytest.skip("only Postgres batches writes")
+    first, second = await claimed(rt, 2)
+    release = asyncio.Event()
+    fetch_many = rt.store.db.fetch_many
+
+    async def held(sql: str, params: Any) -> Any:
+        await release.wait()
+        return await fetch_many(sql, params)
+
+    monkeypatch.setattr(rt.store.db, "fetch_many", held)
+    in_flight = asyncio.create_task(rt.store.append(first, NewEvent("custom", None, {})))
+    await asyncio.sleep(0.01)  # the first write is in flight; the second one waits behind it
+    waiting = asyncio.create_task(rt.store.append(second, NewEvent("custom", None, {})))
+    await asyncio.sleep(0.01)
+    waiting.cancel()
+    release.set()
+
+    assert (await in_flight).type == "custom"
+    with pytest.raises(asyncio.CancelledError):
+        await waiting
+    await asyncio.sleep(0.01)
+    assert [event.type for event in await rt.store.load_events(second.run_id)] == ["run.created"]
+
+
+async def test_checkpoints_committed_together_record_their_own_events(rt: Runtime) -> None:
+    from honeyguide.runtime.store import Checkpoint
+
+    leases = await claimed(rt, 4)
+
+    async def commit(lease: Lease, n: int) -> Checkpoint:
+        checkpoint = Checkpoint(superstep=1, state={"n": n})
+        return await rt.store.commit_checkpoint(lease, checkpoint, NewEvent("superstep.committed", None, {}))
+
+    committed = await asyncio.gather(*(commit(lease, n) for n, lease in enumerate(leases)))
+
+    for n, (lease, checkpoint) in enumerate(zip(leases, committed, strict=True)):
+        stored = await rt.store.get_run(lease.run_id)
+        assert stored.checkpoint.seq == checkpoint.seq
+        assert stored.checkpoint.state == {"n": n}
+        journal = await rt.store.load_events(lease.run_id)
+        assert journal[-1].type == "superstep.committed" and journal[-1].seq == checkpoint.seq
+
+
+async def test_writes_go_one_by_one_when_batching_is_off(rt: Runtime) -> None:
+    (lease,) = await claimed(rt, 1)
+    store = RunStore(rt.store.db, rt.clock, batch_writes=False)
+
+    event = await store.append(lease, NewEvent("custom", None, {"n": 1}))
+
+    assert event.seq == 2
+    assert (await store.load_events(lease.run_id))[-1].payload == {"n": 1}

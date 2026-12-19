@@ -122,6 +122,27 @@ async def test_unique_violation_rolls_back_cleanly(db: Database) -> None:
     assert await db.fetch_val("SELECT COUNT(*) FROM t_items") == 2
 
 
+async def test_fetch_many_runs_once_per_parameter_set_all_or_nothing(db: Database) -> None:
+    await migrate(db, SCHEMA)
+    insert_sql = "INSERT INTO t_items (name, data) VALUES (:name, :data) RETURNING name"
+    rows = await db.fetch_many(insert_sql, [{"name": name, "data": to_json({})} for name in ("a", "b", "c")])
+    assert [row["name"] for row in rows] == ["a", "b", "c"]
+    assert await db.fetch_many(insert_sql, []) == []
+
+    with pytest.raises(Exception):  # noqa: B017 - driver-specific integrity error
+        await db.fetch_many(
+            insert_sql, [{"name": "d", "data": to_json({})}, {"name": "a", "data": to_json({})}]
+        )
+    names = [r["name"] for r in await db.fetch_all("SELECT name FROM t_items ORDER BY name")]
+    assert names == ["a", "b", "c"]  # "d" went back with the duplicate "a"
+
+    with pytest.raises(RuntimeError, match="roll back"):
+        async with db.transaction():
+            await db.fetch_many(insert_sql, [{"name": "e", "data": to_json({})}])
+            raise RuntimeError("roll back")
+    assert await db.fetch_val("SELECT COUNT(*) FROM t_items") == 3
+
+
 async def test_on_conflict_upsert(db: Database) -> None:
     await migrate(db, SCHEMA)
     sql = """
@@ -188,3 +209,26 @@ def test_connect_urls() -> None:
     assert connect("postgresql://u:p@localhost/db").dialect == "postgres"
     with pytest.raises(ConfigurationError):
         connect("mysql://nope")
+
+
+@pytest.mark.postgres
+@pytest.mark.parametrize("reset", [False, True], ids=["kept", "reset"])
+async def test_a_postgres_connection_keeps_its_session_unless_reset_is_asked(reset: bool) -> None:
+    """Connections go back to the pool as they are, which saves a round trip per statement.
+    Session state set by a statement therefore stays, unless ``reset_connections`` is on."""
+    import os
+
+    from honeyguide.core.db.postgres import PostgresDatabase
+    from honeyguide.core.testing import PG_DSN_ENV
+
+    dsn = os.environ.get(PG_DSN_ENV)
+    if not dsn:
+        pytest.skip(f"{PG_DSN_ENV} is not set")
+    db = PostgresDatabase(dsn, min_size=1, max_size=1, reset_connections=reset)
+    await db.open()
+    try:
+        await db.execute("SET application_name = 'honeyguide-session-test'")
+        name = await db.fetch_val("SELECT current_setting('application_name')")
+    finally:
+        await db.close()
+    assert (name == "honeyguide-session-test") is not reset

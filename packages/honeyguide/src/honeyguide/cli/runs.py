@@ -371,7 +371,20 @@ def signal_command(
 @click.option(
     "--workflow", "workflows", multiple=True, help="Only take runs of this workflow. May be given again."
 )
-@click.option("--poll-interval", type=click.FloatRange(min=0.01), default=0.5, show_default=True)
+@click.option(
+    "--poll-interval",
+    type=click.FloatRange(min=0.01),
+    default=0.05,
+    show_default=True,
+    help="Seconds between two looks at the queue.",
+)
+@click.option(
+    "--claim-batch",
+    type=click.IntRange(min=1),
+    default=8,
+    show_default=True,
+    help="Most runs taken from the queue at one look.",
+)
 @click.option(
     "--sweep-interval",
     type=click.FloatRange(min=0.1),
@@ -401,6 +414,7 @@ def worker_command(
     concurrency: int,
     workflows: tuple[str, ...],
     poll_interval: float,
+    claim_batch: int,
     sweep_interval: float,
     no_sweeps: bool,
     no_schedules: bool,
@@ -431,6 +445,7 @@ def worker_command(
             worker = app.runtime.worker(
                 concurrency=concurrency,
                 poll_interval=poll_interval,
+                claim_batch=claim_batch,
                 workflows=list(workflows) or None,
                 run_schedules=not no_schedules,
             )

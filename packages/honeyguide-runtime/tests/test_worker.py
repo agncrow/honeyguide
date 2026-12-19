@@ -113,3 +113,39 @@ async def test_a_run_another_worker_took_over_is_stopped_and_left_to_that_worker
     stored = await rt.store.get_run(run.run_id)
     assert stored.record.status is RunStatus.RUNNING
     assert (stored.lease_owner, stored.lease_token) == ("other-worker", taken.token)
+
+
+async def test_a_worker_claims_at_most_one_batch_at_a_time(
+    rt: Runtime, gate: asyncio.Event, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Runs that become runnable together are claimed a few at a time, so that several
+    workers share them instead of one worker starting all of them at once."""
+    runs = [await rt.start("gated", {}, scope=SCOPE) for _ in range(5)]
+    limits: list[int] = []
+    claim = rt.store.claim
+
+    async def recording_claim(owner: str, *, limit: int, **options: Any) -> Any:
+        limits.append(limit)
+        return await claim(owner, limit=limit, **options)
+
+    monkeypatch.setattr(rt.store, "claim", recording_claim)
+    worker = rt.worker(concurrency=10, poll_interval=0.01, claim_batch=2, run_schedules=False)
+    task = asyncio.create_task(worker.run(grace_seconds=1))
+    for _ in range(500):
+        if len(worker.active_runs) == 5:
+            break
+        await asyncio.sleep(0.01)
+    assert len(worker.active_runs) == 5
+    gate.set()
+    for _ in range(500):
+        statuses = [(await rt.get(run.run_id)).status for run in runs]
+        if statuses == [RunStatus.COMPLETED] * 5:
+            break
+        await asyncio.sleep(0.01)
+    worker.request_stop()
+    await asyncio.wait_for(task, timeout=5)
+
+    assert max(limits) == 2
+    assert worker.executed == 5
+    with pytest.raises(ValueError, match="claim_batch"):
+        rt.worker(claim_batch=0)

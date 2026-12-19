@@ -252,11 +252,13 @@ class Engine:
             control=control,
         )
         try:
-            await env.append(EventType.RUN_STARTED, None, {"worker": worker, "attempt": record.attempts})
+            env.defer(EventType.RUN_STARTED, None, {"worker": worker, "attempt": record.attempts})
             return await self._drive(env, graph, checkpoint, memo)
         except LeaseLostError:
             log.warning("run %s: lease lost, another worker owns it now", lease.run_id)
             return RunOutcome(lease.run_id, "lost")
+        finally:
+            env.close()
 
     async def _drive(
         self, env: RunEnv, graph: CompiledGraph[Any], checkpoint: Checkpoint, memo: Memo
@@ -309,7 +311,7 @@ class Engine:
         clock = env.clock
         env.active_since = clock.now()
         env.spent = checkpoint.usage.model_copy()
-        await env.append(
+        env.defer(
             EventType.SUPERSTEP_STARTED,
             None,
             {
@@ -331,6 +333,7 @@ class Engine:
         if parked:
             wake_times = [o.wake_at for o in parked if o.wake_at is not None]
             signals = sorted({name for o in parked for name in o.signals})
+            await env.flush()
             await env.store.park(
                 env.lease,
                 wake_at=min(wake_times) if wake_times else None,
@@ -416,6 +419,7 @@ class Engine:
                 usage=usage,
             )
 
+        await env.flush()
         stored = await env.store.commit_checkpoint(env.lease, committed, commit_event)
         crashpoint("runtime.after_superstep_commit")
         return stored, None
@@ -450,15 +454,16 @@ class Engine:
         checkpoint: Checkpoint | None = None,
         usage: BudgetUsage | None = None,
     ) -> RunOutcome:
-        await env.store.finish(
-            env.lease,
-            status=status,
-            events=events,
-            usage=usage or env.current_usage(),
-            result=result,
-            error=error,
-            checkpoint=checkpoint,
-        )
+        async with env.write_order:
+            await env.store.finish(
+                env.lease,
+                status=status,
+                events=[*env.take_deferred(), *events],
+                usage=usage or env.current_usage(),
+                result=result,
+                error=error,
+                checkpoint=checkpoint,
+            )
         self.replays.pop(env.record.run_id, None)
         detail = str(error.get("message", "")) if error else ""
         return RunOutcome(env.record.run_id, status.value, detail)
@@ -540,7 +545,7 @@ class Engine:
             return outcome
 
         spec = graph.nodes.get(task.node)
-        event = await env.append(
+        started_now = env.defer(
             EventType.NODE_STARTED,
             task.visit,
             {
@@ -552,7 +557,7 @@ class Engine:
                 "handoff": task.handoff.model_dump(mode="json") if task.handoff is not None else None,
             },
         )
-        started_ts = visit_memo.started_ts if visit_memo.started_ts is not None else event.ts
+        started_ts = visit_memo.started_ts if visit_memo.started_ts is not None else started_now
         taint = base_taint.union(task.handoff.provenance if task.handoff is not None else None)
         try:
             if spec is None:
