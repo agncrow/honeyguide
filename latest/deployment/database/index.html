@@ -93,6 +93,16 @@
     
       <div data-md-color-scheme="default" data-md-component="outdated" hidden>
         
+          <aside class="md-banner md-banner--warning">
+            <div class="md-banner__inner md-grid md-typeset">
+              
+  This is not the documentation of the latest release.
+  <a href="../../.."><strong>Go to the latest release.</strong></a>
+
+            </div>
+            <script>var el=document.querySelector("[data-md-component=outdated]"),base=new URL("../.."),outdated=__md_get("__outdated",sessionStorage,base);!0===outdated&&el&&(el.hidden=!1)</script>
+          </aside>
+        
       </div>
     
     
@@ -1616,6 +1626,8 @@
       
         
       
+        
+      
     
     
     
@@ -1668,6 +1680,34 @@
           </label>
           <ul class="md-nav__list" data-md-scrollfix>
             
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/crash-demo/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Crash demo
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
               
             
               
@@ -1924,6 +1964,8 @@
       
         
       
+        
+      
     
     
     
@@ -2159,6 +2201,34 @@
     
   
     Workers and scaling
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../load-tests/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Load tests
   
 
     
@@ -2495,6 +2565,8 @@
       
         
       
+        
+      
     
     
     
@@ -2555,6 +2627,34 @@
     
   
     Status
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../project/roadmap/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Roadmap
   
 
     
@@ -2688,7 +2788,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_9_5" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_9_6" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -2710,14 +2810,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_9_5" id="__nav_9_5_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_9_6" id="__nav_9_6_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_9_5_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_9_5">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_9_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_9_6">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -3080,9 +3180,15 @@ action ledger and approvals, memory, model spending, kill switches and eval revi
 Because they share a database, a run's checkpoint and the ledger entry of its write
 commit in the same transaction.</p>
 <h2 id="postgres-and-sqlite">Postgres and SQLite<a class="headerlink" href="#postgres-and-sqlite" title="Permanent link">&para;</a></h2>
-<p>Postgres is the database for production. The tests run on Postgres 16, which is also what
-<code>docker-compose.yml</code> starts. SQLite is built in and is meant for development, tests and
-examples; it has a single writer.</p>
+<p>SQLite is built in and needs no server. A SQLite file keeps runs durable on one machine:
+a run survives its process being killed, which the crash tests check on SQLite, and
+several processes on the machine can share the file, one writing at a time. The file is
+kept in WAL mode with <code>synchronous=NORMAL</code>, so a power failure or a crash of the
+operating system can lose the last few commits, though it cannot corrupt the file.</p>
+<p>Postgres is the database for a service with many workers, several machines or many
+tenants: writers do not wait for each other, row-level security protects memory a second
+time, and pgvector gives vector search. The tests run on Postgres 16, which is also what
+<code>docker-compose.yml</code> starts.</p>
 <h2 id="connecting">Connecting<a class="headerlink" href="#connecting" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -3092,6 +3198,10 @@ examples; it has a single writer.</p>
 </tr>
 </thead>
 <tbody>
+<tr>
+<td>none</td>
+<td><code>HONEYGUIDE_DATABASE_URL</code> when it is set, and otherwise <code>sqlite:///honeyguide.db</code>.</td>
+</tr>
 <tr>
 <td><code>postgresql://user:password@host:5432/name</code></td>
 <td>Postgres. <code>postgres://</code> works too.</td>
@@ -3106,8 +3216,9 @@ examples; it has a single writer.</p>
 </tr>
 </tbody>
 </table>
-<p>The command line reads the URL from <code>HONEYGUIDE_DATABASE_URL</code>, and the Postgres schema
-from <code>HONEYGUIDE_DATABASE_SCHEMA</code>. A schema that does not exist is created, and the
+<p><code>Runtime.open()</code> and the command line read the URL from <code>HONEYGUIDE_DATABASE_URL</code> when
+they are given none. The command line reads the Postgres schema from
+<code>HONEYGUIDE_DATABASE_SCHEMA</code>. A schema that does not exist is created, and the
 connection's search path is that schema, then <code>public</code>.</p>
 <p>Postgres needs the <code>postgres</code> extra, which installs the asyncpg driver:
 <code>pip install "honeyguide[postgres]"</code>
@@ -3152,7 +3263,10 @@ starts. <code>--simulated-crm</code> adds the tables of the simulated CRM, which
 and tests only.</p>
 <p>In code, each part migrates its own tables: <code>runtime.migrate()</code> those of the core and the
 runtime, plus the sets passed as <code>Runtime(..., migrations=[ROUTING_MIGRATIONS])</code>;
-<code>plane.migrate()</code> the action ledger; <code>memory.migrate()</code> memory and the vector column.</p>
+<code>plane.migrate()</code> the action ledger; <code>memory.migrate()</code> memory and the vector column.
+<code>Runtime.open()</code> calls <code>runtime.migrate()</code> itself for a SQLite database, and for Postgres
+only when it is given <code>migrate=True</code>. A query on a database whose tables were never
+created fails with an error that names the missing table and this command.</p>
 <p><em>Recommendation:</em> when you upgrade Honeyguide, run the migrations before you start
 workers with the new version.</p>
 <h2 id="vector-search">Vector search<a class="headerlink" href="#vector-search" title="Permanent link">&para;</a></h2>

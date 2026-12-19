@@ -93,6 +93,16 @@
     
       <div data-md-color-scheme="default" data-md-component="outdated" hidden>
         
+          <aside class="md-banner md-banner--warning">
+            <div class="md-banner__inner md-grid md-typeset">
+              
+  This is not the documentation of the latest release.
+  <a href="../../.."><strong>Go to the latest release.</strong></a>
+
+            </div>
+            <script>var el=document.querySelector("[data-md-component=outdated]"),base=new URL("../.."),outdated=__md_get("__outdated",sessionStorage,base);!0===outdated&&el&&(el.hidden=!1)</script>
+          </aside>
+        
       </div>
     
     
@@ -1983,6 +1993,8 @@
       
         
       
+        
+      
     
     
     
@@ -2035,6 +2047,34 @@
           </label>
           <ul class="md-nav__list" data-md-scrollfix>
             
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/crash-demo/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Crash demo
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
               
             
               
@@ -2289,6 +2329,8 @@
       
         
       
+        
+      
     
     
     
@@ -2386,6 +2428,34 @@
     
   
     Workers and scaling
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../deployment/load-tests/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Load tests
   
 
     
@@ -2722,6 +2792,8 @@
       
         
       
+        
+      
     
     
     
@@ -2782,6 +2854,34 @@
     
   
     Status
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../project/roadmap/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Roadmap
   
 
     
@@ -2915,7 +3015,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_9_5" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_9_6" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -2937,14 +3037,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_9_5" id="__nav_9_5_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_9_6" id="__nav_9_6_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_9_5_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_9_5">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_9_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_9_6">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -3845,6 +3945,10 @@ the context, which records the first answer and gives it back afterwards:</p>
 </table>
 <p>If the journal says the node called one thing and the code now calls another, the
 runtime raises <code>NonDeterminismError</code> and names the call. It never guesses.</p>
+<p>Dicts in the state and in the results of calls reach the node with their keys sorted,
+the first time it runs and after a resume, because Postgres does not keep the order of
+the keys in JSON. Code that builds a string from a dict, such as
+<code>json.dumps(state.ticket)</code> in a model request, builds the same string each time.</p>
 <h3 id="calls-side-by-side">Calls side by side<a class="headerlink" href="#calls-side-by-side" title="Permanent link">&para;</a></h3>
 <p>A node may start several calls at once:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="n">profile</span><span class="p">,</span> <span class="n">history</span> <span class="o">=</span> <span class="k">await</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">gather</span><span class="p">(</span>
@@ -4231,13 +4335,13 @@ update of a journal row.</p>
 <p>A trace holds the result of every call, so a run can be executed again with those calls
 served from the trace instead of being made. Nothing reaches a model or a tool.</p>
 <div class="highlight"><span class="filename">examples/quickstart/replay_a_run.py</span><pre><span></span><code><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a><span class="c1"># 1. A normal run. Its trace is the recording.</span>
-<a id="__codelineno-21-2" name="__codelineno-21-2" href="#__codelineno-21-2"></a><span class="n">original</span> <span class="o">=</span> <span class="k">await</span> <span class="n">runtime</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="s2">"support"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"ticket"</span><span class="p">:</span> <span class="s2">"I was charged twice for order A-100."</span><span class="p">},</span> <span class="n">scope</span><span class="o">=</span><span class="n">scope</span><span class="p">)</span>
+<a id="__codelineno-21-2" name="__codelineno-21-2" href="#__codelineno-21-2"></a><span class="n">original</span> <span class="o">=</span> <span class="k">await</span> <span class="n">runtime</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="s2">"support"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"ticket"</span><span class="p">:</span> <span class="s2">"I was charged twice for order A-100."</span><span class="p">})</span>
 <a id="__codelineno-21-3" name="__codelineno-21-3" href="#__codelineno-21-3"></a><span class="n">recording</span> <span class="o">=</span> <span class="k">await</span> <span class="n">runtime</span><span class="o">.</span><span class="n">trace</span><span class="p">(</span><span class="n">original</span><span class="o">.</span><span class="n">run_id</span><span class="p">)</span>
 <a id="__codelineno-21-4" name="__codelineno-21-4" href="#__codelineno-21-4"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"recorded: </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">recording</span><span class="o">.</span><span class="n">calls</span><span class="p">())</span><span class="si">}</span><span class="s2"> calls, of which </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">calls</span><span class="p">)</span><span class="si">}</span><span class="s2"> reached the model"</span><span class="p">)</span>
 <a id="__codelineno-21-5" name="__codelineno-21-5" href="#__codelineno-21-5"></a>
 <a id="__codelineno-21-6" name="__codelineno-21-6" href="#__codelineno-21-6"></a><span class="c1"># 2. Replay it. Every call is served from the recording, so the model is not asked again.</span>
 <a id="__codelineno-21-7" name="__codelineno-21-7" href="#__codelineno-21-7"></a><span class="n">replay</span> <span class="o">=</span> <span class="n">RecordedReplay</span><span class="p">(</span><span class="n">recording</span><span class="p">)</span>
-<a id="__codelineno-21-8" name="__codelineno-21-8" href="#__codelineno-21-8"></a><span class="n">replayed</span> <span class="o">=</span> <span class="k">await</span> <span class="n">runtime</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="s2">"support"</span><span class="p">,</span> <span class="n">recording</span><span class="o">.</span><span class="n">run</span><span class="o">.</span><span class="n">input</span><span class="p">,</span> <span class="n">scope</span><span class="o">=</span><span class="n">scope</span><span class="p">,</span> <span class="n">mode</span><span class="o">=</span><span class="s2">"replay"</span><span class="p">,</span> <span class="n">replay</span><span class="o">=</span><span class="n">replay</span><span class="p">)</span>
+<a id="__codelineno-21-8" name="__codelineno-21-8" href="#__codelineno-21-8"></a><span class="n">replayed</span> <span class="o">=</span> <span class="k">await</span> <span class="n">runtime</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="s2">"support"</span><span class="p">,</span> <span class="n">recording</span><span class="o">.</span><span class="n">run</span><span class="o">.</span><span class="n">input</span><span class="p">,</span> <span class="n">mode</span><span class="o">=</span><span class="s2">"replay"</span><span class="p">,</span> <span class="n">replay</span><span class="o">=</span><span class="n">replay</span><span class="p">)</span>
 <a id="__codelineno-21-9" name="__codelineno-21-9" href="#__codelineno-21-9"></a><span class="n">replayed_trace</span> <span class="o">=</span> <span class="k">await</span> <span class="n">runtime</span><span class="o">.</span><span class="n">trace</span><span class="p">(</span><span class="n">replayed</span><span class="o">.</span><span class="n">run_id</span><span class="p">)</span>
 <a id="__codelineno-21-10" name="__codelineno-21-10" href="#__codelineno-21-10"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"replay:   </span><span class="si">{</span><span class="n">replayed</span><span class="o">.</span><span class="n">status</span><span class="o">.</span><span class="n">value</span><span class="si">}</span><span class="s2">, </span><span class="si">{</span><span class="n">replay</span><span class="o">.</span><span class="n">stats</span><span class="o">.</span><span class="n">served</span><span class="si">}</span><span class="s2"> calls served from the recording"</span><span class="p">)</span>
 <a id="__codelineno-21-11" name="__codelineno-21-11" href="#__codelineno-21-11"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"          same path and results: </span><span class="si">{</span><span class="n">recording</span><span class="o">.</span><span class="n">first_divergence</span><span class="p">(</span><span class="n">replayed_trace</span><span class="p">)</span><span class="w"> </span><span class="ow">is</span><span class="w"> </span><span class="kc">None</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
@@ -4248,7 +4352,7 @@ served from the trace instead of being made. Nothing reaches a model or a tool.<
 <a id="__codelineno-21-16" name="__codelineno-21-16" href="#__codelineno-21-16"></a>    <span class="n">content</span><span class="o">=</span><span class="s1">'{"category": "question", "priority": "low", "reply": "Which order do you mean?"}'</span>
 <a id="__codelineno-21-17" name="__codelineno-21-17" href="#__codelineno-21-17"></a><span class="p">)</span>
 <a id="__codelineno-21-18" name="__codelineno-21-18" href="#__codelineno-21-18"></a><span class="n">fork</span> <span class="o">=</span> <span class="n">RecordedReplay</span><span class="p">(</span><span class="n">recording</span><span class="p">,</span> <span class="n">overrides</span><span class="o">=</span><span class="p">{</span><span class="mi">0</span><span class="p">:</span> <span class="n">direct_answer</span><span class="p">})</span>
-<a id="__codelineno-21-19" name="__codelineno-21-19" href="#__codelineno-21-19"></a><span class="n">forked</span> <span class="o">=</span> <span class="k">await</span> <span class="n">runtime</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="s2">"support"</span><span class="p">,</span> <span class="n">recording</span><span class="o">.</span><span class="n">run</span><span class="o">.</span><span class="n">input</span><span class="p">,</span> <span class="n">scope</span><span class="o">=</span><span class="n">scope</span><span class="p">,</span> <span class="n">mode</span><span class="o">=</span><span class="s2">"replay"</span><span class="p">,</span> <span class="n">replay</span><span class="o">=</span><span class="n">fork</span><span class="p">)</span>
+<a id="__codelineno-21-19" name="__codelineno-21-19" href="#__codelineno-21-19"></a><span class="n">forked</span> <span class="o">=</span> <span class="k">await</span> <span class="n">runtime</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="s2">"support"</span><span class="p">,</span> <span class="n">recording</span><span class="o">.</span><span class="n">run</span><span class="o">.</span><span class="n">input</span><span class="p">,</span> <span class="n">mode</span><span class="o">=</span><span class="s2">"replay"</span><span class="p">,</span> <span class="n">replay</span><span class="o">=</span><span class="n">fork</span><span class="p">)</span>
 <a id="__codelineno-21-20" name="__codelineno-21-20" href="#__codelineno-21-20"></a><span class="n">forked_trace</span> <span class="o">=</span> <span class="k">await</span> <span class="n">runtime</span><span class="o">.</span><span class="n">trace</span><span class="p">(</span><span class="n">forked</span><span class="o">.</span><span class="n">run_id</span><span class="p">)</span>
 <a id="__codelineno-21-21" name="__codelineno-21-21" href="#__codelineno-21-21"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"fork:     </span><span class="si">{</span><span class="n">forked</span><span class="o">.</span><span class="n">status</span><span class="o">.</span><span class="n">value</span><span class="si">}</span><span class="s2">, triage </span><span class="si">{</span><span class="p">(</span><span class="n">forked</span><span class="o">.</span><span class="n">result</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'triage'</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 <a id="__codelineno-21-22" name="__codelineno-21-22" href="#__codelineno-21-22"></a><span class="n">divergence</span> <span class="o">=</span> <span class="n">recording</span><span class="o">.</span><span class="n">first_divergence</span><span class="p">(</span><span class="n">forked_trace</span><span class="p">)</span>
@@ -4292,16 +4396,24 @@ served from the trace instead of being made. Nothing reaches a model or a tool.<
 position only. <code>on_miss="live"</code> runs a call for real instead of failing when the
 recording cannot serve it.</p>
 <h2 id="databases">Databases<a class="headerlink" href="#databases" title="Permanent link">&para;</a></h2>
-<p>SQLite is built in and is meant for development, tests and examples. Postgres is the
-database for production.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a><span class="n">runtime</span> <span class="o">=</span> <span class="k">await</span> <span class="n">Runtime</span><span class="o">.</span><span class="n">open</span><span class="p">(</span><span class="s2">"sqlite:///honeyguide.db"</span><span class="p">)</span>
-<a id="__codelineno-23-2" name="__codelineno-23-2" href="#__codelineno-23-2"></a><span class="n">runtime</span> <span class="o">=</span> <span class="k">await</span> <span class="n">Runtime</span><span class="o">.</span><span class="n">open</span><span class="p">(</span><span class="s2">"sqlite://"</span><span class="p">)</span>  <span class="c1"># in memory</span>
-<a id="__codelineno-23-3" name="__codelineno-23-3" href="#__codelineno-23-3"></a><span class="n">runtime</span> <span class="o">=</span> <span class="k">await</span> <span class="n">Runtime</span><span class="o">.</span><span class="n">open</span><span class="p">(</span><span class="s2">"postgresql://honeyguide:secret@localhost:5432/honeyguide"</span><span class="p">)</span>
-<a id="__codelineno-23-4" name="__codelineno-23-4" href="#__codelineno-23-4"></a><span class="k">await</span> <span class="n">runtime</span><span class="o">.</span><span class="n">migrate</span><span class="p">()</span>
+<p>SQLite is built in and needs no server. Postgres is the database for a service with
+many workers or many tenants.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a><span class="n">runtime</span> <span class="o">=</span> <span class="k">await</span> <span class="n">Runtime</span><span class="o">.</span><span class="n">open</span><span class="p">()</span>  <span class="c1"># HONEYGUIDE_DATABASE_URL, or the file honeyguide.db</span>
+<a id="__codelineno-23-2" name="__codelineno-23-2" href="#__codelineno-23-2"></a><span class="n">runtime</span> <span class="o">=</span> <span class="k">await</span> <span class="n">Runtime</span><span class="o">.</span><span class="n">open</span><span class="p">(</span><span class="s2">"sqlite:///runs.db"</span><span class="p">)</span>
+<a id="__codelineno-23-3" name="__codelineno-23-3" href="#__codelineno-23-3"></a><span class="n">runtime</span> <span class="o">=</span> <span class="k">await</span> <span class="n">Runtime</span><span class="o">.</span><span class="n">open</span><span class="p">(</span><span class="s2">"sqlite://"</span><span class="p">)</span>  <span class="c1"># in memory</span>
+<a id="__codelineno-23-4" name="__codelineno-23-4" href="#__codelineno-23-4"></a><span class="n">runtime</span> <span class="o">=</span> <span class="k">await</span> <span class="n">Runtime</span><span class="o">.</span><span class="n">open</span><span class="p">(</span><span class="s2">"postgresql://honeyguide:secret@localhost:5432/honeyguide"</span><span class="p">)</span>
+<a id="__codelineno-23-5" name="__codelineno-23-5" href="#__codelineno-23-5"></a><span class="k">await</span> <span class="n">runtime</span><span class="o">.</span><span class="n">migrate</span><span class="p">()</span>
 </code></pre></div>
+<p>Given no URL, <code>Runtime.open()</code> uses the database that <code>HONEYGUIDE_DATABASE_URL</code> names,
+and when that is not set, the SQLite file <code>honeyguide.db</code> in the current folder, which
+the command line also finds there.</p>
 <p><code>migrate()</code> creates or upgrades the schema. It is safe to call from several processes at
-once, so every worker can call it when it starts. The repository's <code>docker-compose.yml</code>
-starts a local Postgres:</p>
+once, so every worker can call it when it starts. <code>Runtime.open()</code> calls it for a SQLite
+database, which is what makes a script work with no set-up step. It does not call it for
+Postgres, whose tables are usually created once per deploy by <code>honeyguide db migrate</code>;
+<code>Runtime.open(url, migrate=True)</code> does it anyway, and <code>migrate=False</code> leaves SQLite
+alone. A database that was never migrated says so on its first query, with the command
+to run. The repository's <code>docker-compose.yml</code> starts a local Postgres:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a>docker<span class="w"> </span>compose<span class="w"> </span>up<span class="w"> </span>-d<span class="w"> </span>postgres
 </code></pre></div>
 <h2 id="settings">Settings<a class="headerlink" href="#settings" title="Permanent link">&para;</a></h2>
@@ -4353,7 +4465,12 @@ production.</p>
 <tr>
 <td><code>on_code_change</code></td>
 <td><code>"warn"</code></td>
-<td>What to do when a registered version has different code than the database remembers.</td>
+<td>What to do when a registered version has different code than the database remembers while runs of that version have not finished. With every run finished, as while you edit a workflow and run it again, the new code is recorded and nothing is said.</td>
+</tr>
+<tr>
+<td><code>default_tenant</code></td>
+<td><code>"default"</code></td>
+<td>The tenant of a run started without <code>scope=</code>. <code>None</code> makes the scope required (<a href="../../architecture/security/#who-a-run-acts-for">Security model</a>).</td>
 </tr>
 </tbody>
 </table>

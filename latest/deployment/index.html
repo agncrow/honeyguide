@@ -93,6 +93,16 @@
     
       <div data-md-color-scheme="default" data-md-component="outdated" hidden>
         
+          <aside class="md-banner md-banner--warning">
+            <div class="md-banner__inner md-grid md-typeset">
+              
+  This is not the documentation of the latest release.
+  <a href="../.."><strong>Go to the latest release.</strong></a>
+
+            </div>
+            <script>var el=document.querySelector("[data-md-component=outdated]"),base=new URL(".."),outdated=__md_get("__outdated",sessionStorage,base);!0===outdated&&el&&(el.hidden=!1)</script>
+          </aside>
+        
       </div>
     
     
@@ -1616,6 +1626,8 @@
       
         
       
+        
+      
     
     
     
@@ -1668,6 +1680,34 @@
           </label>
           <ul class="md-nav__list" data-md-scrollfix>
             
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../examples/crash-demo/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Crash demo
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
               
             
               
@@ -1924,6 +1964,8 @@
       
         
       
+        
+      
     
     
     
@@ -2024,6 +2066,34 @@
     
   
     Workers and scaling
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="load-tests/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Load tests
   
 
     
@@ -2360,6 +2430,8 @@
       
         
       
+        
+      
     
     
     
@@ -2420,6 +2492,34 @@
     
   
     Status
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../project/roadmap/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Roadmap
   
 
     
@@ -2553,7 +2653,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_9_5" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_9_6" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -2575,14 +2675,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_9_5" id="__nav_9_5_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_9_6" id="__nav_9_6_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_9_5_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_9_5">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_9_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_9_6">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -2972,9 +3072,9 @@ record through the action plane.</figcaption>
 </tbody>
 </table>
 <p>Statements on these pages about what Honeyguide does are covered by its tests. Advice
-such as how many workers to run is marked as a recommendation: 0.1.0 has not been
-load-tested or run in production yet, as the <a href="../status/#known-limits">status page</a>
-says.</p>
+such as how many workers to run is marked as a recommendation: Honeyguide has been
+load-tested on one machine only, as <a href="load-tests/">Load tests</a> describes, and has not
+run in production yet, as the <a href="../status/#known-limits">status page</a> says.</p>
 <h2 id="a-first-production-set-up">A first production set-up<a class="headerlink" href="#a-first-production-set-up" title="Permanent link">&para;</a></h2>
 <ol>
 <li><strong>A database.</strong> Postgres, with the pgvector extension if memory should use vector

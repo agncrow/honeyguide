@@ -93,6 +93,16 @@
     
       <div data-md-color-scheme="default" data-md-component="outdated" hidden>
         
+          <aside class="md-banner md-banner--warning">
+            <div class="md-banner__inner md-grid md-typeset">
+              
+  This is not the documentation of the latest release.
+  <a href="../../.."><strong>Go to the latest release.</strong></a>
+
+            </div>
+            <script>var el=document.querySelector("[data-md-component=outdated]"),base=new URL("../.."),outdated=__md_get("__outdated",sessionStorage,base);!0===outdated&&el&&(el.hidden=!1)</script>
+          </aside>
+        
       </div>
     
     
@@ -1856,6 +1866,8 @@
       
         
       
+        
+      
     
     
     
@@ -1908,6 +1920,34 @@
           </label>
           <ul class="md-nav__list" data-md-scrollfix>
             
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/crash-demo/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Crash demo
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
               
             
               
@@ -2162,6 +2202,8 @@
       
         
       
+        
+      
     
     
     
@@ -2259,6 +2301,34 @@
     
   
     Workers and scaling
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../deployment/load-tests/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Load tests
   
 
     
@@ -2595,6 +2665,8 @@
       
         
       
+        
+      
     
     
     
@@ -2655,6 +2727,34 @@
     
   
     Status
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../project/roadmap/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Roadmap
   
 
     
@@ -2788,7 +2888,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_9_5" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_9_6" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -2810,14 +2910,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_9_5" id="__nav_9_5_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_9_6" id="__nav_9_6_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_9_5_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_9_5">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_9_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_9_6">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -3316,7 +3416,7 @@ version. In a clone of the repository, put <code>uv run</code> in front: <code>u
 <tr>
 <td><code>--db URL</code></td>
 <td><code>HONEYGUIDE_DATABASE_URL</code></td>
-<td>The database: <code>postgresql://user:password@host/name</code> or <code>sqlite:///file.db</code>.</td>
+<td>The database: <code>postgresql://user:password@host/name</code> or <code>sqlite:///file.db</code>. When neither is given, the file <code>honeyguide.db</code> in the current folder, which is where <code>Runtime.open()</code> keeps runs when it is given no database.</td>
 </tr>
 <tr>
 <td><code>--schema NAME</code></td>
@@ -3331,7 +3431,9 @@ version. In a clone of the repository, put <code>uv run</code> in front: <code>u
 </tbody>
 </table>
 <p>Prefer the environment variable for the database: a password in an option can be read
-in the process list.</p>
+in the process list. Without either, a command that finds no <code>honeyguide.db</code> in the
+current folder says so instead of creating an empty one; only <code>honeyguide db migrate</code>
+creates it.</p>
 <p>The application is a function that takes the opened database and returns a <code>Runtime</code>
 with your workflows registered. It may be an <code>async</code> function. This is the application
 of the first session on this page, <code>examples/commands/refunds.py</code>, without its imports:</p>
@@ -3460,7 +3562,7 @@ of the reference application:</p>
 <tbody>
 <tr>
 <td><code>--tenant</code></td>
-<td>The tenant the run is made for. Required.</td>
+<td>The tenant the run is made for, <code>default</code> when not given.</td>
 </tr>
 <tr>
 <td><code>--input</code></td>
@@ -3589,7 +3691,7 @@ sessions on this page:</p>
 <tbody>
 <tr>
 <td><code>honeyguide runs list</code></td>
-<td><code>--tenant</code> (required), <code>--status</code> (one of <code>queued</code>, <code>running</code>, <code>waiting</code>, <code>completed</code>, <code>failed</code>, <code>stopped</code>, <code>escalated</code>, <code>cancelled</code>), <code>--workflow</code>, <code>--limit</code> (50 by default), <code>--json</code></td>
+<td><code>--tenant</code> (<code>default</code> when not given), <code>--status</code> (one of <code>queued</code>, <code>running</code>, <code>waiting</code>, <code>completed</code>, <code>failed</code>, <code>stopped</code>, <code>escalated</code>, <code>cancelled</code>), <code>--workflow</code>, <code>--limit</code> (50 by default), <code>--json</code></td>
 </tr>
 <tr>
 <td><code>honeyguide runs show RUN_ID</code></td>
@@ -3718,15 +3820,15 @@ more than one approver stays pending, and the command says how many more are nee
 <tbody>
 <tr>
 <td><code>honeyguide approvals list</code></td>
-<td><code>--tenant</code> (required), <code>--status</code> (<code>pending</code> by default, or <code>approved</code>, <code>rejected</code>, <code>expired</code>, <code>void</code>, <code>all</code>), <code>--limit</code> (100 by default), <code>--json</code></td>
+<td><code>--tenant</code> (<code>default</code> when not given), <code>--status</code> (<code>pending</code> by default, or <code>approved</code>, <code>rejected</code>, <code>expired</code>, <code>void</code>, <code>all</code>), <code>--limit</code> (100 by default), <code>--json</code></td>
 </tr>
 <tr>
 <td><code>honeyguide approvals show APPROVAL_ID</code></td>
-<td><code>--tenant</code> (required), <code>--json</code></td>
+<td><code>--tenant</code> (<code>default</code> when not given), <code>--json</code></td>
 </tr>
 <tr>
 <td><code>honeyguide approvals approve APPROVAL_ID</code></td>
-<td><code>--tenant</code> and <code>--as</code> (both required), <code>--role</code>, <code>--comment</code></td>
+<td><code>--as</code> (required), <code>--tenant</code> (<code>default</code> when not given), <code>--role</code>, <code>--comment</code></td>
 </tr>
 <tr>
 <td><code>honeyguide approvals reject APPROVAL_ID</code></td>

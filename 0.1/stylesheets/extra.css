@@ -63,3 +63,10 @@
 .md-typeset .hg-nowrap {
   white-space: nowrap;
 }
+
+/* The banner on versions other than the latest release: its link as dark as its text. */
+.md-banner--warning a,
+.md-banner--warning a:hover {
+  color: inherit;
+  text-decoration: underline;
+}
