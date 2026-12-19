@@ -50,7 +50,8 @@ workers depends on how many runs execute at the same moment, not on how many are
 
 *Recommendation:* run at least two workers on different hosts, so that one can take over
 when the other dies, and size `--concurrency` and the connection pool together (see
-[Connections](database.md#connecting)).
+[Connections](database.md#connecting)). [Load tests](load-tests.md) shows how many runs
+four workers and one database carried on one machine, and what limited them.
 
 Workers look at the queue every half second by default; nothing wakes them sooner. A run
 started by your application therefore begins within about that time.
@@ -67,10 +68,11 @@ kills the process, for example `terminationGracePeriodSeconds` in Kubernetes.
 ## When a worker dies
 
 A worker renews its leases every 10 seconds. When it dies, its leases run out after 30
-seconds and other workers take the runs over. A worker that lost a lease cannot write to
-the run any more, so one that was only slow cannot spoil a run that another worker took.
-Its code may still be running until its next write or heartbeat, so a call can be made
-twice ([Ownership, commits and execution](../architecture/guarantees.md#ownership-commits-and-execution)).
+seconds and other workers take the runs over. A worker claims as many runs as it has
+free slots, so one worker can take all the runs of a dead one. A worker that lost a lease
+cannot write to the run any more, so one that was only slow cannot spoil a run that
+another worker took. Its code may still be running until its next write or heartbeat, so
+a call can be made twice ([Ownership, commits and execution](../architecture/guarantees.md#ownership-commits-and-execution)).
 [Reliability guarantees](../architecture/guarantees.md) lists what holds after a crash, and
 `RuntimeSettings(lease_seconds=..., heartbeat_seconds=...)` changes the times.
 

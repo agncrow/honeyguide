@@ -175,6 +175,7 @@ nav:
       - deployment/index.md
       - Database: deployment/database.md
       - Workers and scaling: deployment/workers.md
+      - Load tests: deployment/load-tests.md
       - Configuration: deployment/configuration.md
       - Monitoring and troubleshooting: deployment/operations.md
   - API reference:

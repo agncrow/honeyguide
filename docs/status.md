@@ -40,7 +40,8 @@ evaluation and trace debugging in `honeyguide-evals`.
 | Evaluation | Comparison on live traffic | No | |
 | Operations | The `honeyguide` command line | Yes | Tests that drive the commands, on SQLite and Postgres |
 | Operations | Packages on PyPI | Yes | `pip install honeyguide`; the release workflow uploads all seven with trusted publishing |
-| Operations | Load tests and use in production | No | |
+| Operations | Load tests | On one machine | Four workers and one Postgres database on four cores, with workers killed under load: [Load tests](deployment/load-tests.md) |
+| Operations | Use in production | No | |
 
 "Scripted" means the test decides what a model or a provider answers. Nothing in the test
 suite calls a live model API.
@@ -248,14 +249,17 @@ runs that ended long ago.
 ## Known limits
 
 0.1.1 is an early release. Its tests check correctness on SQLite and Postgres, with killed
-workers, injected failures and planted instructions. It has not been load-tested, and it
-has not run in production yet. Each guide ends with the limits of its area. The ones
-that matter most:
+workers, injected failures and planted instructions. It has been load-tested on one
+machine, as [Load tests](deployment/load-tests.md) describes, and it has not run in
+production yet. Each guide ends with the limits of its area. The ones that matter most:
 
 | Area | Limit | More |
 |---|---|---|
 | Durable execution | A step or tool that was in flight when its worker died runs again. A governed write is checked against the target before it is sent again. | [Workflows](guides/workflows.md#limits) |
 | Durable execution | Workers look at the queue every half second by default. Nothing wakes them. | [Workflows](guides/workflows.md#limits) |
+| Durable execution | Under load on one machine with four cores, the framework added 58 to 209 ms per step at the median, far more than the 10 ms it aims for. | [Load tests](deployment/load-tests.md#where-the-time-goes) |
+| Durable execution | In 0.1.1, a worker that claims runs while its heartbeat is in flight can stop them without handing them back, and they stay `running`. Fixed on `main` for the next release. | [Load tests](deployment/load-tests.md#a-run-could-stay-leased-to-a-worker-that-had-stopped-it) |
+| Durable execution | In 0.1.1 on Postgres, a node that builds a string from a dict, such as with `json.dumps`, can fail with `NonDeterminismError` after a resume. Fixed on `main` for the next release. | [Load tests](deployment/load-tests.md#a-resumed-run-could-fail-on-the-order-of-json-keys) |
 | Durable execution | Only single calls may run side by side in a node. Chains of calls belong in nodes of their own. | [Workflows](guides/workflows.md#calls-side-by-side) |
 | Agents | Trust labels are kept per node visit, not per value. That errs on the side of asking a person. | [Agents](guides/agents.md#limits) |
 | Agents | What leaves a quarantine block or crosses a constrained handoff is checked for its shape, not for its truth. | [Safe actions](guides/write-back.md#constrained-values) |

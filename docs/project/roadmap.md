@@ -9,11 +9,12 @@ actions, memory, evaluation and model routing, get equal weight.
 
 ## Now
 
-**Load tests.** Many runs at once on one Postgres database, with workers coming and going,
-to measure how many runs a database and a worker can carry and how long a step waits
-for its turn. Honeyguide has not been load-tested yet, as the
-[known limits](../status.md#known-limits) say. The numbers will be published here in the
-docs.
+**Less time per step.** The [load tests](../deployment/load-tests.md) found the
+framework adding 58 to 209 ms per step at the median under load on four cores, where it
+aims for under 10 ms. They also show
+[where the time goes](../deployment/load-tests.md#where-the-time-goes): runs claimed
+together compete in one worker, each journal write takes four or five round trips to the
+database, and the claim query counts every executing run.
 
 ## Next
 
@@ -49,6 +50,10 @@ it for.
 
 ## Done recently
 
+- **Load tests** (19 December 2026): up to 5,000 runs at once on four workers and one
+  Postgres database, and workers killed under load, with no run lost or finished twice.
+  The [results](../deployment/load-tests.md) include two bugs the tests found, fixed on
+  `main` for the next release.
 - **0.1.1** (19 December 2026): a durable run with nothing to set up and versioned
   documentation, described below, a [crash demo](../examples/crash-demo.md) that runs
   after `pip install honeyguide`, and fuller pages on PyPI. The

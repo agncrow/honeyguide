@@ -5,9 +5,10 @@ tests check each promise. The tests run in CI on every commit, on SQLite and on 
 on Python 3.11 and 3.13. Some of them kill real worker processes.
 
 !!! note "Validated, not proven in production"
-    Each guarantee below is checked by the tests named next to it. 0.1.1 has not been
-    load-tested and has not run in production yet. The [status page](../status.md#known-limits)
-    lists the known limits.
+    Each guarantee below is checked by the tests named next to it. 0.1.1 has been
+    load-tested on one machine only ([Load tests](../deployment/load-tests.md)) and has not
+    run in production yet. The [status page](../status.md#known-limits) lists the known
+    limits.
 
 ## Runs and calls
 
@@ -107,4 +108,5 @@ the rows above is a worker that *stalls* and wakes up later.
   memory tables only. The other tables rely on the scope that the code passes.
 - **Health shared across workers.** Cool-downs, circuit breakers and caches of the router
   live in one process, unless the workers share the [gateway service](../guides/routing.md#the-gateway-service).
-- **Behaviour under load.** Throughput and latency at scale have not been measured.
+- **Throughput and latency.** The [load tests](../deployment/load-tests.md) measured them
+  on one machine. Those numbers describe that machine; none of them is a promise.

@@ -1,0 +1,194 @@
+{
+ "options": {
+  "schema": "loadtest",
+  "workload": "support",
+  "workers": 4,
+  "concurrency": 1250,
+  "pool": 20,
+  "poll_interval": 0.5,
+  "model_latency": 1.0,
+  "lease_seconds": 30.0,
+  "heartbeat_seconds": 10.0,
+  "tenants": 10,
+  "inflight": 1000,
+  "duration": 120.0,
+  "ramp": 0.0,
+  "warmup": 0.0,
+  "burst": 5000,
+  "max_start_batch": 500,
+  "leads": 20000,
+  "kill": [],
+  "restart": false,
+  "restart_delay": 5.0,
+  "drain_timeout": 300.0,
+  "verbose": false
+ },
+ "environment": {
+  "cpus": 4,
+  "cpu_model": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+  "memory_gb": 15.7,
+  "python": "3.13.18",
+  "postgres": "16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)",
+  "postgres_settings": {
+   "checkpoint_timeout": "5min",
+   "fsync": "on",
+   "max_connections": "400",
+   "max_wal_size": "4GB",
+   "shared_buffers": "2GB",
+   "synchronous_commit": "on",
+   "wal_level": "replica"
+  }
+ },
+ "results": {
+  "runs_by_status": {
+   "completed": 5000
+  },
+  "runs_started": 5000,
+  "start_errors": 0,
+  "steady_window_seconds": 38.2,
+  "throughput": {
+   "runs_completed_per_s": 130.7,
+   "supersteps_per_s": 392.2,
+   "journal_events_per_s": 3530.1,
+   "model_calls_per_s": 392.2
+  },
+  "run_latency_s": {
+   "n": 5000,
+   "mean": 27.1167,
+   "p50": 27.8364,
+   "p95": 33.1847,
+   "p99": 34.7637,
+   "max": 35.8643
+  },
+  "queue_wait_s": {
+   "n": 5000,
+   "mean": 0.0312,
+   "p50": 0.1279,
+   "p95": 0.6429,
+   "p99": 2.586,
+   "max": 2.6865
+  },
+  "superstep_overhead_ms": {
+   "n": 15000,
+   "mean": 6832.3772,
+   "p50": 6139.4188,
+   "p95": 15230.6329,
+   "p99": 19280.0044,
+   "max": 27981.0016
+  },
+  "per_run": {
+   "journal_events": 27.0,
+   "model_calls": 3.0,
+   "supersteps": 3.0,
+   "model_wait_s": 3.0
+  },
+  "correctness": {
+   "runs_completed_twice": 0
+  },
+  "recovery": [],
+  "database": {
+   "largest_tables_mb": {
+    "hg_journal": 79.0,
+    "hg_runs": 67.2,
+    "hg_migrations": 0.0,
+    "hg_graph_versions": 0.0,
+    "hg_signals": 0.0,
+    "hg_schedules": 0.0,
+    "hg_quality_observations": 0.0,
+    "hg_controls": 0.0
+   },
+   "journal_bytes_per_run": 16559,
+   "steady_state": {
+    "transactions_per_s": 7523.8,
+    "rows_inserted_per_s": 3617.6,
+    "rows_updated_per_s": 4445.8,
+    "wal_mb_per_s": 5.56,
+    "connections": 113,
+    "cpu_percent_postgres": 151.2,
+    "cpu_percent_machine": 95.4,
+    "cpu_percent_load_generator": 10.0,
+    "cpu_percent_workers": 207.7,
+    "running_runs": 3556,
+    "queued_runs": 111,
+    "worker_loop_lag_p50_ms": 8.3,
+    "worker_rss_mb_max": 113.8
+   },
+   "top_statements": [
+    {
+     "query": "WITH bump AS ( UPDATE hg_runs SET next_seq = next_seq + $8, updated_at = $1 WHERE run_id = $2 AND lease_owner = $3 AND lease_token = $4 RETURNING next_seq - $9 ",
+     "calls": 100000,
+     "total_s": 12.4,
+     "mean_ms": 0.124
+    },
+    {
+     "query": "UPDATE hg_runs SET next_seq = next_seq + $1, updated_at = $2 WHERE run_id = $3 AND lease_owner = $4 AND lease_token = $5 RETURNING next_seq",
+     "calls": 25000,
+     "total_s": 2.5,
+     "mean_ms": 0.101
+    },
+    {
+     "query": "WITH running AS ( SELECT tenant_id, COUNT(*) AS c FROM hg_runs WHERE status = $5 AND lease_expires_at >= $1 GROUP BY tenant_id ), cand AS ( SELECT r.run_id, r.p",
+     "calls": 95,
+     "total_s": 1.1,
+     "mean_ms": 11.778
+    },
+    {
+     "query": "INSERT INTO hg_journal (run_id, seq, ts, type, visit, payload) VALUES ($1, $2, $3, $4, $5, $6)",
+     "calls": 30000,
+     "total_s": 0.9,
+     "mean_ms": 0.029
+    },
+    {
+     "query": "UPDATE hg_runs SET pins = $1 WHERE run_id = $2",
+     "calls": 10000,
+     "total_s": 0.8,
+     "mean_ms": 0.081
+    },
+    {
+     "query": "UPDATE hg_runs SET checkpoint = $1, usage = $2 WHERE run_id = $3",
+     "calls": 10000,
+     "total_s": 0.6,
+     "mean_ms": 0.064
+    },
+    {
+     "query": "UPDATE hg_runs SET lease_expires_at = $1 WHERE lease_owner = $2 AND status = $3 RETURNING run_id, lease_token, cancel_requested",
+     "calls": 12,
+     "total_s": 0.6,
+     "mean_ms": 49.422
+    },
+    {
+     "query": "RESET ALL",
+     "calls": 145390,
+     "total_s": 0.6,
+     "mean_ms": 0.004
+    },
+    {
+     "query": "UPDATE hg_runs SET status = $1, result = $2, error = $3, usage = $4, ended_at = $5, wake_at = $8, waiting_on = $6, lease_owner = $9, lease_expires_at = $10 WHER",
+     "calls": 5000,
+     "total_s": 0.5,
+     "mean_ms": 0.095
+    },
+    {
+     "query": "SELECT pg_advisory_unlock_all()",
+     "calls": 145390,
+     "total_s": 0.4,
+     "mean_ms": 0.003
+    },
+    {
+     "query": "UPDATE hg_runs SET checkpoint = $1 WHERE run_id = $2",
+     "calls": 5000,
+     "total_s": 0.4,
+     "mean_ms": 0.08
+    },
+    {
+     "query": "SELECT run_id, tenant_id, principal, account_id, workflow, workflow_version, status, mode, input, checkpoint, result, error, pins, budget, usage, tags, parent_r",
+     "calls": 10000,
+     "total_s": 0.3,
+     "mean_ms": 0.034
+    }
+   ]
+  },
+  "drain_seconds_after_last_start": null,
+  "burst_seconds_to_finish": 38.2
+ }
+}

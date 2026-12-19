@@ -20,3 +20,6 @@ site/
 .idea/
 .vscode/
 eval-results/
+
+# Output of the load test (scripts/loadtest/run.py)
+scripts/loadtest/out/
