@@ -147,6 +147,12 @@ class Worker:
         try:
             outcome = await self.runtime.engine.execute(lease, control=control, worker=self.owner)
         except asyncio.CancelledError:
+            # The heartbeat stops a run whose lease is gone, and shutdown stops the runs that
+            # are still active. Hand the run back in case this worker still holds it, so it
+            # never stays leased to a worker that no longer executes it. The release is
+            # fenced by the lease: it changes nothing when another worker owns the run.
+            with contextlib.suppress(Exception):
+                await asyncio.shield(self.runtime.store.release(lease))
             raise
         except Exception:
             # An engine or infrastructure error (for example the database went away). Hand
@@ -172,23 +178,35 @@ class Worker:
                 await stop
 
     async def _heartbeat_loop(self) -> None:
-        settings = self.runtime.settings
         while True:
-            await asyncio.sleep(settings.heartbeat_seconds)
-            try:
-                owned = await self.runtime.store.heartbeat(self.owner, lease_seconds=settings.lease_seconds)
-            except asyncio.CancelledError:
-                raise
-            except Exception:
-                log.exception("worker %s: heartbeat failed", self.owner)
-                continue
-            for run_id, active in list(self._active.items()):
-                state = owned.get(run_id)
-                if state is None or state[0] != active.lease.token:
-                    log.warning("worker %s: lost the lease on run %s", self.owner, run_id)
-                    active.task.cancel()
-                elif state[1]:
-                    active.control.cancel_requested = True
+            await asyncio.sleep(self.runtime.settings.heartbeat_seconds)
+            await self._heartbeat()
+
+    async def _heartbeat(self) -> None:
+        """Renew the leases of this worker and stop the runs whose lease another worker took."""
+        # The answer can only speak for the runs that were active before the statement was
+        # sent. A run claimed while the statement was in flight can be missing from it even
+        # though this worker owns it. The next heartbeat looks at that run.
+        held = {run_id: active.lease.token for run_id, active in self._active.items()}
+        try:
+            owned = await self.runtime.store.heartbeat(
+                self.owner, lease_seconds=self.runtime.settings.lease_seconds
+            )
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("worker %s: heartbeat failed", self.owner)
+            return
+        for run_id, token in held.items():
+            active = self._active.get(run_id)
+            if active is None or active.lease.token != token:
+                continue  # it ended, or was claimed again, while the statement was in flight
+            state = owned.get(run_id)
+            if state is None or state[0] != token:
+                log.warning("worker %s: lost the lease on run %s", self.owner, run_id)
+                active.task.cancel()
+            elif state[1]:
+                active.control.cancel_requested = True
 
     async def _shutdown(self, grace_seconds: float) -> None:
         active = list(self._active.values())
