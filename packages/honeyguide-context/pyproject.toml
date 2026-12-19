@@ -1,22 +1,39 @@
 [project]
 name = "honeyguide-context"
 version = "0.1.0"
-description = "Honeyguide context: layered agent memory, access-filtered hybrid retrieval, context assembly and provenance labels."
+description = "Honeyguide context: memory and retrieval for AI agents, with hybrid search filtered by tenant and access list, governed memory writes and trust labels that follow retrieved text."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT OR Apache-2.0"
 license-files = ["LICENSE-MIT", "LICENSE-APACHE"]
 authors = [{ name = "agncrow" }]
-keywords = ["agents", "llm", "durable-execution", "workflow", "ai"]
+keywords = [
+    "ai-agents",
+    "llm",
+    "memory",
+    "rag",
+    "retrieval",
+    "hybrid-search",
+    "pgvector",
+    "multi-tenant",
+    "prompt-injection",
+    "provenance",
+]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Framework :: AsyncIO",
     "Framework :: Pydantic :: 2",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Database",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+    "Topic :: Text Processing :: Indexing",
     "Typing :: Typed",
 ]
 dependencies = [
@@ -27,10 +44,13 @@ dependencies = [
 postgres = ["honeyguide-core[postgres]==0.1.0"]
 
 [project.urls]
-Homepage = "https://github.com/agncrow/honeyguide"
-Documentation = "https://agncrow.github.io/honeyguide/"
-Repository = "https://github.com/agncrow/honeyguide"
+Homepage = "https://agncrow.github.io/honeyguide/"
+Documentation = "https://agncrow.github.io/honeyguide/guides/memory/"
+"API reference" = "https://agncrow.github.io/honeyguide/reference/context/"
+Source = "https://github.com/agncrow/honeyguide/tree/main/packages/honeyguide-context"
+Changelog = "https://agncrow.github.io/honeyguide/project/changelog/"
 Issues = "https://github.com/agncrow/honeyguide/issues"
+Security = "https://github.com/agncrow/honeyguide/security/policy"
 
 [build-system]
 requires = ["hatchling>=1.27"]

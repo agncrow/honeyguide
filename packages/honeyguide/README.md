@@ -1,8 +1,17 @@
+<p align="center"><img src="https://raw.githubusercontent.com/agncrow/honeyguide/main/assets/honeyguide.svg" width="128" alt="Honeyguide"></p>
+
 # Honeyguide
 
 Build reliable AI agents for real-world systems. Honeyguide is an open-source Python
 framework for durable agent workflows, safe actions, memory, evaluation and model
 routing, on one runtime and one execution journal.
+
+[Documentation](https://agncrow.github.io/honeyguide/) ·
+[Getting started](https://agncrow.github.io/honeyguide/getting-started/) ·
+[Examples](https://agncrow.github.io/honeyguide/examples/) ·
+[Status](https://agncrow.github.io/honeyguide/status/) ·
+[Source code](https://github.com/agncrow/honeyguide) ·
+[Changelog](https://agncrow.github.io/honeyguide/project/changelog/)
 
 Version 0.1.0 is an early release. The
 [status page](https://agncrow.github.io/honeyguide/status/) says what is available, what
@@ -17,9 +26,8 @@ pip install "honeyguide[anthropic]"  # with the Claude SDK
 pip install "honeyguide[all]"        # with Postgres, Cedar and the Claude SDK
 ```
 
-Honeyguide needs Python 3.11 or newer. This package installs all of it. Each area is
-also a package of its own: `honeyguide-core`, `honeyguide-runtime`,
-`honeyguide-actions`, `honeyguide-context`, `honeyguide-routing` and `honeyguide-evals`.
+Honeyguide needs Python 3.11 or newer. A SQLite file is enough to develop and to run the
+examples; Postgres is the database for production.
 
 ## A quick look
 
@@ -57,19 +65,119 @@ result = triager.run_sync("Order A-100 was charged twice.", model=model)
 print(result.output)  # category='billing' refund=True
 ```
 
+Put the same agent in a workflow and every step of the run is written to a journal in
+your database. The run survives a crash, and here it waits for a person to approve the
+refund, for days if need be, without holding a process:
+
+```python
+import asyncio
+from typing import Any
+
+from honeyguide.core import END, START, Context, Graph, Scope
+from honeyguide.runtime import Runtime
+
+
+class Ticket(BaseModel):
+    text: str
+    triage: dict[str, Any] | None = None
+    refunded: bool = False
+
+
+async def refund(ctx: Context, state: Ticket) -> dict[str, Any]:
+    if not (state.triage and state.triage["refund"]):
+        return {}
+    # The run pauses until a person decides. No worker is held while it waits.
+    decision = await ctx.wait_signal("approval", timeout=7 * 86_400)
+    return {"refunded": bool(decision and decision["approved"])}
+
+
+async def main() -> None:
+    graph = Graph("support", Ticket)
+    graph.add_node(triager)
+    graph.add_node("refund", refund)
+    graph.add_edge(START, "triage")
+    graph.add_edge("triage", "refund")
+    graph.add_edge("refund", END)
+
+    runtime = await Runtime.open("sqlite:///support.db", model=model)
+    await runtime.migrate()
+    runtime.register(graph)
+
+    ticket = {"text": "Order A-100 was charged twice."}
+    run = await runtime.run("support", ticket, scope=Scope.system("acme"))
+    print(run.status.value)  # waiting
+
+    await runtime.signal(run.run_id, "approval", {"approved": True})
+    run = await runtime.drive(run.run_id)
+    print(run.status.value, run.result["refunded"])  # completed True
+
+    await runtime.close()
+
+
+asyncio.run(main())
+```
+
 The [first agent](https://agncrow.github.io/honeyguide/getting-started/first-agent/)
 page shows the same agent with a scripted model that needs no key, and with OpenAI or a
 model on your own machine.
+
+## What is in it
+
+This package installs all of Honeyguide and the `honeyguide` command. Each area is also a
+package of its own, so a project can depend on only the parts it uses:
+
+| Package | What it does |
+|---|---|
+| [`honeyguide-core`](https://pypi.org/project/honeyguide-core/) | **Orchestration.** Graphs of agents and functions, typed state, tools, typed handoffs and trust labels on data |
+| [`honeyguide-runtime`](https://pypi.org/project/honeyguide-runtime/) | **Durable execution.** A journal in Postgres or SQLite, resume after a worker dies, timers, signals, schedules and versions |
+| [`honeyguide-actions`](https://pypi.org/project/honeyguide-actions/) | **Safe actions.** Policy, approval of the exact change, an idempotent ledger, conditional writes, read-back and reconciliation |
+| [`honeyguide-context`](https://pypi.org/project/honeyguide-context/) | **Memory and retrieval.** Keyword and vector search filtered by tenant and access list, governed memory writes |
+| [`honeyguide-routing`](https://pypi.org/project/honeyguide-routing/) | **Model routing.** One interface over Claude, OpenAI-compatible servers and your own adapters, with fallback, budgets and caches |
+| [`honeyguide-evals`](https://pypi.org/project/honeyguide-evals/) | **Evaluation.** Repeated runs with confidence intervals, a gate for CI, recorded runs as cases, replay and trace pages |
+| `honeyguide` | **Operations.** The command line: workers, runs, signals, approvals, kill switches, traces, replay and eval gates |
+
+## Where Honeyguide fits
+
+Honeyguide is a complete agent framework. You write your agents directly against it, and
+you do not need LangChain or LangGraph underneath. It sits at the same layer as LangGraph,
+Pydantic AI and the OpenAI Agents SDK, and covers more of what a production agent needs:
+
+| What a production agent needs | A typical stack today | In Honeyguide |
+|---|---|---|
+| Multi-agent orchestration that survives crashes and restarts | An agent framework such as LangGraph, plus a durable execution engine such as Temporal | `honeyguide-core` and `honeyguide-runtime` |
+| Safe writes to live systems | Custom code, written again by each team | `honeyguide-actions` |
+| Evaluation, regression tests and trace debugging | A separate service such as LangSmith | `honeyguide-evals` |
+| Memory and retrieval | A vector database and glue code | `honeyguide-context` |
+| Model routing across providers | A gateway such as LiteLLM | `honeyguide-routing` |
+
+Every part records into the same journal in Postgres, so one record of a run is its
+durability log, its audit trail, its trace and its evaluation case. Postgres is the only
+service Honeyguide requires.
+
+It is aimed at agents that change real business systems, such as a CRM, a billing system
+or a ticketing system, where a duplicated or wrong write has a cost. If you already use
+another framework, the write-back and evaluation packages can run next to it. Adapters for
+LangGraph, Pydantic AI and the OpenAI Agents SDK are planned and are not part of the first
+release.
 
 ## Learn more
 
 - [Documentation](https://agncrow.github.io/honeyguide/)
 - [Five-minute quickstart](https://agncrow.github.io/honeyguide/getting-started/quickstart/)
+- [Tutorials](https://agncrow.github.io/honeyguide/tutorials/)
 - [Examples](https://agncrow.github.io/honeyguide/examples/)
+- [Architecture and reliability guarantees](https://agncrow.github.io/honeyguide/architecture/)
 - [Source code](https://github.com/agncrow/honeyguide)
 - [Changelog](https://agncrow.github.io/honeyguide/project/changelog/)
 
-## License
+## Getting help
+
+- **Questions, bug reports and feature requests:** open a
+  [GitHub issue](https://github.com/agncrow/honeyguide/issues/new/choose).
+- **Security problems:** report them privately, as the
+  [security policy](https://github.com/agncrow/honeyguide/security/policy) describes.
+
+## Licence
 
 Licensed under either of the MIT licence
 ([LICENSE-MIT](https://github.com/agncrow/honeyguide/blob/main/LICENSE-MIT)) or the Apache

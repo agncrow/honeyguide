@@ -1,22 +1,38 @@
 [project]
 name = "honeyguide-evals"
 version = "0.1.0"
-description = "Honeyguide evals: traces as eval cases, recorded and partial replay, scorers, repeated-run statistics and a CI gate."
+description = "Honeyguide evals: evaluation for AI agents, with repeated runs and confidence intervals, a CI gate, recorded runs as cases, replay, LLM judges and trace pages."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT OR Apache-2.0"
 license-files = ["LICENSE-MIT", "LICENSE-APACHE"]
 authors = [{ name = "agncrow" }]
-keywords = ["agents", "llm", "durable-execution", "workflow", "ai"]
+keywords = [
+    "ai-agents",
+    "llm",
+    "evaluation",
+    "evals",
+    "llm-as-a-judge",
+    "regression-testing",
+    "replay",
+    "tracing",
+    "ci",
+    "prompt-injection",
+]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Framework :: AsyncIO",
     "Framework :: Pydantic :: 2",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Software Development :: Quality Assurance",
+    "Topic :: Software Development :: Testing",
     "Typing :: Typed",
 ]
 dependencies = [
@@ -29,10 +45,13 @@ dependencies = [
 postgres = ["honeyguide-core[postgres]==0.1.0"]
 
 [project.urls]
-Homepage = "https://github.com/agncrow/honeyguide"
-Documentation = "https://agncrow.github.io/honeyguide/"
-Repository = "https://github.com/agncrow/honeyguide"
+Homepage = "https://agncrow.github.io/honeyguide/"
+Documentation = "https://agncrow.github.io/honeyguide/guides/evals/"
+"API reference" = "https://agncrow.github.io/honeyguide/reference/evals/"
+Source = "https://github.com/agncrow/honeyguide/tree/main/packages/honeyguide-evals"
+Changelog = "https://agncrow.github.io/honeyguide/project/changelog/"
 Issues = "https://github.com/agncrow/honeyguide/issues"
+Security = "https://github.com/agncrow/honeyguide/security/policy"
 
 [build-system]
 requires = ["hatchling>=1.27"]

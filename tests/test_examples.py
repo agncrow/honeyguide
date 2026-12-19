@@ -150,12 +150,15 @@ def test_the_quick_look_in_the_readme_runs(tmp_path: Path) -> None:
     assert result.stdout.splitlines() == ["category='billing' refund=True", "waiting", "completed True"]
 
 
-def test_the_pypi_page_shows_the_agent_the_readme_runs() -> None:
-    """The umbrella package's README, which PyPI shows, has the README's tested agent."""
+def test_the_pypi_page_shows_the_code_the_readme_runs() -> None:
+    """The umbrella package's README, which PyPI shows, has the README's two tested blocks."""
     readme = (QUICKSTART.parent.parent / "README.md").read_text()
     pypi_page = (QUICKSTART.parent.parent / "packages" / "honeyguide" / "README.md").read_text()
-    first_block = readme.split("```python\n")[1].split("```", 1)[0]
-    assert pypi_page.split("```python\n")[1].split("```", 1)[0] == first_block
+
+    def first_two_blocks(text: str) -> list[str]:
+        return [part.split("```", 1)[0] for part in text.split("```python\n")[1:3]]
+
+    assert first_two_blocks(pypi_page) == first_two_blocks(readme)
 
 
 # The scripts on the first agent page that call a real provider. The line that names the

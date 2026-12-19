@@ -1,22 +1,38 @@
 [project]
 name = "honeyguide-runtime"
 version = "0.1.0"
-description = "Honeyguide runtime: durable graph execution on a Postgres journal, workers, timers, signals and versioning."
+description = "Honeyguide runtime: durable execution for AI agent workflows on a journal in Postgres or SQLite, with workers, leases, timers, signals, schedules, versions and replay."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT OR Apache-2.0"
 license-files = ["LICENSE-MIT", "LICENSE-APACHE"]
 authors = [{ name = "agncrow" }]
-keywords = ["agents", "llm", "durable-execution", "workflow", "ai"]
+keywords = [
+    "ai-agents",
+    "llm",
+    "durable-execution",
+    "workflow-engine",
+    "orchestration",
+    "human-in-the-loop",
+    "crash-recovery",
+    "postgres",
+    "sqlite",
+    "replay",
+]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Framework :: AsyncIO",
     "Framework :: Pydantic :: 2",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Software Development :: Libraries :: Application Frameworks",
+    "Topic :: System :: Distributed Computing",
     "Typing :: Typed",
 ]
 dependencies = [
@@ -27,10 +43,13 @@ dependencies = [
 postgres = ["honeyguide-core[postgres]==0.1.0"]
 
 [project.urls]
-Homepage = "https://github.com/agncrow/honeyguide"
-Documentation = "https://agncrow.github.io/honeyguide/"
-Repository = "https://github.com/agncrow/honeyguide"
+Homepage = "https://agncrow.github.io/honeyguide/"
+Documentation = "https://agncrow.github.io/honeyguide/guides/workflows/"
+"API reference" = "https://agncrow.github.io/honeyguide/reference/runtime/"
+Source = "https://github.com/agncrow/honeyguide/tree/main/packages/honeyguide-runtime"
+Changelog = "https://agncrow.github.io/honeyguide/project/changelog/"
 Issues = "https://github.com/agncrow/honeyguide/issues"
+Security = "https://github.com/agncrow/honeyguide/security/policy"
 
 [build-system]
 requires = ["hatchling>=1.27"]

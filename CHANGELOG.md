@@ -4,6 +4,19 @@ All notable changes to Honeyguide are recorded here. The project follows
 [semantic versioning](https://semver.org/); before 1.0, minor versions may change public
 interfaces.
 
+## 0.1.1 - unreleased
+
+### Packaging
+
+- The PyPI page of every package has the Honeyguide logo, a longer description, install
+  commands, an example and links to its guide and API reference. The examples on the
+  pages of `honeyguide-core`, `honeyguide-runtime` and `honeyguide-actions` are complete
+  programs that need no server and no key.
+- Project links on PyPI for the documentation, the API reference, the source, the
+  changelog, issues and the security policy, all in the repository or on its
+  documentation site.
+- Summaries, keywords and classifiers that describe each package.
+
 ## 0.1.0 - 2026-12-18
 
 The first release. Honeyguide is a framework for AI agents that change live systems:

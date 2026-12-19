@@ -1,3 +1,5 @@
+<p align="center"><img src="https://raw.githubusercontent.com/agncrow/honeyguide/main/assets/honeyguide.svg" width="96" alt="Honeyguide"></p>
+
 # honeyguide-evals
 
 Measure what an agent does, and stop a change that makes it worse.
@@ -24,6 +26,20 @@ Measure what an agent does, and stop a change that makes it worse.
   by side, as HTML files without scripts.
 - **Quality for routing**: measured pass rates per model and task type go to the store
   the router reads.
+
+## Install
+
+```bash
+pip install honeyguide-evals
+```
+
+The `honeyguide eval` command comes with [`honeyguide`](https://pypi.org/project/honeyguide/),
+which brings every Honeyguide package.
+
+## A quick look
+
+A suite of one case that is attempted ten times, and a gate against the accepted
+baseline:
 
 ```python
 from honeyguide.evals import Baseline, EvalCase, Suite, gate, run_suite
@@ -59,6 +75,39 @@ The same from a shell, with the `honeyguide` package installed:
 honeyguide eval run suite.yaml --baseline baseline.json --gate --report report.html
 ```
 
-Part of [Honeyguide](https://github.com/agncrow/honeyguide), an open-source framework for reliable AI agents. See the [documentation](https://agncrow.github.io/honeyguide/) and its [status page](https://agncrow.github.io/honeyguide/status/).
+The [evaluation examples](https://agncrow.github.io/honeyguide/examples/evals/) cover
+rubrics, judges, reviews, recorded runs and the report pages.
 
-Licensed under either of the MIT licence ([LICENSE-MIT](https://github.com/agncrow/honeyguide/blob/main/LICENSE-MIT)) or the Apache licence, version 2.0 ([LICENSE-APACHE](https://github.com/agncrow/honeyguide/blob/main/LICENSE-APACHE)), at your option.
+## Learn more
+
+- [Evaluation](https://agncrow.github.io/honeyguide/guides/evals/)
+- [Tutorial: evaluate an agent](https://agncrow.github.io/honeyguide/tutorials/evaluation/)
+- [Debugging and tracing](https://agncrow.github.io/honeyguide/guides/debugging/)
+- [Examples: suites, baselines, judges, recorded runs](https://agncrow.github.io/honeyguide/examples/evals/)
+- [API reference](https://agncrow.github.io/honeyguide/reference/evals/)
+
+## Part of Honeyguide
+
+Honeyguide is an open-source Python framework for reliable AI agents: durable workflows,
+safe actions, memory, evaluation and model routing, on one runtime and one execution
+journal. It is an early release, and the
+[status page](https://agncrow.github.io/honeyguide/status/) says what is available and
+the known limits.
+
+| Package | What it holds |
+|---|---|
+| [`honeyguide`](https://pypi.org/project/honeyguide/) | All of the packages below, and the `honeyguide` command |
+| [`honeyguide-core`](https://pypi.org/project/honeyguide-core/) | Graphs, state, agents, tools, steps and the journal's records |
+| [`honeyguide-runtime`](https://pypi.org/project/honeyguide-runtime/) | Durable execution, workers, schedules, traces and replay |
+| [`honeyguide-actions`](https://pypi.org/project/honeyguide-actions/) | Safe actions: governed writes to systems of record |
+| [`honeyguide-context`](https://pypi.org/project/honeyguide-context/) | Memory and retrieval |
+| [`honeyguide-routing`](https://pypi.org/project/honeyguide-routing/) | The model router and the provider adapters |
+| [`honeyguide-evals`](https://pypi.org/project/honeyguide-evals/) | Eval suites, gates and the pages that show traces |
+
+## Licence
+
+Licensed under either of the MIT licence
+([LICENSE-MIT](https://github.com/agncrow/honeyguide/blob/main/LICENSE-MIT)) or the Apache
+licence, version 2.0
+([LICENSE-APACHE](https://github.com/agncrow/honeyguide/blob/main/LICENSE-APACHE)), at your
+option.
