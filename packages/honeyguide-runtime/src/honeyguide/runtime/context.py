@@ -28,7 +28,7 @@ from honeyguide.core.actions import (
     ActionStatus,
 )
 from honeyguide.core.budget import Budget, BudgetUsage
-from honeyguide.core.canonical import content_hash, to_jsonable
+from honeyguide.core.canonical import content_hash, key_sorted, to_jsonable
 from honeyguide.core.clock import Clock
 from honeyguide.core.connectors import Connector, Record
 from honeyguide.core.context import Context, RunMode, TaintCell
@@ -545,7 +545,7 @@ class RunContext(Context):
                 visit.last_ts = max(visit.last_ts, memo.ts)
                 if memo.kind in _WAITING_KINDS:
                     visit.waited += max(0.0, memo.ts - memo.started_ts)
-                call.done, call.output = True, memo.output
+                call.done, call.output = True, key_sorted(memo.output)
                 return call
             if memo.status == "failed":
                 visit.last_ts = max(visit.last_ts, memo.ts)
@@ -572,7 +572,7 @@ class RunContext(Context):
                     )
                 meta = {"replayed": True, "source": hit.source}
                 if hit.status == "completed":
-                    output = to_jsonable(hit.output)
+                    output = key_sorted(to_jsonable(hit.output))
                     event = await env.append(
                         EventType.CALL_COMPLETED,
                         self.visit_id,
@@ -634,7 +634,8 @@ class RunContext(Context):
 
     async def _complete(self, call: _Call, output: Any, meta: Mapping[str, Any] | None = None) -> Any:
         env = self._env
-        jsonable = to_jsonable(output)
+        # Sorted keys, as the result has when it is read back from the journal after a resume.
+        jsonable = key_sorted(to_jsonable(output))
         duration = max(0.0, (env.clock.now() - call.started_at) * 1000.0)
         event = await env.append(
             EventType.CALL_COMPLETED,
@@ -1091,7 +1092,7 @@ class RunContext(Context):
                     if found:
                         await self._complete(call, {"received": True, "payload": payload})
                 if found:
-                    return payload
+                    return key_sorted(payload)
                 if deadline is not None:
                     remaining = float(deadline) - env.clock.now()
                     if remaining <= 0:
@@ -1132,9 +1133,9 @@ class RunContext(Context):
     async def pinned(self, key: str, loader: Callable[[], Awaitable[Any]]) -> Any:
         env = self._env
         if key in env.pins:
-            return env.pins[key]
+            return key_sorted(env.pins[key])
         value = to_jsonable(await loader())
-        return await env.set_pin(key, value)
+        return key_sorted(await env.set_pin(key, value))
 
     async def emit(self, name: str, payload: Mapping[str, Any] | None = None) -> None:
         self._v.emits += 1

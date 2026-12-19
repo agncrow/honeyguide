@@ -22,7 +22,7 @@ from typing import Any, Literal
 from pydantic import BaseModel
 
 from honeyguide.core.budget import BudgetUsage
-from honeyguide.core.canonical import to_jsonable
+from honeyguide.core.canonical import key_sorted, to_jsonable
 from honeyguide.core.crashpoints import crashpoint
 from honeyguide.core.errors import (
     BudgetExceededError,
@@ -599,7 +599,9 @@ class Engine:
         visit_memo: VisitMemo,
         started_ts: float,
     ) -> VisitOutcome:
-        state_obj = graph.state_model.model_validate(dict(state))
+        # Sorted keys: the state of a resumed run comes from the database, which does not
+        # keep the order of keys, and the node must see the same values as the first time.
+        state_obj = graph.state_model.model_validate(key_sorted(dict(state)))
         handoff: Handoff | None = None
         if task.handoff is not None:
             if spec.accepts is None:

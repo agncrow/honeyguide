@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import Annotated, Any
 
 import pytest
@@ -509,3 +510,48 @@ async def test_journal_is_append_only(runtime: Runtime) -> None:
         await runtime.db.execute(
             "UPDATE hg_journal SET type = 'tampered' WHERE run_id = :run_id", {"run_id": record.run_id}
         )
+
+
+class Rendered(BaseModel):
+    data: dict[str, Any] = {}
+    text: str = ""
+
+
+async def test_a_resumed_node_sees_dicts_with_their_keys_in_the_same_order(runtime: Runtime) -> None:
+    # Postgres stores state and the journal as jsonb, which puts keys in an order of its
+    # own. A node that writes a dict into the input of a call, as a prompt often does,
+    # must still make the same call when it is executed again after a crash.
+    @step
+    async def look_up() -> dict[str, Any]:
+        return {"alpha": {"zz": 1, "a": 2}, "zeta": 1}
+
+    @step
+    async def send(text: str) -> str:
+        return text
+
+    async def load(ctx: Context, state: Rendered) -> dict[str, Any]:
+        return {"data": {"zeta": 1, "alpha": 2, "mid": [{"yy": 1, "b": 2}]}}
+
+    async def render(ctx: Context, state: Rendered) -> dict[str, Any]:
+        found = await look_up(ctx)
+        return {"text": await send(ctx, json.dumps(state.data) + json.dumps(found))}
+
+    graph = Graph("rendered", Rendered)
+    graph.add_node("load", load)
+    graph.add_node("render", render)
+    graph.add_edge(START, "load")
+    graph.add_edge("load", "render")
+    graph.add_edge("render", END)
+    runtime.register(graph)
+    record = await runtime.start("rendered", {}, scope=SCOPE)
+
+    crash_at("runtime.after_call_started", on_hit=2)  # "send" is in flight
+    with pytest.raises(SimulatedCrash):
+        await runtime.drive(record.run_id)
+    final = await resume_after_crash(runtime, record.run_id)
+
+    assert final.status is RunStatus.COMPLETED, final.error
+    assert final.result is not None
+    assert final.result["text"] == (
+        '{"alpha": 2, "mid": [{"b": 2, "yy": 1}], "zeta": 1}{"alpha": {"a": 2, "zz": 1}, "zeta": 1}'
+    )

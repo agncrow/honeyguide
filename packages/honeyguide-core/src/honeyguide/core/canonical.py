@@ -22,7 +22,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
-__all__ = ["canonical_json", "content_hash", "from_json", "to_json", "to_jsonable"]
+__all__ = ["canonical_json", "content_hash", "from_json", "key_sorted", "to_json", "to_jsonable"]
 
 
 def to_jsonable(value: Any) -> Any:
@@ -81,6 +81,22 @@ def from_json(text: Any) -> Any:
     if isinstance(text, str | bytes | bytearray):
         return json.loads(text)
     return text
+
+
+def key_sorted(value: Any) -> Any:
+    """``value`` with the keys of every dict in it sorted, at every depth.
+
+    Postgres stores JSON as ``jsonb``, which does not keep the order of keys, so a dict
+    read back from the database can list its keys in another order than the one it was
+    written with. The runtime hands state and call results to node code in this order,
+    so a node sees the same dicts, down to the order of their keys, the first time it
+    runs and after a resume.
+    """
+    if isinstance(value, dict):
+        return {key: key_sorted(value[key]) for key in sorted(value, key=str)}
+    if isinstance(value, list):
+        return [key_sorted(item) for item in value]
+    return value
 
 
 def canonical_json(value: Any) -> str:

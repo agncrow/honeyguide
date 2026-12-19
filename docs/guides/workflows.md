@@ -256,6 +256,11 @@ the context, which records the first answer and gives it back afterwards:
 If the journal says the node called one thing and the code now calls another, the
 runtime raises `NonDeterminismError` and names the call. It never guesses.
 
+Dicts in the state and in the results of calls reach the node with their keys sorted,
+the first time it runs and after a resume, because Postgres does not keep the order of
+the keys in JSON. Code that builds a string from a dict, such as
+`json.dumps(state.ticket)` in a model request, builds the same string each time.
+
 ### Calls side by side
 
 A node may start several calls at once:
