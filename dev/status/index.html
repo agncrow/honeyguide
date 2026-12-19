@@ -3082,11 +3082,11 @@
 
 
 <h1 id="status">Status<a class="headerlink" href="#status" title="Permanent link">&para;</a></h1>
-<p>This page describes Honeyguide 0.1.0, the first release: what is in it, what is not,
+<p>This page describes Honeyguide 0.1.1, an early release: what is in it, what is not,
 and the limits to know before you build on it. The rest of the documentation describes
 only what is listed here as available.</p>
 <h2 id="capabilities-at-a-glance">Capabilities at a glance<a class="headerlink" href="#capabilities-at-a-glance" title="Permanent link">&para;</a></h2>
-<p>All five areas are in 0.1.0, in these packages: orchestration and durable execution in
+<p>All five areas are in 0.1.1, in these packages: orchestration and durable execution in
 <code>honeyguide-core</code> and <code>honeyguide-runtime</code>, safe actions in <code>honeyguide-actions</code>,
 memory and retrieval in <code>honeyguide-context</code>, model routing in <code>honeyguide-routing</code>, and
 evaluation and trace debugging in <code>honeyguide-evals</code>.</p>
@@ -3095,7 +3095,7 @@ evaluation and trace debugging in <code>honeyguide-evals</code>.</p>
 <tr>
 <th>Area</th>
 <th>Capability</th>
-<th>In 0.1.0</th>
+<th>In 0.1.1</th>
 <th>Tested against</th>
 </tr>
 </thead>
@@ -3422,7 +3422,7 @@ a case, and nothing compares two versions on production traffic.</p>
 <p><strong>Pruning the journal.</strong> The journal is append-only, and no job removes the journal of
 runs that ended long ago.</p>
 <h2 id="known-limits">Known limits<a class="headerlink" href="#known-limits" title="Permanent link">&para;</a></h2>
-<p>0.1.0 is a first release. Its tests check correctness on SQLite and Postgres, with killed
+<p>0.1.1 is an early release. Its tests check correctness on SQLite and Postgres, with killed
 workers, injected failures and planted instructions. It has not been load-tested, and it
 has not run in production yet. Each guide ends with the limits of its area. The ones
 that matter most:</p>

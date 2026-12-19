@@ -2598,15 +2598,15 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#011-unreleased" class="md-nav__link">
+  <a href="#011-2026-12-19" class="md-nav__link">
     <span class="md-ellipsis">
       
-        0.1.1 - unreleased
+        0.1.1 - 2026-12-19
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="0.1.1 - unreleased">
+    <nav class="md-nav" aria-label="0.1.1 - 2026-12-19">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -2614,6 +2614,17 @@
     <span class="md-ellipsis">
       
         A durable run with nothing to set up
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#documentation-and-examples" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Documentation and examples
       
     </span>
   </a>
@@ -3029,15 +3040,15 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#011-unreleased" class="md-nav__link">
+  <a href="#011-2026-12-19" class="md-nav__link">
     <span class="md-ellipsis">
       
-        0.1.1 - unreleased
+        0.1.1 - 2026-12-19
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="0.1.1 - unreleased">
+    <nav class="md-nav" aria-label="0.1.1 - 2026-12-19">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -3045,6 +3056,17 @@
     <span class="md-ellipsis">
       
         A durable run with nothing to set up
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#documentation-and-examples" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Documentation and examples
       
     </span>
   </a>
@@ -3241,7 +3263,7 @@
 <p>All notable changes to Honeyguide are recorded here. The project follows
 <a href="https://semver.org/">semantic versioning</a>; before 1.0, minor versions may change public
 interfaces.</p>
-<h2 id="011-unreleased">0.1.1 - unreleased<a class="headerlink" href="#011-unreleased" title="Permanent link">&para;</a></h2>
+<h2 id="011-2026-12-19">0.1.1 - 2026-12-19<a class="headerlink" href="#011-2026-12-19" title="Permanent link">&para;</a></h2>
 <h3 id="a-durable-run-with-nothing-to-set-up">A durable run with nothing to set up<a class="headerlink" href="#a-durable-run-with-nothing-to-set-up" title="Permanent link">&para;</a></h3>
 <ul>
 <li><code>Runtime.open()</code> without a URL keeps runs in the SQLite file <code>honeyguide.db</code> in the
@@ -3260,6 +3282,17 @@ interfaces.</p>
 <li>A workflow whose code changed without a new version is reported only while runs of
   that version have not finished, so editing a workflow and running it again no longer
   prints a warning.</li>
+</ul>
+<h3 id="documentation-and-examples">Documentation and examples<a class="headerlink" href="#documentation-and-examples" title="Permanent link">&para;</a></h3>
+<ul>
+<li>A crash demo, <code>examples/crash-demo/crash_demo.py</code>, that runs after
+  <code>pip install honeyguide</code> with no clone, database server or API key. A worker is
+  killed after the payments API made a refund and before its answer arrived; a second
+  worker finishes the run from the journal without calling the model again and without
+  refunding twice.</li>
+<li>Versioned documentation: a version of the site for each release and one for <code>main</code>,
+  with a version menu in the header. The addresses the site had before keep working.</li>
+<li>A <a href="https://agncrow.github.io/honeyguide/project/roadmap/">roadmap</a> page.</li>
 </ul>
 <h3 id="packaging">Packaging<a class="headerlink" href="#packaging" title="Permanent link">&para;</a></h3>
 <ul>
