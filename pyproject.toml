@@ -119,6 +119,7 @@ mypy_path = [
     "examples/providers",
     "examples/commands",
     "examples/testing",
+    "examples/crash-demo",
 ]
 plugins = ["pydantic.mypy"]
 files = [
@@ -139,6 +140,7 @@ files = [
     "examples/providers",
     "examples/commands",
     "examples/testing",
+    "examples/crash-demo",
 ]
 
 [[tool.mypy.overrides]]

@@ -1,0 +1,23 @@
+Honeyguide 0.1.0: one refund, two workers, one crash
+ticket: "I was charged twice for order A-100."
+
+worker 1  started (pid 2110)
+worker 1  picked up the ticket
+worker 1  model: call order_status(A-100)
+worker 1  tool: A-100 was charged twice, $42.50
+worker 1  model: refund $42.50 and reply
+worker 1  sends the refund to the payments API
+payments  refund made: $42.50 for order A-100
+kill -9 2110: the answer never reached worker 1
+
+worker 2  started (pid 2111)
+worker 2  took over the run: worker 1's lease ran out
+worker 2  resumes at refund: the triage is in the journal
+worker 2  the refund was in flight: outcome unknown
+worker 2  asked the payments API by idempotency key:
+worker 2  the refund exists, so it is not sent again
+worker 2  emailed the customer
+worker 2  run completed
+
+the payments API was asked for 1 refund and made 1
+model calls: 2 by worker 1, 0 by worker 2

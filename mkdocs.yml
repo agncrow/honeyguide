@@ -155,6 +155,7 @@ nav:
       - Design trade-offs: architecture/trade-offs.md
   - Examples:
       - examples/index.md
+      - Crash demo: examples/crash-demo.md
       - Quickstart: examples/quickstart.md
       - Safe actions: examples/write-back.md
       - Memory: examples/memory.md

@@ -116,6 +116,22 @@ async def main() -> None:
 asyncio.run(main())
 ```
 
+## See it survive a crash
+
+[![A worker is killed with kill -9 in the middle of a refund, and a second worker finishes the run](docs/assets/crash-demo.gif)](examples/crash-demo/)
+
+A support agent refunds a duplicate charge through a payments API. Its worker is killed
+with `kill -9` after the payments API made the refund and before the answer came back. A
+second worker takes the run over from the journal. It does not call the model again, and
+it asks the payments API whether the refund exists instead of sending it a second time.
+The demo is one file and needs no clone, no database server and no API key:
+
+```bash
+pip install honeyguide
+curl -O https://raw.githubusercontent.com/agncrow/honeyguide/main/examples/crash-demo/crash_demo.py
+python crash_demo.py
+```
+
 ## Try it
 
 ```bash

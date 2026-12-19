@@ -12,6 +12,7 @@ its output again::
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -118,6 +119,19 @@ def run_example(folder: str, name: str, workdir: Path) -> str:
 def test_example_prints_what_the_documentation_shows(folder: str, name: str, tmp_path: Path) -> None:
     expected = (EXAMPLES_ROOT / folder / "expected" / f"{name}.txt").read_text()
     assert run_example(folder, name, tmp_path) == expected
+
+
+def _steady(output: str) -> str:
+    """The crash demo's output without what changes from run to run: process ids and the version."""
+    output = re.sub(r"(pid |kill -9 )\d+", r"\g<1>N", output)
+    return re.sub(r"^Honeyguide \S+:", "Honeyguide X:", output, flags=re.MULTILINE)
+
+
+@pytest.mark.crash
+def test_the_crash_demo_prints_what_its_page_shows(tmp_path: Path) -> None:
+    """examples/crash-demo kills a real worker process. Only process ids and the version differ."""
+    expected = (EXAMPLES_ROOT / "crash-demo" / "expected" / "crash_demo.txt").read_text()
+    assert _steady(run_example("crash-demo", "crash_demo", tmp_path)) == _steady(expected)
 
 
 @pytest.mark.parametrize("folder", list(EXAMPLES))

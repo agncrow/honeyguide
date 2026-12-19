@@ -11,6 +11,18 @@ where a model is involved, and the simulated CRM where a system of record is inv
 
 <div class="grid cards" markdown>
 
+-   :material-restart:{ .lg .middle } **Crash demo**
+
+    ---
+
+    A worker is killed with `kill -9` in the middle of a refund, and another worker
+    finishes the run: one refund, no model call repeated. One file, runs after
+    `pip install`.
+
+    *Beginner · no API key*
+
+    [:octicons-arrow-right-24: Crash demo](crash-demo.md)
+
 -   :material-rocket-launch-outline:{ .lg .middle } **Quickstart**
 
     ---
@@ -114,6 +126,7 @@ reading the section and running the example.
 | See a workflow and its journal | [`first_workflow.py`](quickstart.md#a-first-workflow) | Beginner | 5 min | No |
 | Build the smallest agent | [`first_agent.py`](quickstart.md#a-first-agent) | Beginner | 5 min | No |
 | Run the same agent on Claude, OpenAI or a model on your machine | [`first_agent_*.py`](../getting-started/first-agent.md#the-whole-script) | Beginner | 10 min | Yes, except for a model on your machine |
+| Watch an agent survive a crash in the middle of a refund | [`crash_demo.py`](crash-demo.md) | Beginner | 5 min | No |
 | Survive a crash | [`crash_and_resume.py`](quickstart.md#crash-and-resume) | Beginner | 5 min | No |
 | Wait for a person | [`wait_for_a_person.py`](quickstart.md#wait-for-a-person) | Beginner | 10 min | No |
 | Give an agent tools and a budget | [`agent_with_tools.py`](quickstart.md#an-agent-with-tools) | Beginner | 10 min | No |
