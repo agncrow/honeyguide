@@ -5310,6 +5310,45 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="ActionDiff">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.core.actions.ActionDiff.is_empty" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        is_empty
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.core.actions.ActionDiff.writes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        writes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.core.actions.ActionDiff.each_write" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        each_write
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -5706,6 +5745,17 @@
     <span class="md-ellipsis">
       
         output
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.core.connectors.WriteReceipt.parts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        parts
       
     </span>
   </a>
@@ -10312,6 +10362,45 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="ActionDiff">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.core.actions.ActionDiff.is_empty" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        is_empty
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.core.actions.ActionDiff.writes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        writes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.core.actions.ActionDiff.each_write" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        each_write
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -10708,6 +10797,17 @@
     <span class="md-ellipsis">
       
         output
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.core.connectors.WriteReceipt.parts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        parts
       
     </span>
   </a>
@@ -18847,6 +18947,11 @@ status: if the run is retried, the action starts over.</p>
 the diff (and its hash) changes and the approval no longer applies.</p>
 <p>A <code>call</code> is a write that leaves no record to read, such as a tool on an MCP server:
 <code>object_type</code> names the operation and <code>changes</code> hold its arguments.</p>
+<p>A <code>delete</code> lists every field of the record as it was previewed, each going to
+<code>None</code>, so that an approver sees what will be gone. A delete whose record no longer
+exists has no <code>record_version</code> and no changes: there is nothing left to do.</p>
+<p><code>several</code> is an action that writes several records, one after the other: <code>parts</code>
+holds the diff of each write, in order, and the approval covers all of them.</p>
 
 
 
@@ -18866,8 +18971,76 @@ the diff (and its hash) changes and the approval no longer applies.</p>
 
 
 
+<div class="doc doc-object doc-attribute">
 
 
+
+<h3 id="honeyguide.core.actions.ActionDiff.is_empty" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">is_empty</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-property"><code>property</code></small>
+  </span>
+
+<a href="#honeyguide.core.actions.ActionDiff.is_empty" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">is_empty</span><span class="p">:</span> <span class="nb">bool</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>True when the write would change nothing.</p>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="honeyguide.core.actions.ActionDiff.writes" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">writes</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-property"><code>property</code></small>
+  </span>
+
+<a href="#honeyguide.core.actions.ActionDiff.writes" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">writes</span><span class="p">:</span> <span class="nb">int</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>How many records the action changes: one, or for <code>several</code> each part that changes something.</p>
+
+    </div>
+
+</div>
+
+
+
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="honeyguide.core.actions.ActionDiff.each_write" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">each_write</span>
+
+
+<a href="#honeyguide.core.actions.ActionDiff.each_write" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">each_write</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">ActionDiff</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The single writes of this diff: its parts for <code>several</code>, else the diff itself.</p>
+
+
+    </div>
+
+</div>
 
 
 
@@ -19960,6 +20133,32 @@ writes send it back so the target can refuse the write if the record changed.</p
     <div class="doc doc-contents ">
 
         <p>What the target answered to a call, as JSON. <code>None</code> for record writes.</p>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="honeyguide.core.connectors.WriteReceipt.parts" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">parts</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-class-attribute"><code>class-attribute</code></small>
+      <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
+  </span>
+
+<a href="#honeyguide.core.connectors.WriteReceipt.parts" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">parts</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">WriteReceipt</span><span class="p">]</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>For an action that writes several records: the receipt of each write made so far, in
+the order of the action's writes. Empty for an action that writes one record.</p>
 
     </div>
 

@@ -14,6 +14,7 @@
   "object_type": "Lead",
   "record_id": "L2",
   "operation": "update",
+  "writes": 1,
   "state": "succeeded",
   "proposal": {
     "schema_version": "honeyguide.action/v1",
@@ -74,7 +75,8 @@
         "before": null,
         "after": "u1"
       }
-    ]
+    ],
+    "parts": []
   },
   "diff_hash": "ae27402d05e91bfb0bd58291985ff1ff462898c51f51b1d901f76b0a12458d5b",
   "decision": {
@@ -96,7 +98,8 @@
     ],
     "created": false,
     "idempotent_replay": false,
-    "output": null
+    "output": null,
+    "parts": []
   },
   "reasons": [],
   "attempts": 1,

@@ -2801,6 +2801,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#deletes-and-actions-that-write-several-records" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Deletes, and actions that write several records
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#workflows-as-tools-of-the-mcp-proxy" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3470,6 +3481,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#deletes-and-actions-that-write-several-records" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Deletes, and actions that write several records
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#workflows-as-tools-of-the-mcp-proxy" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3910,6 +3932,37 @@ interfaces.</p>
 <li>A plain node that runs out of time cannot be stopped; its next call to the context
   raises <code>asyncio.CancelledError</code>, and nothing it does after the timeout is journaled.</li>
 <li>Test a plain node with <code>SyncContext(LocalContext(...))</code>.</li>
+</ul>
+<h3 id="deletes-and-actions-that-write-several-records">Deletes, and actions that write several records<a class="headerlink" href="#deletes-and-actions-that-write-several-records" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>Write.delete(record_id)</code> deletes a record. The preview reads the record and lists
+  every field that will be gone, the approval is bound to that version of the record, a
+  delete of a record that is already gone ends as <code>noop</code>, and after a lost answer the
+  plane reads the record: gone means deleted. A delete cannot be compensated. The
+  connector must be a <code>DeleteConnector</code>; <code>SimulatedCrm</code> and <code>SalesforceConnector</code> are.
+  Salesforce takes no condition on a delete, so its connector compares the record's
+  last modified date just before it deletes.</li>
+<li><code>default_policy()</code> asks a person to approve every delete (rule <code>delete</code>).</li>
+<li><code>Write.several(...)</code> writes several records of one system as one action, for jobs such
+  as merging duplicates. Policy decides on all the writes together and one approval
+  covers them all. The writes are made in order, each with its own idempotency key (the
+  action id, a colon and the write's number), and each is recorded before the next is
+  sent: after a crash the plane finds out about the one write that may have been in
+  flight and goes on from there. A write that already holds its values is skipped. A
+  write that is refused leaves the earlier ones in place, and the action ends saying
+  which; <code>compensate()</code> undoes those updates, last first. One action writes at most
+  <code>MAX_WRITES</code> (50) records.</li>
+<li><code>Write.update</code>, <code>Write.create</code> and <code>Write.delete</code> take <code>object_type=</code> for a write to
+  another object type of the same system, and <code>Write.call</code> takes <code>operation=</code>. A field of
+  another object type is put on an action's allowlist as <code>"Type.Field"</code>.</li>
+<li><code>ActionDiff</code> has <code>parts</code> and the operations <code>delete</code> and <code>several</code>; <code>WriteReceipt</code> has
+  <code>parts</code>. The hash of a diff for one record is unchanged. <code>PolicyInput.operations()</code>
+  and <code>writes()</code>, and <code>operations</code>, <code>writes</code> in the input that OPA and Cedar see, tell a
+  policy what an action does. Invariants see each record in <code>Check.records</code>.</li>
+<li>The blast-radius caps count each record an action writes. The ledger has a new
+  <code>writes</code> column (migration <code>actions:5</code>).</li>
+<li>Slack and the approvals page show a delete with the values that will be gone, and
+  several writes as a numbered list.</li>
 </ul>
 <h3 id="workflows-as-tools-of-the-mcp-proxy">Workflows as tools of the MCP proxy<a class="headerlink" href="#workflows-as-tools-of-the-mcp-proxy" title="Permanent link">&para;</a></h3>
 <ul>

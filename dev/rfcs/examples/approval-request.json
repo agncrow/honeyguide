@@ -19,7 +19,8 @@
         "before": null,
         "after": "u1"
       }
-    ]
+    ],
+    "parts": []
   },
   "diff_hash": "64a8f5a4cc9aa9cccaf76267a68145dab41a6520ec35c556b68b85c314a36913",
   "record_version": "1",
