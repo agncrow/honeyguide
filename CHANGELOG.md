@@ -4,7 +4,14 @@ All notable changes to Honeyguide are recorded here. The project follows
 [semantic versioning](https://semver.org/); before 1.0, minor versions may change public
 interfaces.
 
-## Unreleased
+## 0.3.0 - 2026-12-20
+
+Plain Python where it fits, and more control over what models see and what agents write:
+nodes and steps as plain functions, project templates, answer checks, hooks around model
+calls with redaction of personal data, deletes and actions that write several records, a
+hash chain over the action ledger, workflows as tools of the MCP proxy, and evals on live
+traffic. Run `honeyguide db migrate` after upgrading: it adds the ledger chain's tables,
+the `writes` column of the action ledger and the table of live eval scores.
 
 ### Plain functions as nodes and steps
 
@@ -19,24 +26,29 @@ interfaces.
   raises `asyncio.CancelledError`, and nothing it does after the timeout is journaled.
 - Test a plain node with `SyncContext(LocalContext(...))`.
 
-### Evals on live traffic
+### Projects from a template
 
-- `LiveEvals(name, checks=[...], sample=0.1)` scores a sample of the runs that end in
-  production with the checks of an eval suite. It is a target of a `WebhookDispatcher`,
-  which hands it each run that ends, from every worker. Which runs are in the sample
-  depends on the run id alone. `workflows=`, `statuses=`, `tenants=` and
-  `exclude_tenants=` narrow it down, runs tagged `no-eval` are never scored, and
-  `max_per_hour=` caps what judges cost.
-- Checks see a run through `redact`, `Redactor.with_pii()` by default, so a judge's model
-  never sees e-mail addresses, phone numbers, US social security numbers or credentials,
-  and checks do not get the trace. Only the scores are kept, in the new table
-  `hg_eval_live_scores` (migration `evals:2`).
-- `live_summary(db, since=...)` and `honeyguide eval live` show the pass rate of each
-  workflow version with its confidence interval, each check, and the runs that failed.
-- A check that cannot give a verdict, such as a judge whose model does not answer, is
-  tried twice more before it counts as failed.
-- `live.score_run(db, run_id)` scores one run now, for runs that ended before the
-  dispatcher started.
+- `honeyguide new PATH` makes a project in a new or empty folder: code, tests that pass
+  and a README with the commands to run it, none of which needs a model or an API key.
+  `--template agent` (the default) is an agent with a tool and a typed answer;
+  `workflow` is a durable workflow of plain functions that waits for a person; `write`
+  proposes a change to a simulated CRM that a person approves. Honeyguide's own suite
+  runs each template's tests and code, so a template cannot fall behind a release.
+- The `db` fixture of `honeyguide.core.testing` no longer puts a `postgres` mark on its
+  Postgres case, so a project that imports the module without registering the mark
+  gets no warning.
+
+### Answer checks
+
+- `Agent(checks=[...])` checks an answer beyond its shape. A check is a plain function
+  of the answer, or an async function of the context, the state and the answer, for a
+  check that needs the state or asks a model as a judge (its calls are journaled like
+  the agent's own). It returns `None` or `True` when the answer passes, and a sentence
+  that says what is wrong, or `False`, when it does not.
+- An answer that fails a check is sent back to the model with that sentence, up to
+  `check_retries` times (2). After that the run stops, or with
+  `on_check_failure="escalate"` waits for a person, with the reason. Every failure is
+  in the trace as an `agent.check_failed` event.
 
 ### Hooks around model calls
 
@@ -52,10 +64,6 @@ interfaces.
   in the messages with placeholders such as `[EMAIL_1]` before the model sees them, and
   puts the values back into the answer, its tool calls and its structured output. Pass
   `patterns=` for other kinds of data, and `restore=False` to keep the placeholders.
-- Fixed: retrying a failed run made again the call with the highest number in the failed
-  step. When a node ran calls side by side and one failed after a call with a higher
-  number had finished, the retry failed again at once. A retry now makes again the call
-  that failed last.
 
 ### Deletes, and actions that write several records
 
@@ -88,21 +96,6 @@ interfaces.
 - Slack and the approvals page show a delete with the values that will be gone, and
   several writes as a numbered list.
 
-### Workflows as tools of the MCP proxy
-
-- `MCPProxy(app=build_app, workflows=[...])` offers workflows of your application to MCP
-  clients as tools, beside the tools of MCP servers or on their own. A call starts a
-  durable run for the caller and answers with the run's result when it ends within
-  `wait` seconds; otherwise with its run id, and the new `honeyguide_run_status` tool
-  tells the client later how it ended. The same call within `repeat_window` is the same
-  run, unless that run failed, stopped or was cancelled.
-- `WorkflowTool(workflow, name=, description=, fields=, version=)` names the tool and
-  the state fields a client may give, so that a client's model does not fill in fields
-  the workflow sets itself.
-- The proxy executes the runs in its own process; `worker=False` leaves them to workers
-  of your own. `honeyguide mcp-proxy` serves such a proxy as it serves any other.
-- `Runtime.find(idempotency_key)` returns the run that was started with a key.
-
 ### A ledger that shows changes made afterwards
 
 - With `HONEYGUIDE_LEDGER_KEY` in every process that writes actions, each stage entry of
@@ -122,29 +115,53 @@ interfaces.
   Postgres the chain added about 0.35 ms per stage entry, or 3 ms to a write of nine
   entries.
 
-### Answer checks
+### Workflows as tools of the MCP proxy
 
-- `Agent(checks=[...])` checks an answer beyond its shape. A check is a plain function
-  of the answer, or an async function of the context, the state and the answer, for a
-  check that needs the state or asks a model as a judge (its calls are journaled like
-  the agent's own). It returns `None` or `True` when the answer passes, and a sentence
-  that says what is wrong, or `False`, when it does not.
-- An answer that fails a check is sent back to the model with that sentence, up to
-  `check_retries` times (2). After that the run stops, or with
-  `on_check_failure="escalate"` waits for a person, with the reason. Every failure is
-  in the trace as an `agent.check_failed` event.
+- `MCPProxy(app=build_app, workflows=[...])` offers workflows of your application to MCP
+  clients as tools, beside the tools of MCP servers or on their own. A call starts a
+  durable run for the caller and answers with the run's result when it ends within
+  `wait` seconds; otherwise with its run id, and the new `honeyguide_run_status` tool
+  tells the client later how it ended. The same call within `repeat_window` is the same
+  run, unless that run failed, stopped or was cancelled.
+- `WorkflowTool(workflow, name=, description=, fields=, version=)` names the tool and
+  the state fields a client may give, so that a client's model does not fill in fields
+  the workflow sets itself.
+- The proxy executes the runs in its own process; `worker=False` leaves them to workers
+  of your own. `honeyguide mcp-proxy` serves such a proxy as it serves any other.
+- `Runtime.find(idempotency_key)` returns the run that was started with a key.
 
-### Projects from a template
+### Evals on live traffic
 
-- `honeyguide new PATH` makes a project in a new or empty folder: code, tests that pass
-  and a README with the commands to run it, none of which needs a model or an API key.
-  `--template agent` (the default) is an agent with a tool and a typed answer;
-  `workflow` is a durable workflow of plain functions that waits for a person; `write`
-  proposes a change to a simulated CRM that a person approves. Honeyguide's own suite
-  runs each template's tests and code, so a template cannot fall behind a release.
-- The `db` fixture of `honeyguide.core.testing` no longer puts a `postgres` mark on its
-  Postgres case, so a project that imports the module without registering the mark
-  gets no warning.
+- `LiveEvals(name, checks=[...], sample=0.1)` scores a sample of the runs that end in
+  production with the checks of an eval suite. It is a target of a `WebhookDispatcher`,
+  which hands it each run that ends, from every worker. Which runs are in the sample
+  depends on the run id alone. `workflows=`, `statuses=`, `tenants=` and
+  `exclude_tenants=` narrow it down, runs tagged `no-eval` are never scored, and
+  `max_per_hour=` caps what judges cost.
+- Checks see a run through `redact`, `Redactor.with_pii()` by default, so a judge's model
+  never sees e-mail addresses, phone numbers, US social security numbers or credentials,
+  and checks do not get the trace. Only the scores are kept, in the new table
+  `hg_eval_live_scores` (migration `evals:2`).
+- `live_summary(db, since=...)` and `honeyguide eval live` show the pass rate of each
+  workflow version with its confidence interval, each check, and the runs that failed.
+- A check that cannot give a verdict, such as a judge whose model does not answer, is
+  tried twice more before it counts as failed.
+- `live.score_run(db, run_id)` scores one run now, for runs that ended before the
+  dispatcher started.
+
+### Documentation
+
+- New sections in the guides for each feature above, and two new examples checked by the
+  test suite: `examples/write-back/merge_duplicates.py` (a delete with approval, a merge
+  of duplicate leads in one action, and a merge stopped halfway and compensated) and
+  `examples/mcp/workflow_tools.py` (a workflow offered to MCP clients as a tool).
+
+### Fixes
+
+- Retrying a failed run made again the call with the highest number in the failed step.
+  When a node ran calls side by side and one failed after a call with a higher number had
+  finished, the retry failed again at once. A retry now makes again the call that failed
+  last.
 
 ## 0.2.0 - 2026-12-20
 

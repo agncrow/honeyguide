@@ -6,7 +6,7 @@ An open-source Python framework for AI agents you can trust with live systems. D
 workflows, safe actions, memory, evaluation and model routing, in one runtime and on one
 journal.
 
-Version 0.2.0 is an early release. The
+Version 0.3.0 is an early release. The
 [status page](https://agncrow.github.io/honeyguide/status/) says what is available, what
 is not, and the known limits.
 

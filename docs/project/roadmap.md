@@ -59,13 +59,13 @@ it for.
 
 ## Done recently
 
-- **On `main`, for the next release** (20 December 2026): nodes and steps as
+- **0.3.0** (20 December 2026): nodes and steps as
   [plain functions](../guides/workflows.md#plain-functions), project templates with
-  `honeyguide new`, answer checks for agents, a hash chain over the action ledger with
-  `honeyguide ledger verify`, workflows as tools of the MCP proxy, deletes and actions
-  that write several records, hooks around model calls that keep personal data from the
-  model, and [live evals](../guides/evals.md#evals-on-live-traffic) on a sample of
-  production runs. The [status page](../status.md#on-main-for-the-next-release) lists them.
+  `honeyguide new`, answer checks for agents, hooks around model calls that keep personal
+  data from the model, deletes and actions that write several records, a hash chain over
+  the action ledger with `honeyguide ledger verify`, workflows as tools of the MCP proxy,
+  and [live evals](../guides/evals.md#evals-on-live-traffic) on a sample of production
+  runs. The [status page](../status.md#new-in-030) lists them.
 - **0.2.0** (20 December 2026): Honeyguide in front of other programs. The tools of MCP
   servers for agents, and a [governed MCP proxy](../guides/mcp.md) that puts any MCP
   client's writes behind policy and approval. An [HTTP API](../guides/server.md) for runs

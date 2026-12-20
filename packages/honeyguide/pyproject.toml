@@ -1,6 +1,6 @@
 [project]
 name = "honeyguide"
-version = "0.2.0"
+version = "0.3.0"
 description = "Build reliable AI agents for real-world systems: durable workflows, safe actions, memory, evaluation and model routing on one runtime and one journal."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -36,22 +36,22 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = [
-    "honeyguide-core==0.2.0",
-    "honeyguide-runtime==0.2.0",
-    "honeyguide-actions==0.2.0",
-    "honeyguide-context==0.2.0",
-    "honeyguide-routing==0.2.0",
-    "honeyguide-evals==0.2.0",
+    "honeyguide-core==0.3.0",
+    "honeyguide-runtime==0.3.0",
+    "honeyguide-actions==0.3.0",
+    "honeyguide-context==0.3.0",
+    "honeyguide-routing==0.3.0",
+    "honeyguide-evals==0.3.0",
     "click>=8.1",
 ]
 
 [project.optional-dependencies]
-postgres = ["honeyguide-core[postgres]==0.2.0"]
-cedar = ["honeyguide-actions[cedar]==0.2.0"]
-anthropic = ["honeyguide-routing[anthropic]==0.2.0"]
-bedrock = ["honeyguide-routing[bedrock]==0.2.0"]
-vertex = ["honeyguide-routing[vertex]==0.2.0"]
-mcp = ["honeyguide-actions[mcp]==0.2.0"]
+postgres = ["honeyguide-core[postgres]==0.3.0"]
+cedar = ["honeyguide-actions[cedar]==0.3.0"]
+anthropic = ["honeyguide-routing[anthropic]==0.3.0"]
+bedrock = ["honeyguide-routing[bedrock]==0.3.0"]
+vertex = ["honeyguide-routing[vertex]==0.3.0"]
+mcp = ["honeyguide-actions[mcp]==0.3.0"]
 server = ["uvicorn>=0.32"]
 all = ["honeyguide[postgres,cedar,anthropic,mcp,server]"]
 

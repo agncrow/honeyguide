@@ -1,23 +1,22 @@
 # Status
 
-This page describes Honeyguide 0.2.0, an early release, and what has been added on
-`main` since then for the next release: what is in them, what is not, and the limits to
-know before you build on it. The rest of the documentation describes only what is listed
-here as available.
+This page describes Honeyguide 0.3.0, an early release: what is in it, what is not,
+and the limits to know before you build on it. The rest of the documentation describes
+only what is listed here as available.
 
 ## Capabilities at a glance
 
-All five areas are in 0.2.0, in these packages: orchestration and durable execution in
+All five areas are in 0.3.0, in these packages: orchestration and durable execution in
 `honeyguide-core` and `honeyguide-runtime`, safe actions in `honeyguide-actions`,
 memory and retrieval in `honeyguide-context`, model routing in `honeyguide-routing`, and
 evaluation and trace debugging in `honeyguide-evals`. The HTTP API, webhooks, the
 approvals page and the governed MCP proxy are in `honeyguide.server`, part of the
 `honeyguide` package.
 
-| Area | Capability | In 0.2.0 | Tested against |
+| Area | Capability | In 0.3.0 | Tested against |
 |---|---|---|---|
 | Workflows | Graphs, typed state, steps, parallel branches, subgraphs | Yes | SQLite and Postgres |
-| Workflows | Plain functions as nodes and steps | On `main` | SQLite and Postgres, with crashes and time limits |
+| Workflows | Plain functions as nodes and steps | Yes | SQLite and Postgres, with crashes and time limits |
 | Workflows | Recovery after a worker dies | Yes | Worker processes killed at crash points |
 | Workflows | Timers, signals and waits for approval | Yes | SQLite and Postgres, with a fake clock |
 | Workflows | Versions of a workflow, side by side | Yes | SQLite and Postgres |
@@ -27,16 +26,16 @@ approvals page and the governed MCP proxy are in `honeyguide.server`, part of th
 | Agents | One agent without a graph, a model named by one string, plain functions as tools | Yes | Scripted models, and the provider adapters over mocked HTTP |
 | Agents | Tools from MCP servers, with the write tools as actions | Yes | MCP servers in process and as subprocesses over stdio |
 | Agents | A governed MCP proxy for any MCP client | Yes | The MCP SDK's client, in process, over streamable HTTP and over stdio |
-| Agents | Workflows as tools of the MCP proxy | On `main` | The MCP SDK's client, in process, over streamable HTTP and over stdio |
-| Agents | Answer checks that send a failed answer back to the model | On `main` | Scripted models, with crashes |
-| Agents | Hooks around model calls, and redaction of personal data | On `main` | Scripted models, with crashes and retries |
+| Agents | Workflows as tools of the MCP proxy | Yes | The MCP SDK's client, in process, over streamable HTTP and over stdio |
+| Agents | Answer checks that send a failed answer back to the model | Yes | Scripted models, with crashes |
+| Agents | Hooks around model calls, and redaction of personal data | Yes | Scripted models, with crashes and retries |
 | Safe actions | Actions, policy, approval, guards, a ledger | Yes | The simulated CRM, with injected failures and crashes on both sides of a write |
 | Safe actions | Policy in Open Policy Agent | Yes | A stand-in OPA server |
 | Safe actions | Policy in Cedar | Yes | The Cedar library |
 | Safe actions | Approvals over HTTP, on a page and in Slack | Yes | The service in process; the page by hand in Chromium; a mocked Slack API |
 | Safe actions | Salesforce connector, with its own tokens | Yes | A mocked Salesforce org; a nightly live test for a sandbox, when its secrets are set |
-| Safe actions | Deletes, and writes that span records | On `main` | The simulated CRM, with injected failures and crashes between writes; a mocked Salesforce org |
-| Safe actions | A hash chain over the ledger, and a command that verifies it | On `main` | SQLite and Postgres, with rows changed behind its back |
+| Safe actions | Deletes, and writes that span records | Yes | The simulated CRM, with injected failures and crashes between writes; a mocked Salesforce org |
+| Safe actions | A hash chain over the ledger, and a command that verifies it | Yes | SQLite and Postgres, with rows changed behind its back |
 | Memory | Keyword and vector search, access lists, accounts | Yes | SQLite and Postgres |
 | Memory | pgvector and an approximate index | Yes | Postgres with pgvector in CI |
 | Memory | Row-level security | Yes, on the memory tables | Postgres, as a role that is not a superuser |
@@ -50,10 +49,10 @@ approvals page and the governed MCP proxy are in `honeyguide.server`, part of th
 | Routing | A gateway service in Go | No | |
 | Evaluation | Suites, checks, pass rates with intervals, a baseline and a gate | Yes | Scripted systems; the reference application's suites run in CI |
 | Evaluation | Recorded runs as cases, replay, judges, reviews | Yes | Scripted models and judges |
-| Evaluation | Live evals: a sample of production runs scored with a suite's checks | On `main` | SQLite and Postgres, through the webhook dispatcher |
+| Evaluation | Live evals: a sample of production runs scored with a suite's checks | Yes | SQLite and Postgres, through the webhook dispatcher |
 | Evaluation | Two versions compared on the same live traffic | No | |
 | Operations | The `honeyguide` command line | Yes | Tests that drive the commands, on SQLite and Postgres |
-| Operations | New projects from templates, `honeyguide new` | On `main` | Each template's project runs its own tests in CI |
+| Operations | New projects from templates, `honeyguide new` | Yes | Each template's project runs its own tests in CI |
 | Operations | Traces sent to an OpenTelemetry collector | Yes | A stand-in collector, over OTLP with HTTP and JSON |
 | Operations | Packages on PyPI | Yes | `pip install honeyguide`; the release workflow uploads all seven with trusted publishing |
 | Operations | Load tests | On one machine | Four workers and one Postgres database on four cores, with workers killed under load: [Load tests](deployment/load-tests.md) |
@@ -237,12 +236,11 @@ walks through it.
 data depend on: actions, handoffs, workflow state, the trace and the evaluation records.
 Each has example files that the tests check against the code.
 
-## On `main`, for the next release
+## New in 0.3.0
 
-These are on `main` and are not in a release yet. The
-[changelog](https://github.com/agncrow/honeyguide/blob/main/CHANGELOG.md) lists them
-under Unreleased. Each has tests that run in CI, on SQLite and on Postgres where it
-touches the database.
+These came in 0.3.0, on 20 December 2026. The
+[changelog](project/changelog.md) has the details. Each has tests that run in CI, on
+SQLite and on Postgres where it touches the database.
 
 **Plain functions.** A node or a step may be a plain function instead of an `async def`.
 It runs in a worker thread, calls the context without `await`, and is journaled and
@@ -328,7 +326,7 @@ The worker does not prune on its own, so run the command from a scheduler.
 
 ## Known limits
 
-0.2.0 is an early release. Its tests check correctness on SQLite and Postgres, with killed
+0.3.0 is an early release. Its tests check correctness on SQLite and Postgres, with killed
 workers, injected failures and planted instructions. It has been load-tested on one
 machine, as [Load tests](deployment/load-tests.md) describes, and it has not run in
 production yet. Each guide ends with the limits of its area. The ones that matter most:

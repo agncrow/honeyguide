@@ -1,6 +1,6 @@
 [project]
 name = "honeyguide-core"
-version = "0.2.0"
+version = "0.3.0"
 description = "Honeyguide core: typed state, graphs, agents, tools, handoffs and provenance labels for AI agent workflows, and the contracts and storage the other Honeyguide packages share."
 readme = "README.md"
 requires-python = ">=3.11"

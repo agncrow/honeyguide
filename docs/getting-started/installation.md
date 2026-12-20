@@ -31,7 +31,7 @@ honeyguide --version
 ```
 
 ```text
-honeyguide, version 0.2.0
+honeyguide, version 0.3.0
 ```
 
 ## Install from the repository { #install }
@@ -79,13 +79,13 @@ pip install "honeyguide[postgres]"
 ```
 
 Before 1.0, a minor version may change public interfaces, so pin the version you
-tested with, for example `honeyguide[postgres]==0.2.0`. Each
+tested with, for example `honeyguide[postgres]==0.3.0`. Each
 [release on GitHub](https://github.com/agncrow/honeyguide/releases) also has the wheels
 and the source archives attached.
 
 To start a project instead, [`honeyguide new`](../guides/commands.md#new) writes one to a
 new folder: an agent, a durable workflow or a governed write, with tests that pass and a
-README with the commands to run it. It is on `main`, for the next release.
+README with the commands to run it.
 
 ```bash
 honeyguide new refunds --template workflow

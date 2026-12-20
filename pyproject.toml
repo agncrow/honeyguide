@@ -1,6 +1,6 @@
 [project]
 name = "honeyguide-workspace"
-version = "0.2.0"
+version = "0.3.0"
 description = "Workspace root for the Honeyguide monorepo. Not published."
 requires-python = ">=3.11"
 dependencies = []
