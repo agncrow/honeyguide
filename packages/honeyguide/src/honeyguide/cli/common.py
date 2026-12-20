@@ -8,6 +8,7 @@ import importlib
 import inspect
 import json
 import os
+import re
 import sys
 from collections.abc import AsyncIterator, Callable, Sequence
 from contextlib import asynccontextmanager
@@ -290,6 +291,19 @@ def key_values(pairs: Sequence[str], *, what: str) -> dict[str, str]:
 def say_json(value: Any) -> None:
     """Print a value as JSON, for scripts."""
     click.echo(json.dumps(to_jsonable(value), indent=2, sort_keys=True, default=str))
+
+
+_UNITS = {"s": 1.0, "m": 60.0, "h": 3600.0, "d": 86_400.0, "w": 604_800.0}
+
+
+def duration(ctx: click.Context, param: click.Parameter, value: str | None) -> float | None:
+    """A length of time such as ``180d``, ``12h``, ``90m`` or ``2w``, as seconds. A click callback."""
+    if value is None:
+        return None
+    match = re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*([smhdw])\s*", value.lower())
+    if match is None:
+        raise click.BadParameter(f"{value!r} is not a length of time such as 180d, 12h or 2w")
+    return float(match.group(1)) * _UNITS[match.group(2)]
 
 
 def when(timestamp: float | None) -> str:

@@ -675,6 +675,7 @@ take a suite or a saved result and do not use `--app`: a suite names its own tar
 | `honeyguide eval add-trace SUITE TRACE` | Adds a recorded run to a suite file as a new case. |
 | `honeyguide eval reviews list`, `show`, `decide` | Answers the questions that checks put to a person. |
 | `honeyguide eval apply-reviews RESULT` | Brings the decisions made since into a saved result. |
+| `honeyguide eval live` | Shows how the runs that [live evals](evals.md#evals-on-live-traffic) scored in production did. |
 | `honeyguide eval record RESULT` | Tells the model router how the models did in a saved result. |
 | `honeyguide eval quality TASK_TYPE` | Shows what the model router knows about the models on a task type. |
 
@@ -737,7 +738,43 @@ the suite or in an option ends it with 2.
 | `honeyguide eval record RESULT` | `--tenant` to record for that tenant only, `--task-type` to record only that task type. Record a result once: the counts add up. |
 | `honeyguide eval quality TASK_TYPE` | `--tenant` to add that tenant's own measurements to the shared ones. |
 
-The `reviews`, `apply-reviews`, `record` and `quality` commands work on the database.
+The `reviews`, `apply-reviews`, `record`, `quality` and `live` commands work on the database.
+
+### eval live
+
+`honeyguide eval live` shows how the runs that [live evals](evals.md#evals-on-live-traffic)
+scored did: for each live evals and workflow version, how many runs passed, the pass rate
+with its 95% confidence interval, each check, and the latest runs that failed.
+
+```console
+$ honeyguide eval live --failures 2
+support-quality: workflow support, version 3
+  30 runs scored: 28 passed, 2 failed
+  pass rate 93.3% (95% interval 78.7% to 98.2%)
+  check          passed  rate
+  status         30/30   100.0%
+  output.answer  28/30   93.3%
+  latest failures: run_01a29211e3ea7330834d9dc3ea2bf6a0, run_01a29211e3d57efdad75fe635430eb46
+  runs that ended from 2026-12-17 06:39:35 to 2026-12-17 21:09:35 UTC
+
+support-quality: workflow support, version 4
+  30 runs scored: 25 passed, 5 failed
+  pass rate 83.3% (95% interval 66.4% to 92.7%)
+  check          passed  rate
+  status         30/30   100.0%
+  output.answer  25/30   83.3%
+  latest failures: run_01a29211e42871b4985b03a1207e1fd5, run_01a29211e4227c819a017429bc76d56e
+  runs that ended from 2026-12-17 21:39:35 to 2026-12-18 12:09:35 UTC
+```
+
+| Option | Meaning |
+|---|---|
+| `--name` | Only the scores of the live evals of this name. |
+| `--workflow` | Only runs of this workflow. |
+| `--tenant` | Only runs of this tenant. |
+| `--since` | Count the runs that ended in this last stretch of time: a number and a unit, `s`, `m`, `h`, `d` or `w`. `7d` by default. |
+| `--failures` | How many of the runs that failed to list for each workflow version. 5 by default. |
+| `--json` | Print the summary as JSON. |
 
 ## honeyguide prune { #prune }
 

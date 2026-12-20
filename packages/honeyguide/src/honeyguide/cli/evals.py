@@ -21,12 +21,14 @@ from honeyguide.evals import (
     EvalCase,
     GatePolicy,
     GateResult,
+    LiveSummary,
     Review,
     SuiteResult,
     add_trace,
     apply_reviews,
     compare,
     gate,
+    live_summary,
     load_suite,
     promote,
     record_quality,
@@ -38,12 +40,15 @@ from .common import (
     DATABASE_VARIABLE,
     CliError,
     database_options,
+    duration,
     handled,
     load_object,
     open_database,
     say,
+    say_json,
     table,
     use_working_folder,
+    when,
     write_file,
 )
 
@@ -536,6 +541,96 @@ def add_trace_command(
         tags=tags,
     )
     say(f"added case {case.id} to {suite_file}")
+
+
+# -- live evals ----------------------------------------------------------------------------------
+
+
+def _percent(value: float | None) -> str:
+    return "-" if value is None else f"{value * 100:.1f}%"
+
+
+async def _has_live_scores(database: Any) -> bool:
+    try:
+        await database.fetch_val("SELECT COUNT(*) FROM hg_eval_live_scores WHERE 1 = 0")
+    except Exception:
+        return False
+    return True
+
+
+@eval_group.command("live")
+@click.option("--name", "evaluator", help="Only the scores of the live evals of this name.")
+@click.option("--workflow", help="Only runs of this workflow.")
+@click.option("--tenant", help="Only runs of this tenant.")
+@click.option(
+    "--since",
+    metavar="DURATION",
+    callback=duration,
+    default="7d",
+    show_default=True,
+    help="Count the runs that ended in this last stretch of time, such as 24h or 30d (units: s, m, h, d, w).",
+)
+@click.option(
+    "--failures",
+    type=click.IntRange(min=0),
+    default=5,
+    show_default=True,
+    help="How many of the runs that failed to list for each workflow version.",
+)
+@click.option("--json", "as_json", is_flag=True, help="Print the summary as JSON.")
+@database_options
+@handled
+def live_command(
+    evaluator: str | None,
+    workflow: str | None,
+    tenant: str | None,
+    since: float,
+    failures: int,
+    as_json: bool,
+    db_url: str | None,
+    db_schema: str | None,
+) -> None:
+    """Show how the runs that live evals scored did, by workflow version and by check."""
+
+    async def main() -> LiveSummary:
+        async with open_database(db_url, db_schema) as database:
+            if not await _has_live_scores(database):
+                raise CliError("this database has no live eval scores yet: run `honeyguide db migrate` first")
+            return await live_summary(
+                database,
+                since=since,
+                evaluator=evaluator,
+                workflow=workflow,
+                tenant=tenant,
+                failures=failures,
+            )
+
+    summary = asyncio.run(main())
+    if as_json:
+        say_json(summary.model_dump(mode="json"))
+        return
+    if not summary.groups:
+        say(f"no runs that ended since {when(summary.since)} UTC were scored by live evals")
+        return
+    for index, group in enumerate(summary.groups):
+        if index:
+            say()
+        say(f"{group.evaluator}: workflow {group.workflow}, version {group.workflow_version}")
+        counts = f"  {group.runs} runs scored: {group.passed} passed, {group.failed} failed"
+        if group.pending:
+            counts += f", {group.pending} wait for a person"
+        say(counts)
+        if group.passed + group.failed:
+            low, high = group.interval
+            say(f"  pass rate {_percent(group.pass_rate)} (95% interval {_percent(low)} to {_percent(high)})")
+        rows = [
+            (check.name, f"{check.passed}/{check.runs}", _percent(check.pass_rate)) for check in group.checks
+        ]
+        for line in table(rows, ["check", "passed", "rate"]).splitlines():
+            say(f"  {line}")
+        if group.failures:
+            say("  latest failures: " + ", ".join(group.failures))
+        say(f"  runs that ended from {when(group.first_ended_at)} to {when(group.last_ended_at)} UTC")
 
 
 # -- reviews by a person -------------------------------------------------------------------------

@@ -19,6 +19,25 @@ interfaces.
   raises `asyncio.CancelledError`, and nothing it does after the timeout is journaled.
 - Test a plain node with `SyncContext(LocalContext(...))`.
 
+### Evals on live traffic
+
+- `LiveEvals(name, checks=[...], sample=0.1)` scores a sample of the runs that end in
+  production with the checks of an eval suite. It is a target of a `WebhookDispatcher`,
+  which hands it each run that ends, from every worker. Which runs are in the sample
+  depends on the run id alone. `workflows=`, `statuses=`, `tenants=` and
+  `exclude_tenants=` narrow it down, runs tagged `no-eval` are never scored, and
+  `max_per_hour=` caps what judges cost.
+- Checks see a run through `redact`, `Redactor.with_pii()` by default, so a judge's model
+  never sees e-mail addresses, phone numbers, US social security numbers or credentials,
+  and checks do not get the trace. Only the scores are kept, in the new table
+  `hg_eval_live_scores` (migration `evals:2`).
+- `live_summary(db, since=...)` and `honeyguide eval live` show the pass rate of each
+  workflow version with its confidence interval, each check, and the runs that failed.
+- A check that cannot give a verdict, such as a judge whose model does not answer, is
+  tried twice more before it counts as failed.
+- `live.score_run(db, run_id)` scores one run now, for runs that ended before the
+  dispatcher started.
+
 ### Hooks around model calls
 
 - `Runtime(model_hooks=[...])` runs code around every model call of every run: a

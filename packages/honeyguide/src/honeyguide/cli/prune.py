@@ -3,25 +3,12 @@
 from __future__ import annotations
 
 import asyncio
-import re
 
 import click
 
 from honeyguide.runtime import HOLD_TAG
 
-from .common import CliError, Loaded, app_option, database_options, handled, open_app, say, when
-
-_UNITS = {"s": 1.0, "m": 60.0, "h": 3600.0, "d": 86_400.0, "w": 604_800.0}
-
-
-def _duration(ctx: click.Context, param: click.Parameter, value: str | None) -> float | None:
-    """A length of time such as ``180d``, ``12h``, ``90m`` or ``2w``, as seconds."""
-    if value is None:
-        return None
-    match = re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*([smhdw])\s*", value.lower())
-    if match is None:
-        raise click.BadParameter(f"{value!r} is not a length of time such as 180d, 12h or 2w")
-    return float(match.group(1)) * _UNITS[match.group(2)]
+from .common import CliError, Loaded, app_option, database_options, duration, handled, open_app, say, when
 
 
 async def _has_table(app: Loaded, table: str) -> bool:
@@ -38,14 +25,14 @@ async def _has_table(app: Loaded, table: str) -> bool:
 @click.option(
     "--older-than",
     metavar="DURATION",
-    callback=_duration,
+    callback=duration,
     required=True,
     help="Delete runs that ended longer ago than this, such as 180d (units: s, m, h, d, w).",
 )
 @click.option(
     "--actions-older-than",
     metavar="DURATION",
-    callback=_duration,
+    callback=duration,
     default=None,
     help="Also delete the actions that finished longer ago than this, with their approvals.",
 )

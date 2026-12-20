@@ -236,6 +236,25 @@ They are in `honeyguide.evals.adversarial`.
 
 ::: honeyguide.evals.feedback.QualityObservation
 
+## Live evals
+
+Scores of a sample of the runs that end in production. The
+[evaluation guide](../guides/evals.md#evals-on-live-traffic) shows them at work.
+
+::: honeyguide.evals.live.LiveEvals
+
+::: honeyguide.evals.live.LiveScore
+
+::: honeyguide.evals.live.live_summary
+
+::: honeyguide.evals.live.LiveSummary
+
+::: honeyguide.evals.live.LiveGroup
+
+::: honeyguide.evals.live.CheckRate
+
+::: honeyguide.evals.live.LIVE_SKIP_TAG
+
 ## Pages to look at
 
 ::: honeyguide.evals.viewer.render_report

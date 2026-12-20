@@ -11,7 +11,9 @@ a model, and :func:`human` asks a person. A recorded run becomes a case with
 :func:`case_from_trace`. :mod:`honeyguide.evals.adversarial` plants attacks, and
 :func:`record_quality` hands the measured pass rates to model routing.
 :func:`render_report`, :func:`render_trace` and :func:`render_diff` make pages to look at:
-the result of a suite, one run, and two runs side by side.
+the result of a suite, one run, and two runs side by side. :class:`LiveEvals` scores a
+sample of the runs that end in production with the same checks, and :func:`live_summary`
+shows how they did.
 """
 
 from __future__ import annotations
@@ -31,6 +33,7 @@ from .baseline import (
 from .case import EvalCase, Suite, load_suite, save_suite
 from .feedback import QualityObservation, compare_models, observations, record_quality
 from .judge import Calibration, Disagreement, JudgeVerdict, LLMJudge, calibrate
+from .live import LIVE_SKIP_TAG, CheckRate, LiveEvals, LiveGroup, LiveScore, LiveSummary, live_summary
 from .outcome import ModelUse, Outcome, Step, Usage
 from .review import (
     EVALS_MIGRATIONS,
@@ -62,6 +65,7 @@ __version__ = "0.2.0"
 
 __all__ = [
     "EVALS_MIGRATIONS",
+    "LIVE_SKIP_TAG",
     "AttemptResult",
     "Baseline",
     "BaselineCase",
@@ -69,6 +73,7 @@ __all__ = [
     "CallableTarget",
     "CaseComparison",
     "CaseResult",
+    "CheckRate",
     "Comparison",
     "DbReviewQueue",
     "Disagreement",
@@ -80,6 +85,10 @@ __all__ = [
     "InMemoryReviewQueue",
     "JudgeVerdict",
     "LLMJudge",
+    "LiveEvals",
+    "LiveGroup",
+    "LiveScore",
+    "LiveSummary",
     "ModelTarget",
     "ModelUse",
     "Outcome",
@@ -110,6 +119,7 @@ __all__ = [
     "grade",
     "human",
     "labelled",
+    "live_summary",
     "load_suite",
     "make_scorer",
     "observations",

@@ -18,6 +18,8 @@ with something else is evaluated the same way. What it offers:
 - [judges and people](#judges-and-people) for what cannot be asserted;
 - [attacks](#suites-under-attack) to run a suite under;
 - [measured quality](#measured-quality-for-model-routing) that model routing decides on;
+- [live evals](#evals-on-live-traffic) that score a sample of the runs in production with
+  the same checks;
 - [pages](#pages-to-look-at) for a result, a run and the difference between two runs.
 
 The code on this page is in `examples/evals/` and in the reference application,
@@ -735,6 +737,91 @@ model  passed  rate  at least  mean cost  mean time
 large  18/18   100%  0.82      $0.0047    0 ms
 ```
 
+## Evals on live traffic
+
+A suite holds the cases somebody thought of. Production brings the others. `LiveEvals`
+scores a sample of the runs that end in production with the same checks a suite uses, so
+a new version that does worse on questions no suite has shows up in its pass rate. In
+`examples/evals/live_traffic.py`, version 2 of a support workflow cannot find an order
+that a question names:
+
+```python
+--8<-- "examples/evals/live_traffic.py:live"
+```
+
+`checks` are the checks of a case, written the same way: ready-made checks, checks of your
+own, judges, or entries of a suite file such as `{"status": "completed"}`. `sample` is the
+share of the runs to score; which runs are in it depends on the run's id and the name of
+the live evals alone, so a run is always decided the same way. The other settings:
+
+| Setting | What it does |
+|---|---|
+| `workflows` | Only runs of these workflows. All of them by default. |
+| `statuses` | How a run must have ended to be scored. `completed` by default; add `failed`, `stopped`, `escalated` or `cancelled` to score those too. |
+| `tenants`, `exclude_tenants` | Only runs of these tenants, and never runs of those. |
+| `skip_tag` | Runs that carry this tag are never scored. `no-eval` by default: `honeyguide run --tag no-eval=customer-asked`. |
+| `redact` | What checks see of a run (below). |
+| `judge` | The model gateway of judges that have none of their own. |
+| `pass_mark` | As in a suite: with the default 1.0, every check must be satisfied, so a judge's 0.9 fails a run. Lower it when judges take part. |
+| `max_per_hour` | Score at most this many runs an hour, to cap what judges cost. Runs over the cap are not scored. |
+| `timeout` | Seconds scoring one run may take. 120 by default. |
+
+A `LiveEvals` is a target of a [webhook dispatcher](server.md#webhooks), like a
+webhook. The dispatcher finds the runs that end, whichever worker ran them, and hands each
+one over until it is taken:
+
+```python
+--8<-- "examples/evals/live_traffic.py:dispatcher"
+```
+
+In production, `await dispatcher.run()` keeps it going. Give live evals a dispatcher of
+their own, in a process of their own: a dispatcher sends one thing after another, and a
+judge that takes seconds would hold up your webhooks. Only runs that end after the
+dispatcher's first round are handed over. To score older runs, call
+`await live.score_run(db, run_id)` for each: it scores a run now, whether it is in the
+sample or not, and `live.selects(run)` says whether the live evals would have picked it.
+
+The scores are kept in the table `hg_eval_live_scores`, which `honeyguide db migrate` and
+`live.migrate(db)` create. `live_summary` reads them back, one group for each live evals
+and workflow version:
+
+```python
+--8<-- "examples/evals/live_traffic.py:summary"
+```
+
+```text
+240 runs ended and were handed to the live evals
+version 1: 28 of 28 scored runs passed, 100% (95% interval 88% to 100%)
+  status: 28 of 28
+  output.reply: 28 of 28
+version 2: 27 of 39 scored runs passed, 69% (95% interval 54% to 81%)
+  status: 39 of 39
+  output.reply: 27 of 39
+  latest failures: run-0239, run-0221, run-0200
+```
+
+`honeyguide eval live` prints the same, with each check's rate
+([its options](commands.md#eval-live)). With `--json` it suits a scheduled job that
+compares the rates with a threshold.
+
+What a check gets to see of a run:
+
+- Only runs in the sample are read, and never runs tagged `no-eval` or runs of the tenants
+  in `exclude_tenants`.
+- Before a check sees a run, its input, its answer, its state and its calls pass through
+  `redact`, `Redactor.with_pii()` by default: e-mail addresses, phone numbers, US social
+  security numbers and credentials are masked, so a judge's model does not see them and
+  the reasons that are kept do not hold them. A check that looks for an e-mail address in
+  the answer finds `[REDACTED:email]`; give such live evals `redact=Redactor.disabled()`,
+  or a `Redactor` of your own.
+- Checks do not get the run's trace.
+- Only the scores are kept: each check's name, value, verdict and reason, with the run's
+  id, tenant, workflow and version, how it ended, and when. Not the run's data.
+
+A check that cannot give a verdict, such as a judge whose model does not answer, is tried
+again when the dispatcher tries again, a few seconds and then half a minute later. After
+the third try it counts as failed, with the error as its reason.
+
 ## Pages to look at
 
 Three pages are written as single HTML files. They load nothing and run no script, so
@@ -809,9 +896,14 @@ in an option ends it with 2.
 
 ## Limits
 
-- **Evals run before a release, not in production.** There are no shadow runs or canary
-  releases that compare a new version with the old one on live traffic. A run can be
-  started in `shadow` mode, in which writes are not made, and its trace can become a case.
+- **Live evals score production runs, they do not compare versions on the same traffic.**
+  There are no shadow runs or canary releases that send one request to two versions. A
+  run can be started in `shadow` mode, in which writes are not made, and its trace can
+  become a case.
+- **Live evals do not ask people, and do not alert.** A check that asks a person is
+  refused, and no event fires when a pass rate drops: read the summary, or `honeyguide
+  eval live --json` from a scheduled job. Their scores stay until you delete them;
+  `honeyguide prune` does not.
 - **The gate sees what the attempts allow.** With ten attempts per case, a case that
   falls from 10 of 10 to 7 of 10 is not called regressed. The suite's pooled test helps,
   and more attempts help more. With so few attempts that no test is possible, every fall

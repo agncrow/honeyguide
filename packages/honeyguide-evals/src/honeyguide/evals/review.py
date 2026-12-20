@@ -71,10 +71,36 @@ EVALS_MIGRATIONS = MigrationSet(
                 "CREATE INDEX IF NOT EXISTS hg_eval_reviews_open ON hg_eval_reviews (status, suite, created_at)",
             ),
         ),
+        Migration(
+            version=2,
+            name="live_scores",
+            statements=(
+                """
+                CREATE TABLE IF NOT EXISTS hg_eval_live_scores (
+                    evaluator TEXT NOT NULL,
+                    run_id TEXT NOT NULL,
+                    tenant_id TEXT NOT NULL,
+                    workflow TEXT NOT NULL,
+                    workflow_version TEXT NOT NULL,
+                    run_status TEXT NOT NULL,
+                    passed INTEGER,
+                    score DOUBLE PRECISION NOT NULL,
+                    failed TEXT NOT NULL,
+                    scores TEXT NOT NULL,
+                    ended_at DOUBLE PRECISION NOT NULL,
+                    scored_at DOUBLE PRECISION NOT NULL,
+                    PRIMARY KEY (evaluator, run_id)
+                )
+                """,
+                "CREATE INDEX IF NOT EXISTS hg_eval_live_scores_ended ON hg_eval_live_scores (evaluator, ended_at)",
+                "CREATE INDEX IF NOT EXISTS hg_eval_live_scores_scored ON hg_eval_live_scores (evaluator, scored_at)",
+            ),
+        ),
     ),
 )
-"""Migrations for the review queue. Apply them with :func:`honeyguide.core.db.migrate`, or
-pass them to the runtime as ``Runtime(db, migrations=[EVALS_MIGRATIONS])``."""
+"""Migrations for the review queue and for the scores of live evals. Apply them with
+:func:`honeyguide.core.db.migrate`, or pass them to the runtime as
+``Runtime(db, migrations=[EVALS_MIGRATIONS])``."""
 
 
 class Review(BaseModel):

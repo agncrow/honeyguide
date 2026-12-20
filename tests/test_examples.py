@@ -75,6 +75,7 @@ EXAMPLES: dict[str, list[object]] = {
         "judges_and_reviews",
         "models_for_a_task",
         "evaluate_an_agent",
+        "live_traffic",
     ],
     "mcp": [
         "governed_tools",
