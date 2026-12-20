@@ -1568,6 +1568,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#prune" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        honeyguide prune
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#what-the-command-line-does-not-do" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3310,6 +3321,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#prune" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        honeyguide prune
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#what-the-command-line-does-not-do" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3697,13 +3719,15 @@ approvals, and webhooks tell other systems when a run ends or an approval is ask
 It needs uvicorn, which <code>pip install "honeyguide[server]"</code> installs, and your application.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="gp">$ </span><span class="nb">export</span><span class="w"> </span><span class="nv">HONEYGUIDE_API_KEY</span><span class="o">=</span>...
 <a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="gp">$ </span>honeyguide<span class="w"> </span>serve<span class="w"> </span>--tenant<span class="w"> </span>acme<span class="w"> </span>--worker
-<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="go">serving lead-assignment for tenant acme on http://127.0.0.1:8000. Stop it with Ctrl-C.</span>
+<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="go">serving lead-assignment for tenant acme on http://127.0.0.1:8000, with the approvals page at http://127.0.0.1:8000/inbox. Stop it with Ctrl-C.</span>
 </code></pre></div>
-<p>Every request but <code>GET /v1/health</code> must carry the key in <code>HONEYGUIDE_API_KEY</code> as a bearer
-token, and belongs to the tenant <code>--tenant</code> names. Webhooks come from a <code>webhooks</code> list
-on your application, and from <code>HONEYGUIDE_WEBHOOK_URL</code> with <code>HONEYGUIDE_WEBHOOK_SECRET</code>.
-The <code>honeyguide.server</code> module describes the routes, and builds the same service in your
-own code for several keys or tenants.</p>
+<p>Every request but <code>GET /v1/health</code> and the approvals page must carry a key as a bearer
+token: the one in <code>HONEYGUIDE_API_KEY</code>, which belongs to the tenant <code>--tenant</code> names, or
+one in an <code>api_keys</code> list on your application, such as a key for each person who decides
+on the approvals page. Webhooks come from a <code>webhooks</code> list on your application, and from
+<code>HONEYGUIDE_WEBHOOK_URL</code> with <code>HONEYGUIDE_WEBHOOK_SECRET</code>; approval requests go to Slack
+when your application has a <code>slack</code> attribute. The <code>honeyguide.server</code> module describes
+the routes, and builds the same service in your own code.</p>
 <table>
 <thead>
 <tr>
@@ -4339,11 +4363,63 @@ the suite or in an option ends it with 2.</p>
 </tbody>
 </table>
 <p>The <code>reviews</code>, <code>apply-reviews</code>, <code>record</code> and <code>quality</code> commands work on the database.</p>
+<h2 id="prune">honeyguide prune<a class="headerlink" href="#prune" title="Permanent link">&para;</a></h2>
+<p><code>honeyguide prune</code> deletes what ended long enough ago, so data is kept only as long as it
+is needed. It deletes runs that ended before the time <code>--older-than</code> gives, each with its
+whole journal and its signals, and the records of webhook and Slack deliveries made before
+then. Without <code>--yes</code> it shows what it would delete and asks first.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a><span class="gp">$ </span>honeyguide<span class="w"> </span>prune<span class="w"> </span>--older-than<span class="w"> </span>180d<span class="w"> </span>--actions-older-than<span class="w"> </span>730d
+<a id="__codelineno-25-2" name="__codelineno-25-2" href="#__codelineno-25-2"></a><span class="go">would delete:</span>
+<a id="__codelineno-25-3" name="__codelineno-25-3" href="#__codelineno-25-3"></a><span class="go">  runs        1 that ended before 2026-06-23 01:51:30 UTC, with 63 journal entries and 0 signals; 1 kept for the legal_hold tag</span>
+<a id="__codelineno-25-4" name="__codelineno-25-4" href="#__codelineno-25-4"></a><span class="go">  actions     2 that finished before 2024-12-20 01:51:30 UTC, with 18 stage entries and 0 approval requests; 2 kept for the legal_hold tag of their run</span>
+<a id="__codelineno-25-5" name="__codelineno-25-5" href="#__codelineno-25-5"></a><span class="go">Delete them? [y/N]:</span>
+</code></pre></div>
+<p>A run that has not ended is never deleted, however old. Nor is a run tagged <code>legal_hold</code>
+(<code>honeyguide run --tag legal_hold=case-7</code>), or the writes it made. The action plane's
+ledger, the record of what was written to other systems and who allowed it, is pruned only
+when <code>--actions-older-than</code> asks, usually after a longer time, and an action that ended
+needing a person stays until someone records what they found. From Python,
+<code>runtime.prune(...)</code> and <code>plane.prune(...)</code> do the same.</p>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--older-than</code></td>
+<td>Delete runs that ended longer ago than this: a number and a unit, <code>s</code>, <code>m</code>, <code>h</code>, <code>d</code> or <code>w</code>, such as <code>180d</code>. Required.</td>
+</tr>
+<tr>
+<td><code>--actions-older-than</code></td>
+<td>Also delete the actions that finished longer ago than this, with their stage logs and approval requests.</td>
+</tr>
+<tr>
+<td><code>--tenant</code></td>
+<td>Only this tenant's runs and actions. Delivery records are then kept.</td>
+</tr>
+<tr>
+<td><code>--workflow</code></td>
+<td>Only runs of this workflow. Delivery records are then kept.</td>
+</tr>
+<tr>
+<td><code>--keep-tag</code></td>
+<td>Keep runs that carry this tag, and their actions. <code>legal_hold</code> by default; an empty value keeps none.</td>
+</tr>
+<tr>
+<td><code>--dry-run</code></td>
+<td>Count what would be deleted, and delete nothing.</td>
+</tr>
+<tr>
+<td><code>--yes</code></td>
+<td>Delete without asking first, as a scheduled job must.</td>
+</tr>
+</tbody>
+</table>
 <h2 id="what-the-command-line-does-not-do">What the command line does not do<a class="headerlink" href="#what-the-command-line-does-not-do" title="Permanent link">&para;</a></h2>
 <ul>
-<li>It does not serve an API. There is no HTTP server for runs and no event stream. Start
-  runs from your own service with <code>runtime.start</code>, and deliver signals with
-  <code>runtime.signal</code>.</li>
 <li>It has no development server and no watch mode. <code>honeyguide run --here</code> is the short
   loop: one run, in one process, on a SQLite file.</li>
 <li>It does not manage memory. Stored memory is read, reviewed and erased from Python, as

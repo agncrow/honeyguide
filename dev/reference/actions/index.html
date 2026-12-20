@@ -2503,6 +2503,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#honeyguide.actions.plane.ActionPlane.prune" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        prune
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#honeyguide.actions.plane.ActionPlane.resolve" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4727,6 +4738,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#honeyguide.actions.plane.ActionPlane.prune" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        prune
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#honeyguide.actions.plane.ActionPlane.resolve" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6671,6 +6693,47 @@ actions that still wait for a run that has ended.</p>
     <div class="doc doc-contents ">
 
         <p>The stage log of an action, oldest first.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="honeyguide.actions.plane.ActionPlane.prune" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">prune</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-async"><code>async</code></small>
+  </span>
+
+<a href="#honeyguide.actions.plane.ActionPlane.prune" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">prune</span><span class="p">(</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">older_than</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="n">timedelta</span><span class="p">,</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    <span class="o">*</span><span class="p">,</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>    <span class="n">tenant</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    <span class="n">keep_tag</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">HOLD_TAG</span><span class="p">,</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    <span class="n">dry_run</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>    <span class="n">batch_size</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">500</span><span class="p">,</span>
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ActionPruneReport</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Delete the actions that finished more than <code>older_than</code> ago.</p>
+<div class="highlight"><pre><span></span><code><a id="honeyguide.actions.plane.ActionPlane.prune--__codelineno-0-1" name="honeyguide.actions.plane.ActionPlane.prune--__codelineno-0-1" href="#honeyguide.actions.plane.ActionPlane.prune--__codelineno-0-1"></a><span class="n">report</span> <span class="o">=</span> <span class="k">await</span> <span class="n">plane</span><span class="o">.</span><span class="n">prune</span><span class="p">(</span><span class="n">dt</span><span class="o">.</span><span class="n">timedelta</span><span class="p">(</span><span class="n">days</span><span class="o">=</span><span class="mi">365</span> <span class="o">*</span> <span class="mi">2</span><span class="p">),</span> <span class="n">dry_run</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</code></pre></div>
+<p>An action goes with its stage log and its approval requests, all or nothing. Only
+finished actions are pruned, and not one that ended needing a person until someone
+records what they found (<code>resolve()</code>), nor one made by a run tagged
+<code>keep_tag</code> (<code>legal_hold</code> unless you name another, <code>None</code> for none).
+<code>older_than</code> is a <code>timedelta</code> or seconds; <code>tenant</code> narrows it;
+with <code>dry_run</code> nothing is deleted and the report counts what would be.</p>
+<p>The ledger is the record of what was written to other systems and who allowed it,
+so it is usually kept longer than runs (see <code>Runtime.prune()</code>).</p>
 
 
     </div>
