@@ -3331,8 +3331,25 @@ serves only the first calls of a run and one that replaces a single result.</p>
 below them.</p>
 <p><code>trace.to_otlp()</code> returns a run as an OpenTelemetry trace in the OTLP/JSON format, with
 spans for the run, its node visits and its calls, following the OpenTelemetry conventions
-for generative AI. Send it to the <code>/v1/traces</code> endpoint of an OTLP HTTP collector to look
-at a run in an OpenTelemetry backend. Honeyguide does not send spans by itself.</p>
+for generative AI. The spans carry names, times, models, token counts and costs, but no
+inputs, outputs or prompts.</p>
+<p><code>honeyguide worker</code> and <code>honeyguide serve</code> send the trace of every run that ends to an
+OpenTelemetry collector when <code>OTEL_EXPORTER_OTLP_ENDPOINT</code> is set:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="gp">$ </span><span class="nb">export</span><span class="w"> </span><span class="nv">OTEL_EXPORTER_OTLP_ENDPOINT</span><span class="o">=</span>http://localhost:4318
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="gp">$ </span><span class="nb">export</span><span class="w"> </span><span class="nv">OTEL_SERVICE_NAME</span><span class="o">=</span>lead-router
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="gp">$ </span>honeyguide<span class="w"> </span>worker
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="go">worker started: lead-assignment; up to 8 runs at a time. Stop it with Ctrl-C.</span>
+<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="go">sending the traces of runs that end to http://localhost:4318/v1/traces</span>
+</code></pre></div>
+<p>They read the standard variables: <code>OTEL_EXPORTER_OTLP_TRACES_ENDPOINT</code> for a full URL,
+<code>OTEL_EXPORTER_OTLP_HEADERS</code> for a key the collector wants (<code>x-api-key=...</code>),
+<code>OTEL_EXPORTER_OTLP_COMPRESSION=gzip</code>, <code>OTEL_RESOURCE_ATTRIBUTES</code>, and
+<code>OTEL_SDK_DISABLED=true</code> to turn it off. Honeyguide speaks OTLP over HTTP with JSON, so
+point it at the collector's HTTP port, 4318 by default, not its gRPC port. With several
+workers, one of them sends each trace. A collector that is down gets the traces when it is
+back, retried as webhooks are for about a day; one that refuses a trace is not asked
+again. In your own service, pass an <code>OtlpExporter</code> from <code>honeyguide.server</code> to
+<code>api_app(..., targets=[...])</code>.</p>
 <p>A trace holds what the run read and wrote, including what people typed and what models
 answered. <code>--redact</code> on the trace commands, and <code>trace.redacted()</code> in Python, mask
 secrets first. Read a trace before it leaves your hands.</p>

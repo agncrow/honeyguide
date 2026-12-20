@@ -3147,8 +3147,10 @@ example, comes from <code>honeyguide.runtime</code>.</p>
 <h2 id="traces">Traces<a class="headerlink" href="#traces" title="Permanent link">&para;</a></h2>
 <p>A run's journal is its trace. <code>honeyguide trace export &lt;run id&gt; --tenant &lt;t&gt; -o run.json</code>
 writes it to a file, <code>honeyguide trace view</code> turns that file into a page, and
-<code>trace.to_otlp()</code> converts it for an OpenTelemetry backend. Honeyguide does not send
-spans by itself. <a href="../../guides/debugging/">Debugging and tracing</a> walks through each.</p>
+<code>trace.to_otlp()</code> converts it for an OpenTelemetry backend. <code>honeyguide worker</code> and
+<code>honeyguide serve</code> send the trace of every run that ends to an OpenTelemetry collector
+when <code>OTEL_EXPORTER_OTLP_ENDPOINT</code> is set. <a href="../../guides/debugging/#logs-and-spans">Debugging and tracing</a>
+walks through each.</p>
 <h2 id="troubleshooting">Troubleshooting<a class="headerlink" href="#troubleshooting" title="Permanent link">&para;</a></h2>
 <table>
 <thead>

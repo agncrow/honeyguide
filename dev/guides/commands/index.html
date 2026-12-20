@@ -3661,7 +3661,9 @@ them and keeps their leases alive.</p>
 </code></pre></div>
 <p>Stop a worker with Ctrl-C or SIGTERM. It stops claiming, lets the active runs reach a
 checkpoint and hands back what is left, so another worker continues those runs. Any
-number of workers can serve one database.</p>
+number of workers can serve one database. When <code>OTEL_EXPORTER_OTLP_ENDPOINT</code> is set, the
+worker sends the trace of every run that ends to that OpenTelemetry collector; see
+<a href="../debugging/#logs-and-spans">Logs and spans</a>.</p>
 <p><code>--once</code> executes what is runnable now and ends, which suits a scheduled job and the
 sessions on this page:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="gp">$ </span>honeyguide<span class="w"> </span>worker<span class="w"> </span>--once
@@ -3726,8 +3728,9 @@ token: the one in <code>HONEYGUIDE_API_KEY</code>, which belongs to the tenant <
 one in an <code>api_keys</code> list on your application, such as a key for each person who decides
 on the approvals page. Webhooks come from a <code>webhooks</code> list on your application, and from
 <code>HONEYGUIDE_WEBHOOK_URL</code> with <code>HONEYGUIDE_WEBHOOK_SECRET</code>; approval requests go to Slack
-when your application has a <code>slack</code> attribute. The <code>honeyguide.server</code> module describes
-the routes, and builds the same service in your own code.</p>
+when your application has a <code>slack</code> attribute. Traces go to an OpenTelemetry collector
+when <code>OTEL_EXPORTER_OTLP_ENDPOINT</code> is set, as they do from a worker. The <code>honeyguide.server</code>
+module describes the routes, and builds the same service in your own code.</p>
 <table>
 <thead>
 <tr>
