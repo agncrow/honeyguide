@@ -274,6 +274,7 @@ class MCPServer:
         self._risk = {tool: RiskClass.parse(value) for tool, value in (risk or {}).items()}
         self._tools: dict[str, MCPTool] = {}
         self._specs: dict[str, MCPActionSpec] = {}
+        self._definitions: dict[str, mcp_types.Tool] = {}
         self._client: mcp.Client | None = None
         self._task: asyncio.Task[None] | None = None
         self._wake = asyncio.Event()
@@ -400,6 +401,7 @@ class MCPServer:
         for tool in listed:
             if tool.name in self._exclude:
                 continue
+            self._definitions[tool.name] = tool
             hints = tool.annotations
             marked_read = hints is not None and hints.read_only_hint is True
             if tool.name in self._reads or (marked_read and tool.name not in self._writes):
@@ -458,6 +460,14 @@ class MCPServer:
                 raise ConfigurationError(f"MCP server {self.name!r} has no write tool named {name!r}")
         return [self._specs[name].name for name in (names or tuple(self._specs))]
 
+    def tool_definitions(self) -> list[tuple[mcp_types.Tool, str | None]]:
+        """Every tool in use, as the server defines it, with its action's name (``None`` for a read tool)."""
+        self._require_listed()
+        return [
+            (tool, self._specs[name].name if name in self._specs else None)
+            for name, tool in self._definitions.items()
+        ]
+
     def actions(self) -> ActionRegistry:
         """A registry with one action per write tool, named ``<server>.<tool>``.
 
@@ -480,9 +490,18 @@ class MCPServer:
         raise TransientError(f"the connection to MCP server {self.name!r} is down; it is being opened again")
 
     async def _read(self, tool: str, arguments: dict[str, Any]) -> Any:
+        result = await self.forward(tool, arguments)
+        if result.is_error:
+            raise PermanentError(f"{tool} reported an error: {_error_text(result)}")
+        return _answer(result)
+
+    async def forward(self, tool: str, arguments: Mapping[str, Any]) -> mcp_types.CallToolResult:
+        """Call a read tool and return the server's answer as it came, error or not."""
+        if tool not in self._tools:
+            raise PermanentError(f"MCP server {self.name!r} has no read tool named {tool!r}")
         client = self._connected()
         try:
-            result = await client.call_tool(tool, arguments, read_timeout_seconds=self.timeout)
+            return await client.call_tool(tool, dict(arguments), read_timeout_seconds=self.timeout)
         except mcp.RequestTimeoutError as exc:
             raise TimeoutError(f"MCP server {self.name!r} did not answer {tool} in time") from exc
         except mcp.ConnectionClosedError as exc:
@@ -493,9 +512,6 @@ class MCPServer:
         except (OSError, EOFError) as exc:
             self._reconnect()
             raise TransientError(f"the connection to MCP server {self.name!r} failed during {tool}") from exc
-        if result.is_error:
-            raise PermanentError(f"{tool} reported an error: {_error_text(result)}")
-        return _answer(result)
 
     async def call(
         self,

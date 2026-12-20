@@ -155,6 +155,54 @@ class _HttpError(Exception):
         self.headers = list(headers)
 
 
+class _Callers:
+    """Whom a request acts for, from its headers and the keys the service accepts."""
+
+    def __init__(self, api_keys: Sequence[ApiKey], anonymous: ApiKey | None = None) -> None:
+        self._keys = [(key.key.encode(), key) for key in api_keys]
+        self._anonymous = anonymous
+
+    def scope(self, headers: Mapping[str, str]) -> Scope:
+        key = self.key(headers)
+        tenant = key.tenant
+        named = headers.get(TENANT_HEADER)
+        if tenant is None:
+            if not named:
+                raise _HttpError(400, "invalid_request", "name the tenant in the Honeyguide-Tenant header")
+            tenant = named
+        elif named and named != tenant:
+            raise _HttpError(403, "forbidden", "this key belongs to another tenant")
+        user = headers.get(USER_HEADER)
+        if user:
+            if not key.acts_for_users:
+                raise _HttpError(403, "forbidden", "this key may not act for a user")
+            roles = tuple(role.strip() for role in headers.get(ROLES_HEADER, "").split(",") if role.strip())
+            principal = Principal(id=user, kind="user", roles=roles)
+        else:
+            principal = Principal(id=key.principal, kind="service", roles=key.roles)
+        try:
+            return Scope(tenant_id=tenant, principal=principal)
+        except ValidationError as exc:
+            raise _HttpError(400, "invalid_request", "the tenant or the user is not valid") from exc
+
+    def key(self, headers: Mapping[str, str]) -> ApiKey:
+        value = headers.get("authorization", "")
+        if value[:7].lower() == "bearer ":
+            token = value[7:].strip().encode()
+            found: ApiKey | None = None
+            for secret, key in self._keys:
+                # Every key is compared, so the time taken does not tell which one was close.
+                if hmac.compare_digest(token, secret) and found is None:
+                    found = key
+            if found is not None:
+                return found
+        elif not value and self._anonymous is not None:
+            return self._anonymous
+        raise _HttpError(
+            401, "unauthorized", "a valid bearer token is required", [(b"www-authenticate", b"Bearer")]
+        )
+
+
 # -- request bodies ------------------------------------------------------------------------------
 
 
@@ -258,8 +306,7 @@ class ApiApp:
         self.approvals = (
             store if isinstance(store, ApprovalStore) else ApprovalStore(runtime.db, runtime.clock)
         )
-        self._keys = [(key.key.encode(), key) for key in api_keys]
-        self._anonymous = anonymous
+        self._callers = _Callers(api_keys, anonymous)
         self.slack = slack
         self.dispatcher = dispatcher
         sending: list[Target] = [*webhooks, *([slack] if slack is not None else []), *targets]
@@ -342,44 +389,7 @@ class ApiApp:
         await send({"type": "http.response.body", "body": payload})
 
     def _caller(self, headers: Mapping[str, str]) -> Scope:
-        key = self._key(headers)
-        tenant = key.tenant
-        named = headers.get(TENANT_HEADER)
-        if tenant is None:
-            if not named:
-                raise _HttpError(400, "invalid_request", "name the tenant in the Honeyguide-Tenant header")
-            tenant = named
-        elif named and named != tenant:
-            raise _HttpError(403, "forbidden", "this key belongs to another tenant")
-        user = headers.get(USER_HEADER)
-        if user:
-            if not key.acts_for_users:
-                raise _HttpError(403, "forbidden", "this key may not act for a user")
-            roles = tuple(role.strip() for role in headers.get(ROLES_HEADER, "").split(",") if role.strip())
-            principal = Principal(id=user, kind="user", roles=roles)
-        else:
-            principal = Principal(id=key.principal, kind="service", roles=key.roles)
-        try:
-            return Scope(tenant_id=tenant, principal=principal)
-        except ValidationError as exc:
-            raise _HttpError(400, "invalid_request", "the tenant or the user is not valid") from exc
-
-    def _key(self, headers: Mapping[str, str]) -> ApiKey:
-        value = headers.get("authorization", "")
-        if value[:7].lower() == "bearer ":
-            token = value[7:].strip().encode()
-            found: ApiKey | None = None
-            for secret, key in self._keys:
-                # Every key is compared, so the time taken does not tell which one was close.
-                if hmac.compare_digest(token, secret) and found is None:
-                    found = key
-            if found is not None:
-                return found
-        elif not value and self._anonymous is not None:
-            return self._anonymous
-        raise _HttpError(
-            401, "unauthorized", "a valid bearer token is required", [(b"www-authenticate", b"Bearer")]
-        )
+        return self._callers.scope(headers)
 
     async def _raw(self, receive: _Receive) -> bytes:
         chunks: list[bytes] = []

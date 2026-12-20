@@ -12,6 +12,9 @@
 
 ``app`` is an ASGI application. ``honeyguide serve --app module:function`` runs it with
 uvicorn, which ``pip install "honeyguide[server]"`` installs.
+
+:class:`~honeyguide.server.mcp_proxy.MCPProxy` serves the tools of MCP servers to any MCP
+client, with every write governed; it needs ``pip install "honeyguide[mcp]"``.
 """
 
 from __future__ import annotations
@@ -32,6 +35,16 @@ from .webhooks import (
     sign_payload,
     verify_signature,
 )
+
+
+def __getattr__(name: str) -> object:
+    # The proxy needs the MCP SDK, which the rest of the package does not.
+    if name == "MCPProxy":
+        from .mcp_proxy import MCPProxy
+
+        return MCPProxy
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
 
 __all__ = [
     "EVENT_TYPES",

@@ -6,6 +6,7 @@ import click
 
 from .database import db_group
 from .evals import eval_group
+from .mcp_proxy import mcp_proxy_command
 from .ops import approvals_group, kill_switch_group
 from .prune import prune_command
 from .runs import replay_command, run_command, runs_group, signal_command, worker_command
@@ -25,6 +26,7 @@ for command in (
     signal_command,
     worker_command,
     serve_command,
+    mcp_proxy_command,
     approvals_group,
     kill_switch_group,
     replay_command,

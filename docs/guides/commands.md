@@ -200,6 +200,45 @@ module describes the routes, and builds the same service in your own code.
 | `--worker` | Execute runs in the same process, as `honeyguide worker` does. |
 | `--concurrency` | With `--worker`, the runs executed at a time. 8 by default. |
 
+## honeyguide mcp-proxy { #mcp-proxy }
+
+`honeyguide mcp-proxy` serves the tools of MCP servers to any MCP client, such as Claude
+Desktop, Claude Code or Cursor, with the action plane in front of every write. A read
+tool's call is passed through. A write tool's call is decided by policy, waits for a
+person's approval when the policy asks for it, and is sent once. It needs the MCP SDK,
+which `pip install "honeyguide[mcp]"` installs, and a proxy of yours: an `MCPProxy` in a
+module, named with `--proxy`.
+
+```python
+# governed.py
+from honeyguide.actions.mcp import MCPServer
+from honeyguide.server.mcp_proxy import MCPProxy
+
+proxy = MCPProxy([MCPServer("shop", command=["python", "shop_server.py"])], user="dana")
+```
+
+Over stdio, the client starts the command itself and talks to it on stdin and stdout, so
+it writes nothing else there; what it has to say goes to stderr. Calls act for the proxy's
+user. With `--http` it serves streamable HTTP at `/mcp`, and every request needs one of
+the proxy's `api_keys`, or the key in `HONEYGUIDE_API_KEY`, as a bearer token.
+
+```console
+$ honeyguide mcp-proxy --proxy governed:proxy --db sqlite:///governed.db
+MCP proxy honeyguide: serving over stdio for dana
+```
+
+Approvals are decided with `honeyguide approvals` on the same database, or on the page of
+`honeyguide serve`. A call that is approved while it waits answers with the tool's result;
+otherwise it answers that it waits, and the proxy's `honeyguide_action_status` tool tells
+the client later how it ended.
+
+| Option | Meaning |
+|---|---|
+| `--proxy` | Your proxy as `module:attribute`: an `MCPProxy`, or a function that returns one. Read from `HONEYGUIDE_MCP_PROXY` when not given. |
+| `--http` | Serve streamable HTTP instead of stdio. |
+| `--host` | With `--http`, the address to listen on. 127.0.0.1 by default. |
+| `--port` | With `--http`, the port. 8100 by default. |
+
 ## honeyguide runs { #runs }
 
 `honeyguide runs list` lists the runs of a tenant, the newest first.
