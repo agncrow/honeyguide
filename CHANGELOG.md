@@ -19,6 +19,25 @@ interfaces.
   raises `asyncio.CancelledError`, and nothing it does after the timeout is journaled.
 - Test a plain node with `SyncContext(LocalContext(...))`.
 
+### Hooks around model calls
+
+- `Runtime(model_hooks=[...])` runs code around every model call of every run: a
+  `ModelHook` sees the request before it is sent and the answer before the node gets it,
+  and can change both. Hooks run in order before the call and in reverse after it, and a
+  hook that raises stops the call before anything is sent. The journal holds the request
+  as the hooks left it and the answer as the model gave it, and a custom event
+  `model.hooks` names each hook that changed something, with what it noted. A model call
+  that a hook makes is journaled like any other and does not go through the hooks.
+  `LocalContext(model_hooks=[...])` runs them in tests.
+- `RedactPII()` replaces e-mail addresses, phone numbers and US social security numbers
+  in the messages with placeholders such as `[EMAIL_1]` before the model sees them, and
+  puts the values back into the answer, its tool calls and its structured output. Pass
+  `patterns=` for other kinds of data, and `restore=False` to keep the placeholders.
+- Fixed: retrying a failed run made again the call with the highest number in the failed
+  step. When a node ran calls side by side and one failed after a call with a higher
+  number had finished, the retry failed again at once. A retry now makes again the call
+  that failed last.
+
 ### Deletes, and actions that write several records
 
 - `Write.delete(record_id)` deletes a record. The preview reads the record and lists

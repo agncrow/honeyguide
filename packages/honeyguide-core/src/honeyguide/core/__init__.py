@@ -69,6 +69,7 @@ from .errors import (
 )
 from .graph import END, START, Command, CompiledGraph, Escalate, Graph, Send, Stop
 from .handoff import Handoff, HandoffEnvelope
+from .hooks import ModelCall, ModelHook, RedactPII
 from .ids import new_id, stable_id
 from .journal import CallKind, EventType, JournalEvent, RunRecord, RunStatus
 from .jsonschema import extract_json, schema_errors
@@ -187,8 +188,10 @@ __all__ = [
     "MemoryWrite",
     "MemoryWriteResult",
     "Message",
+    "ModelCall",
     "ModelDelta",
     "ModelGateway",
+    "ModelHook",
     "ModelRequest",
     "ModelRequirements",
     "ModelResponse",
@@ -205,6 +208,7 @@ __all__ = [
     "QualityStore",
     "RateLimitedError",
     "Record",
+    "RedactPII",
     "Redactor",
     "Reducer",
     "ReplayDivergenceError",

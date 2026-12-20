@@ -309,6 +309,39 @@ async def test_a_call_in_flight_beside_one_that_fails_is_finished_before_the_nod
     assert calls == ["a started", "a done"]
 
 
+async def test_a_retry_makes_again_the_call_that_failed_even_when_a_later_numbered_call_finished(
+    runtime: Runtime,
+) -> None:
+    calls: list[str] = []
+    fetch = slow_step(calls)
+    records: dict[str, str] = {}
+
+    @step
+    async def look_up(key: str) -> str:
+        await asyncio.sleep(0.1)  # fails after the call beside it, which has the higher number, is done
+        if key not in records:
+            raise ValueError("no such record")
+        return records[key]
+
+    async def work(ctx: Context, state: State) -> dict[str, Any]:
+        found, fetched = await asyncio.gather(ctx.step(look_up, "b"), ctx.step(fetch, "a"))
+        return {"notes": [found, fetched]}
+
+    runtime.register(single("failure-numbered-first", work))
+    failed = await runtime.run("failure-numbered-first", {}, scope=SCOPE)
+    assert failed.status is RunStatus.FAILED
+    types = [event.type for event in (await runtime.trace(failed.run_id)).events]
+    assert types.index("call.completed") < types.index("call.failed")
+
+    records["b"] = "B"
+    assert await runtime.retry(failed.run_id)
+    final = await runtime.drive(failed.run_id)
+
+    assert final.status is RunStatus.COMPLETED
+    assert final.result == {"notes": ["B", "A"]}
+    assert calls == ["a started", "a done"]
+
+
 async def test_the_time_limit_of_a_node_covers_the_wait_for_its_calls(runtime: Runtime) -> None:
     calls: list[str] = []
 

@@ -45,6 +45,7 @@ from honeyguide.core.errors import (
     UncertainOutcomeError,
 )
 from honeyguide.core.handoff import Handoff
+from honeyguide.core.hooks import ModelHook, call_with_hooks
 from honeyguide.core.ids import stable_id
 from honeyguide.core.journal import CallKind, EventType, JournalEvent, RunRecord
 from honeyguide.core.llm import CallContext, ModelGateway, ModelRequest, ModelResponse
@@ -140,6 +141,7 @@ class Services:
     memory: ContextProvider | None = None
     connectors: dict[str, Connector] = field(default_factory=dict)
     redactor: Redactor = field(default_factory=Redactor)
+    model_hooks: tuple[ModelHook, ...] = ()
 
 
 class ParkRequest(BaseException):
@@ -196,16 +198,19 @@ class VisitMemo:
     started_ts: float | None = None
     starts: int = 0
     emitted: set[int] = field(default_factory=set)
+    last_failed: int | None = None
+    """The call that failed last, the one an operator's retry makes again. Not always the
+    call with the highest number: calls that run at the same time, or a model hook's own
+    model call, finish out of order."""
 
     def apply_retry(self) -> None:
         """An operator asked for the run to be retried: forget the failure that stopped it."""
         if self.completed is not None:
             return
         self.failed = False
-        if self.calls:
-            last = self.calls[max(self.calls)]
-            if last.status == "failed":
-                del self.calls[last.call]
+        last = self.calls.get(self.last_failed) if self.last_failed is not None else None
+        if last is not None and last.status == "failed":
+            del self.calls[last.call]
         for call in self.calls.values():
             if call.status == "started":
                 call.force = True
@@ -283,6 +288,7 @@ class Memo:
                     call.status = "failed"
                     call.error = dict(payload.get("error") or {})
                     call.ts = event.ts
+                    visit.last_failed = call.call
         return memo
 
 
@@ -825,10 +831,22 @@ class RunContext(Context):
 
     async def model(self, request: ModelRequest) -> ModelResponse:
         seq = self._v.next_call()
-        env = self._env
-        gateway = env.services.model
+        gateway = self._env.services.model
         if gateway is None:
             raise ConfigurationError("this runtime has no model gateway; pass model=... to Runtime")
+        hooks = self._env.services.model_hooks
+        if not hooks:
+            return await self._model(seq, gateway, request)
+        # The journal holds the request as the hooks left it and the answer as the model gave it.
+        response, effects = await call_with_hooks(
+            self, request, hooks, lambda sent: self._model(seq, gateway, sent)
+        )
+        if effects:
+            await self.emit("model.hooks", {"call": seq, "hooks": effects})
+        return response
+
+    async def _model(self, seq: int, gateway: ModelGateway, request: ModelRequest) -> ModelResponse:
+        env = self._env
         payload = request.model_dump(mode="json", exclude_defaults=True)
         context = CallContext(
             run_id=self.run_id,

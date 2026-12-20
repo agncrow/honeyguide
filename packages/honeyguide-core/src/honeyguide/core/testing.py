@@ -41,6 +41,7 @@ from .context import Context, RunMode, TaintCell
 from .db import Database, SqliteDatabase
 from .errors import ConfigurationError, NotFoundError
 from .handoff import Handoff
+from .hooks import ModelHook, call_with_hooks, checked_hooks
 from .ids import stable_id
 from .llm import (
     CallContext,
@@ -196,6 +197,7 @@ class LocalContext(Context):
         mode: RunMode = "live",
         taint: Provenance | None = None,
         signals: Mapping[str, Any] | None = None,
+        model_hooks: Sequence[ModelHook] = (),
     ) -> None:
         self.run_id = "run_local"
         self.workflow = workflow
@@ -207,6 +209,7 @@ class LocalContext(Context):
         self.handoff = handoff
         self._taint_cell = TaintCell(taint)
         self._model = model
+        self._model_hooks = checked_hooks(model_hooks)
         self._actions = actions
         self._memory = memory
         self._connectors = dict(connectors or {})
@@ -236,6 +239,15 @@ class LocalContext(Context):
         if self._model is None:
             raise ConfigurationError("LocalContext has no model; pass model=ScriptedModel(...)")
         self._next()
+        if not self._model_hooks:
+            return await self._complete(request)
+        response, effects = await call_with_hooks(self, request, self._model_hooks, self._complete)
+        if effects:
+            await self.emit("model.hooks", {"call": self._counter, "hooks": effects})
+        return response
+
+    async def _complete(self, request: ModelRequest) -> ModelResponse:
+        assert self._model is not None
         response: ModelResponse = await self._model.complete(
             request,
             scope=self.scope,

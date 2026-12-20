@@ -39,6 +39,7 @@ from honeyguide.core.errors import (
     ValidationFailedError,
 )
 from honeyguide.core.graph import CompiledGraph, Graph
+from honeyguide.core.hooks import ModelHook, checked_hooks
 from honeyguide.core.ids import new_id
 from honeyguide.core.journal import EventType, JournalEvent, RunRecord, RunStatus
 from honeyguide.core.llm import ModelGateway
@@ -93,6 +94,10 @@ class Runtime:
     name builds a router for that one model with :meth:`Router.for_model
     <honeyguide.routing.Router.for_model>`, and :meth:`close` closes it.
 
+    ``model_hooks`` see every model call of every run: each request before it is sent and
+    each answer before the node gets it. :class:`~honeyguide.core.hooks.RedactPII`, for
+    example, keeps personal data away from the model. See :mod:`honeyguide.core.hooks`.
+
     :meth:`open` is the short way to build one: ``await Runtime.open()`` keeps the runs in
     the SQLite file ``honeyguide.db`` and creates its tables, so a script needs no
     database server and no set-up step.
@@ -109,6 +114,7 @@ class Runtime:
         clock: Clock | None = None,
         settings: RuntimeSettings | None = None,
         redactor: Redactor | None = None,
+        model_hooks: Sequence[ModelHook] = (),
         migrations: Sequence[MigrationSet] = (),
     ) -> None:
         self.db = db
@@ -128,6 +134,7 @@ class Runtime:
             memory=memory,
             connectors=dict(connectors or {}),
             redactor=redactor or Redactor(),
+            model_hooks=checked_hooks(model_hooks),
         )
         self.replays: dict[str, ReplaySource] = {}
         self.engine = Engine(self.services, self.registry, self.replays)
