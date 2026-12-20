@@ -2895,6 +2895,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#honeyguide.actions.registry.Write.call" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        call
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -5102,6 +5113,17 @@
     <span class="md-ellipsis">
       
         create
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.actions.registry.Write.call" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        call
       
     </span>
   </a>
@@ -7536,7 +7558,7 @@ parameter schema. Its docstring becomes the description shown to models.</p>
 
 <a href="#honeyguide.actions.registry.Write" class="headerlink" title="Permanent link">&para;</a></h2>
 <div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">Write</span><span class="p">(</span>
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">operation</span><span class="p">:</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">"update"</span><span class="p">,</span> <span class="s2">"create"</span><span class="p">],</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">operation</span><span class="p">:</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">"update"</span><span class="p">,</span> <span class="s2">"create"</span><span class="p">,</span> <span class="s2">"call"</span><span class="p">],</span>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    <span class="n">record_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>    <span class="n">changes</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span>
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="p">)</span>
@@ -7547,6 +7569,7 @@ parameter schema. Its docstring becomes the description shown to models.</p>
 
 
         <p>The write an action wants to make: which record, and which field values.</p>
+<p>For a call, <code>changes</code> holds the arguments and there is no record.</p>
 
 
 
@@ -7616,6 +7639,32 @@ parameter schema. Its docstring becomes the description shown to models.</p>
 
         <p>Create a record. Choose <code>record_id</code> yourself when the target allows it: a create
 with a known id can be checked after a lost response.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="honeyguide.actions.registry.Write.call" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">call</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-classmethod"><code>classmethod</code></small>
+  </span>
+
+<a href="#honeyguide.actions.registry.Write.call" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">call</span><span class="p">(</span><span class="n">arguments</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Write</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Run an operation that leaves no record to read back, such as a tool on an MCP
+server. The action's <code>object_type</code> names the operation. The target's connector
+must be a <code>CallConnector</code>.</p>
 
 
     </div>
