@@ -179,6 +179,8 @@ async def test_a_quorum_counts_people_not_votes(store: ApprovalStore) -> None:
 
     partial = await store.approve("apr_1", scope=DANA)
     assert partial.status is ApprovalStatus.PENDING and partial.remaining == 1 and partial.decided_at is None
+    assert await store.inbox(DANA) == [], "it waits for someone else now"
+    assert [r.approval_id for r in await store.inbox(ERIN)] == ["apr_1"]
     with pytest.raises(ApprovalError, match="dana has already decided"):
         await store.approve("apr_1", scope=DANA)
     with pytest.raises(ApprovalError, match="dana has already decided"):

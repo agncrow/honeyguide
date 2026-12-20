@@ -39,24 +39,45 @@ Events and approvals:
 * ``GET /v1/approvals/{approval_id}``: one request, with the exact change.
 * ``POST /v1/approvals/{approval_id}/approve`` and ``.../reject``: body ``comment``, and
   ``diff_hash`` to make sure the change approved is the one the person was shown.
+* ``POST /v1/slack/interactions``: where Slack sends the presses of Approve and Reject
+  in its messages, when the service has :class:`~honeyguide.server.SlackApprovals`.
+  Slack signs these calls, so they need no key.
+* ``GET /v1/me``: the tenant and the principal a request with the key acts as.
 * ``GET /v1/health``: ``{"status": "ok"}``, without a key.
 
 Errors come back as ``{"error": {"type": ..., "message": ...}}`` with a fitting status.
+A browser request from another site is refused, so a page elsewhere cannot use the
+sign-in of a proxy in front of the service.
+
+``GET /inbox`` serves the approvals page, where a person decides the requests waiting
+for them. Each shows what the agent wants to do, why a person must decide, the exact change
+field by field, and the agent's own reason, marked as not checked. Approve and Reject send
+the hash of the change shown, so a change that moved meanwhile is not decided.
+
+A person signs in with a key of their own, such as
+``ApiKey(key, tenant="acme", principal="dana", roles=("approver",))``. The page keeps it in
+the browser tab and forgets it when the tab is closed. Behind a sign-in proxy that adds a
+front-end key (``acts_for_users``) and the ``Honeyguide-User`` and ``Honeyguide-Roles``
+headers, replacing any the browser sent, the page needs no key. ``approvals_page=False``
+turns the page off.
 """
 
 from __future__ import annotations
 
 import asyncio
 import contextlib
+import functools
 import hmac
 import json
 import logging
 import re
 from collections.abc import Awaitable, Callable, Collection, Mapping, MutableMapping, Sequence
 from dataclasses import dataclass, field
+from importlib import resources
 from typing import Any, Literal, TypeVar
 from urllib.parse import parse_qs
 
+import httpx
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from honeyguide.actions import ApprovalError, ApprovalRequest, ApprovalStatus, ApprovalStore
@@ -81,7 +102,8 @@ from honeyguide.core.provenance import TrustLevel
 from honeyguide.core.scope import Principal, Scope
 from honeyguide.runtime import Runtime
 
-from .webhooks import Webhook, WebhookDispatcher
+from .slack import APPROVE, REJECT, SlackApprovals
+from .webhooks import Target, Webhook, WebhookDispatcher
 
 __all__ = ["ApiApp", "ApiKey", "api_app"]
 
@@ -222,7 +244,9 @@ class ApiApp:
         api_keys: Sequence[ApiKey],
         anonymous: ApiKey | None = None,
         webhooks: Sequence[Webhook] = (),
+        slack: SlackApprovals | None = None,
         dispatcher: WebhookDispatcher | None = None,
+        approvals_page: bool = True,
         max_body_bytes: int = 1024 * 1024,
         poll_interval: float = 0.25,
         heartbeat: float = 15.0,
@@ -235,9 +259,13 @@ class ApiApp:
         )
         self._keys = [(key.key.encode(), key) for key in api_keys]
         self._anonymous = anonymous
+        self.slack = slack
         self.dispatcher = dispatcher
-        if self.dispatcher is None and webhooks:
-            self.dispatcher = WebhookDispatcher(runtime.db, webhooks, clock=runtime.clock)
+        targets: list[Target] = [*webhooks, *([slack] if slack is not None else [])]
+        if self.dispatcher is None and targets:
+            self.dispatcher = WebhookDispatcher(runtime.db, targets, clock=runtime.clock)
+        self._http: httpx.AsyncClient | None = None
+        self._approvals_page = approvals_page
         self._max_body = max_body_bytes
         self._poll_interval = poll_interval
         self._heartbeat = heartbeat
@@ -262,6 +290,9 @@ class ApiApp:
             self._dispatching = None
         if self.dispatcher is not None:
             await self.dispatcher.aclose()
+        if self._http is not None:
+            await self._http.aclose()
+            self._http = None
 
     async def __call__(self, scope: _AsgiScope, receive: _Receive, send: _Send) -> None:
         if scope["type"] == "lifespan":
@@ -349,7 +380,7 @@ class ApiApp:
             401, "unauthorized", "a valid bearer token is required", [(b"www-authenticate", b"Bearer")]
         )
 
-    async def _read(self, receive: _Receive) -> dict[str, Any]:
+    async def _raw(self, receive: _Receive) -> bytes:
         chunks: list[bytes] = []
         size = 0
         while True:
@@ -362,8 +393,10 @@ class ApiApp:
                 raise _HttpError(413, "invalid_request", f"the body is larger than {self._max_body} bytes")
             chunks.append(chunk)
             if not message.get("more_body"):
-                break
-        raw = b"".join(chunks).strip()
+                return b"".join(chunks)
+
+    async def _read(self, receive: _Receive) -> dict[str, Any]:
+        raw = (await self._raw(receive)).strip()
         if not raw:
             return {}
         try:
@@ -417,6 +450,17 @@ class ApiApp:
         if handler is _health:
             await self._json(send, 200, {"status": "ok"})
             return
+        if handler is _page:
+            await self._page(path, send)
+            return
+        if handler is _slack:
+            await self._slack_interaction(headers, receive, send)
+            return
+        # Browsers say where a request comes from. One from another site could ride on
+        # the sign-in of a proxy in front of the service, so it is refused; clients other
+        # than browsers do not send the header.
+        if headers.get("sec-fetch-site", "same-origin") not in ("same-origin", "none"):
+            raise _HttpError(403, "forbidden", "requests from other sites are refused")
         call = _Call(
             method=method,
             params=params,
@@ -438,6 +482,48 @@ class ApiApp:
             return
         if answer is not None:
             await self._json(send, answer[0], answer[1])
+
+    async def me(self, call: _Call) -> tuple[int, Any]:
+        principal = call.caller.principal
+        return 200, {
+            "tenant": call.caller.tenant_id,
+            "principal": {"id": principal.id, "kind": principal.kind, "roles": list(principal.roles)},
+        }
+
+    # -- the approvals page -------------------------------------------------------------------
+
+    async def _page(self, path: str, send: _Send) -> None:
+        if not self._approvals_page:
+            raise _HttpError(404, "not_found", f"there is nothing at {path}")
+        if path.endswith("/"):
+            # A relative address keeps any prefix the service is served under.
+            await send(
+                {
+                    "type": "http.response.start",
+                    "status": 308,
+                    "headers": [(b"location", b"../inbox"), (b"content-length", b"0")],
+                }
+            )
+            await send({"type": "http.response.body", "body": b""})
+            return
+        name, content_type = _PAGE_FILES[path.removeprefix("/inbox").lstrip("/")]
+        body = _page_file(name)
+        await send(
+            {
+                "type": "http.response.start",
+                "status": 200,
+                "headers": [
+                    (b"content-type", content_type),
+                    (b"content-length", str(len(body)).encode()),
+                    (b"cache-control", b"no-store"),
+                    (b"content-security-policy", _PAGE_POLICY),
+                    (b"x-content-type-options", b"nosniff"),
+                    (b"x-frame-options", b"DENY"),
+                    (b"referrer-policy", b"no-referrer"),
+                ],
+            }
+        )
+        await send({"type": "http.response.body", "body": body})
 
     # -- runs -------------------------------------------------------------------------------
 
@@ -647,9 +733,135 @@ class ApiApp:
             # The decision is recorded; the worker's next round continues the write.
             logger.exception("the action plane's round after a decision failed")
 
+    # -- Slack --------------------------------------------------------------------------------
+
+    def _slack_client(self, slack: SlackApprovals) -> httpx.AsyncClient:
+        if slack.client is not None:
+            return slack.client
+        if self._http is None:
+            self._http = httpx.AsyncClient()
+        return self._http
+
+    async def _slack_interaction(self, headers: Mapping[str, str], receive: _Receive, send: _Send) -> None:
+        slack = self.slack
+        if slack is None:
+            raise _HttpError(404, "not_found", "this service does not take Slack interactions")
+        raw = await self._raw(receive)
+        signed = slack.verify(
+            raw,
+            timestamp=headers.get("x-slack-request-timestamp", ""),
+            signature=headers.get("x-slack-signature", ""),
+            now=self.runtime.clock.now(),
+        )
+        if not signed:
+            raise _HttpError(401, "unauthorized", "the request is not signed by Slack")
+        try:
+            payload = json.loads(parse_qs(raw.decode())["payload"][0])
+        except (KeyError, IndexError, ValueError, UnicodeDecodeError) as exc:
+            raise _HttpError(400, "invalid_request", "the request has no interaction payload") from exc
+        # Slack wants an answer within three seconds, so the press is answered first and
+        # handled after.
+        await send({"type": "http.response.start", "status": 200, "headers": [(b"content-length", b"0")]})
+        await send({"type": "http.response.body", "body": b""})
+        try:
+            await self._slack_actions(slack, payload)
+        except Exception:
+            logger.exception("a Slack interaction failed")
+
+    async def _slack_actions(self, slack: SlackApprovals, payload: dict[str, Any]) -> None:
+        if not isinstance(payload, dict) or payload.get("type") != "block_actions":
+            return
+        client = self._slack_client(slack)
+        user_id = str((payload.get("user") or {}).get("id") or "")
+        response_url = payload.get("response_url")
+        container = payload.get("container") or {}
+        channel = container.get("channel_id") or (payload.get("channel") or {}).get("id")
+        ts = container.get("message_ts")
+
+        async def tell(text: str) -> None:
+            """A message only the person who pressed the button sees."""
+            if isinstance(response_url, str) and response_url.startswith("https://"):
+                await client.post(
+                    response_url,
+                    json={"response_type": "ephemeral", "replace_original": False, "text": text},
+                    timeout=slack.timeout,
+                )
+
+        async def refresh(request: ApprovalRequest) -> None:
+            if channel and ts:
+                await slack.call(
+                    client, "chat.update", {"channel": channel, "ts": ts, **slack.render(request)}
+                )
+
+        for action in payload.get("actions") or []:
+            if not isinstance(action, dict) or action.get("action_id") not in (APPROVE, REJECT):
+                continue
+            try:
+                value = json.loads(action.get("value") or "{}")
+                approval_id = str(value["approval_id"])
+                shown_hash = str(value["diff_hash"])
+            except (ValueError, KeyError, TypeError):
+                continue
+            principal = await slack.principal(user_id)
+            if principal is None:
+                await tell(
+                    "Honeyguide does not know you yet, so you cannot decide this request. Ask to be added."
+                )
+                continue
+            try:
+                request = await self.approvals.get(approval_id, tenant_id=slack.tenant)
+            except NotFoundError:
+                await tell("This request no longer exists.")
+                continue
+            if shown_hash != request.diff_hash:
+                await tell("The change is no longer the one this message shows, so nothing was decided.")
+                continue
+            if request.status.final:
+                await tell(f"This request is already {request.status.value}.")
+                await refresh(request)
+                continue
+            try:
+                decided = await self.approvals.decide(
+                    approval_id,
+                    scope=Scope(tenant_id=slack.tenant, principal=principal),
+                    approve=action["action_id"] == APPROVE,
+                    comment="in Slack",
+                )
+            except ApprovalError as exc:
+                await tell(f"Nothing was decided: {exc}.")
+                continue
+            await refresh(decided)
+            await self._continue_writes()
+
 
 async def _health(app: ApiApp, call: _Call) -> None:  # pragma: no cover - answered in _handle
     return None
+
+
+async def _slack(app: ApiApp, call: _Call) -> None:  # pragma: no cover - answered in _handle
+    return None
+
+
+async def _page(app: ApiApp, call: _Call) -> None:  # pragma: no cover - answered in _handle
+    return None
+
+
+_PAGE_FILES = {
+    "": ("inbox.html", b"text/html; charset=utf-8"),
+    "app.js": ("inbox.js", b"text/javascript; charset=utf-8"),
+    "app.css": ("inbox.css", b"text/css; charset=utf-8"),
+}
+# The page runs only its own script and style, talks only to this service, and cannot be
+# framed by another site.
+_PAGE_POLICY = (
+    b"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
+    b"img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+)
+
+
+@functools.cache
+def _page_file(name: str) -> bytes:
+    return (resources.files("honeyguide.server") / "static" / name).read_bytes()
 
 
 def _route(path: str) -> re.Pattern[str]:
@@ -658,6 +870,9 @@ def _route(path: str) -> re.Pattern[str]:
 
 _ROUTES: list[tuple[str, re.Pattern[str], _Handler]] = [
     ("GET", _route("/v1/health"), _health),
+    ("GET", re.compile(r"^/inbox(?:/|/app\.js|/app\.css)?$"), _page),
+    ("POST", _route("/v1/slack/interactions"), _slack),
+    ("GET", _route("/v1/me"), ApiApp.me),
     ("POST", _route("/v1/runs"), ApiApp.start_run),
     ("GET", _route("/v1/runs"), ApiApp.list_runs),
     ("GET", _route("/v1/runs/{run_id}"), ApiApp.get_run),
@@ -726,6 +941,8 @@ def api_app(
     plane: Any = None,
     api_keys: Collection[ApiKey | str] = (),
     webhooks: Sequence[Webhook] = (),
+    slack: SlackApprovals | None = None,
+    approvals_page: bool = True,
     allow_anonymous: bool = False,
     max_body_bytes: int = 1024 * 1024,
 ) -> ApiApp:
@@ -742,6 +959,9 @@ def api_app(
       when not given. Approvals are decided through it, so a decided write goes on at once.
     * ``webhooks``: where to send notifications. The application sends them while it runs,
       from a :class:`~honeyguide.server.WebhookDispatcher`.
+    * ``slack``: ask for approvals in a Slack channel, with buttons to decide them. See
+      :class:`~honeyguide.server.SlackApprovals`.
+    * ``approvals_page``: serve the approvals page at ``/inbox`` (see the module).
     * ``allow_anonymous``: serve requests without a key, as the service principal
       ``anonymous`` of the ``default`` tenant. Only for a test, or a network you control.
 
@@ -762,5 +982,7 @@ def api_app(
         api_keys=keys,
         anonymous=anonymous,
         webhooks=webhooks,
+        slack=slack,
+        approvals_page=approvals_page,
         max_body_bytes=max_body_bytes,
     )

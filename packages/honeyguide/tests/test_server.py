@@ -321,6 +321,64 @@ async def test_a_person_approves_the_exact_change_and_rejects_the_next(
     assert (await client.get("/v1/approvals", params={"status": "maybe"})).status_code == 400
 
 
+# -- the approvals page ----------------------------------------------------------------------------
+
+
+async def test_the_approvals_page_is_served_with_a_strict_policy_and_can_be_turned_off(
+    app: App, client: httpx.AsyncClient
+) -> None:
+    page = await client.get("/inbox", headers={"authorization": ""})
+    assert page.status_code == 200
+    assert page.headers["content-type"] == "text/html; charset=utf-8"
+    policy = page.headers["content-security-policy"]
+    assert (
+        "default-src 'none'" in policy
+        and "script-src 'self'" in policy
+        and "frame-ancestors 'none'" in policy
+    )
+    assert (page.headers["x-frame-options"], page.headers["x-content-type-options"]) == ("DENY", "nosniff")
+    assert '<script src="inbox/app.js" defer></script>' in page.text
+    assert "<script>" not in page.text and "style=" not in page.text, "the policy allows no inline code"
+    script = await client.get("/inbox/app.js", headers={"authorization": ""})
+    assert script.headers["content-type"] == "text/javascript; charset=utf-8"
+    assert "innerHTML" not in script.text, "request contents are shown as text only"
+    style = await client.get("/inbox/app.css", headers={"authorization": ""})
+    assert style.headers["content-type"] == "text/css; charset=utf-8"
+    slash = await client.get("/inbox/", headers={"authorization": ""})
+    assert (slash.status_code, slash.headers["location"]) == (308, "../inbox")
+    assert (await client.get("/inbox/other.js")).status_code == 404
+    assert (await client.post("/inbox")).status_code == 405
+
+    without = api_app(app.runtime, api_keys=[KEY], approvals_page=False)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=without), base_url="http://t") as http:
+        assert (await http.get("/inbox")).status_code == 404
+
+
+async def test_the_page_learns_who_signed_in_and_other_sites_are_refused(client: httpx.AsyncClient) -> None:
+    assert (await client.get("/v1/me")).json() == {
+        "tenant": "acme",
+        "principal": {"id": "api", "kind": "service", "roles": []},
+    }
+    assert (await client.get("/v1/me", headers=as_dana())).json() == {
+        "tenant": "acme",
+        "principal": {"id": "dana", "kind": "user", "roles": ["approver"]},
+    }
+    assert (await client.get("/v1/me", headers={"authorization": ""})).status_code == 401
+
+    same = await client.get("/v1/approvals", headers={"sec-fetch-site": "same-origin"})
+    assert same.status_code == 200
+    for site in ("cross-site", "same-site"):
+        refused = await client.post(
+            "/v1/approvals/apr_1/approve", json={}, headers={**as_dana(), "sec-fetch-site": site}
+        )
+        assert (refused.status_code, refused.json()["error"]["message"]) == (
+            403,
+            "requests from other sites are refused",
+        )
+    # A link to the page from Slack or an email is a navigation from another site: it opens.
+    assert (await client.get("/inbox", headers={"sec-fetch-site": "cross-site"})).status_code == 200
+
+
 # -- honeyguide serve ------------------------------------------------------------------------------
 
 
@@ -379,11 +437,14 @@ def test_honeyguide_serve_answers_on_a_port_and_executes_runs_with_worker(tmp_pa
             assert time.monotonic() < deadline, "the run did not finish"
             time.sleep(0.1)
         assert httpx.get(f"{base}/v1/runs", headers={"authorization": "Bearer nope"}).status_code == 401
+        page = httpx.get(f"{base}/inbox")
+        assert (page.status_code, page.headers["content-type"]) == (200, "text/html; charset=utf-8")
     finally:
         process.send_signal(signal.SIGINT)
         output = process.communicate(timeout=30)[0]
     assert process.returncode == 0, output
     assert f"serving lead-assignment for tenant acme on http://127.0.0.1:{port}" in output
+    assert f"approvals page at http://127.0.0.1:{port}/inbox" in output
     assert output.rstrip().endswith("stopped")
 
 

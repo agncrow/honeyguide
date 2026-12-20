@@ -1,4 +1,4 @@
-"""Database schema for the HTTP service: webhook deliveries and where the scans stand."""
+"""Database schema for the HTTP service: webhook deliveries, where the scans stand, Slack messages."""
 
 from __future__ import annotations
 
@@ -37,6 +37,21 @@ SERVER_MIGRATIONS = MigrationSet(
                     source TEXT PRIMARY KEY,
                     position DOUBLE PRECISION NOT NULL,
                     floor DOUBLE PRECISION NOT NULL
+                )
+                """,
+            ),
+        ),
+        Migration(
+            version=2,
+            name="slack_messages",
+            statements=(
+                """
+                CREATE TABLE IF NOT EXISTS hg_slack_messages (
+                    approval_id TEXT NOT NULL,
+                    channel TEXT NOT NULL,
+                    ts TEXT NOT NULL,
+                    posted_at DOUBLE PRECISION NOT NULL,
+                    PRIMARY KEY (approval_id, channel)
                 )
                 """,
             ),

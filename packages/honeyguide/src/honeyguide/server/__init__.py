@@ -1,4 +1,4 @@
-"""Honeyguide over HTTP: runs, run events and approvals, and webhooks to other systems.
+"""Honeyguide over HTTP: runs, run events and approvals, webhooks, and approvals in Slack.
 
 ::
 
@@ -18,17 +18,31 @@ from __future__ import annotations
 
 from .app import ApiApp, ApiKey, api_app
 from .schema import SERVER_MIGRATIONS
-from .webhooks import EVENT_TYPES, Webhook, WebhookDispatcher, WebhookTick, sign_payload, verify_signature
+from .slack import SlackApprovals, slack_signature
+from .webhooks import (
+    EVENT_TYPES,
+    Delivery,
+    Target,
+    Webhook,
+    WebhookDispatcher,
+    WebhookTick,
+    sign_payload,
+    verify_signature,
+)
 
 __all__ = [
     "EVENT_TYPES",
     "SERVER_MIGRATIONS",
     "ApiApp",
     "ApiKey",
+    "Delivery",
+    "SlackApprovals",
+    "Target",
     "Webhook",
     "WebhookDispatcher",
     "WebhookTick",
     "api_app",
     "sign_payload",
+    "slack_signature",
     "verify_signature",
 ]

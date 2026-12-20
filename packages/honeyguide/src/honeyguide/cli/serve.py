@@ -1,4 +1,4 @@
-"""``honeyguide serve``: the HTTP API for runs and approvals, with webhooks."""
+"""``honeyguide serve``: the HTTP API for runs and approvals, with webhooks and Slack."""
 
 from __future__ import annotations
 
@@ -64,10 +64,12 @@ def serve_command(
 ) -> None:
     """Serve the HTTP API: start and follow runs, decide approvals, send webhooks.
 
-    Requests must carry the key in HONEYGUIDE_API_KEY as a bearer token. Webhooks come
-    from a 'webhooks' list on your application, and from HONEYGUIDE_WEBHOOK_URL with
-    HONEYGUIDE_WEBHOOK_SECRET. The routes are described in the honeyguide.server module.
-    Needs uvicorn: pip install "honeyguide[server]".
+    Requests must carry the key in HONEYGUIDE_API_KEY as a bearer token, or one of the
+    keys in an 'api_keys' list on your application, such as a key for each person who
+    decides on the approvals page at /inbox. Webhooks come from a 'webhooks' list on your
+    application, and from HONEYGUIDE_WEBHOOK_URL with HONEYGUIDE_WEBHOOK_SECRET; approvals
+    go to Slack when it has a 'slack' attribute. The routes are described in the
+    honeyguide.server module. Needs uvicorn: pip install "honeyguide[server]".
     """
     try:
         import uvicorn
@@ -84,8 +86,9 @@ def serve_command(
             service = api_app(
                 app.runtime,
                 plane=app.plane,
-                api_keys=[ApiKey(key, tenant=tenant)],
+                api_keys=[ApiKey(key, tenant=tenant), *(getattr(app.app, "api_keys", None) or [])],
                 webhooks=_webhooks(app.app),
+                slack=getattr(app.app, "slack", None),
             )
             server = uvicorn.Server(
                 uvicorn.Config(service, host=host, port=port, lifespan="on", log_level="info")
@@ -95,7 +98,10 @@ def serve_command(
             sweeps = worker and app.plane is not None and hasattr(app.plane, "sweep_forever")
             sweeper = asyncio.create_task(app.plane.sweep_forever()) if sweeps else None
             names = ", ".join(sorted(app.runtime.registry.workflows())) or "no workflows"
-            say(f"serving {names} for tenant {tenant} on http://{host}:{port}. Stop it with Ctrl-C.")
+            say(
+                f"serving {names} for tenant {tenant} on http://{host}:{port}, with the approvals "
+                f"page at http://{host}:{port}/inbox. Stop it with Ctrl-C."
+            )
             try:
                 await server.serve()
             finally:

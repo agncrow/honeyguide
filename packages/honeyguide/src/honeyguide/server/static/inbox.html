@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Approvals · Honeyguide</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="inbox/app.css">
+  <script src="inbox/app.js" defer></script>
+</head>
+<body>
+  <header class="bar">
+    <h1>Approvals</h1>
+    <div class="who">
+      <span id="who"></span>
+      <button id="sign-out" type="button" class="quiet" hidden>Sign out</button>
+    </div>
+  </header>
+
+  <main>
+    <section id="sign-in" class="panel" hidden>
+      <form id="key-form" autocomplete="off">
+        <label for="key">Your Honeyguide key</label>
+        <input id="key" name="key" type="password" spellcheck="false" required>
+        <button type="submit">Sign in</button>
+        <p class="hint">The key stays in this browser tab and is forgotten when you close it.</p>
+        <p id="sign-in-error" class="error" role="alert"></p>
+      </form>
+    </section>
+
+    <section id="inbox" hidden>
+      <div class="toolbar">
+        <p id="count" aria-live="polite"></p>
+        <span id="updated" class="hint"></span>
+        <button id="refresh" type="button" class="quiet">Refresh</button>
+      </div>
+      <p id="notice" role="status"></p>
+      <ol id="requests"></ol>
+      <p id="empty" class="panel" hidden>Nothing is waiting for you.</p>
+    </section>
+
+    <noscript><p class="panel">This page needs JavaScript.</p></noscript>
+  </main>
+</body>
+</html>

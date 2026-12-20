@@ -1,0 +1,347 @@
+/* The approvals page of a Honeyguide service. */
+
+:root {
+  color-scheme: light dark;
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --text: #1c2026;
+  --muted: #5d6673;
+  --line: #dde1e7;
+  --accent: #1f6feb;
+  --approve: #1a7f37;
+  --reject: #c62828;
+  --low: #5d6673;
+  --medium: #9a6700;
+  --high: #c62828;
+  --critical: #8e1a1a;
+  --before: #fdecec;
+  --after: #e8f5ec;
+  --radius: 10px;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111418;
+    --surface: #1a1f25;
+    --text: #e6e9ee;
+    --muted: #9aa4b2;
+    --line: #2d343d;
+    --accent: #58a6ff;
+    --approve: #3fb950;
+    --reject: #f85149;
+    --low: #9aa4b2;
+    --medium: #d29922;
+    --high: #f85149;
+    --critical: #ff7b72;
+    --before: #3a1d1f;
+    --after: #17321f;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem 1.25rem;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+
+.bar h1 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.who {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  color: var(--muted);
+}
+
+main {
+  max-width: 52rem;
+  margin: 0 auto;
+  padding: 1.25rem;
+}
+
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 1.25rem;
+}
+
+#key-form {
+  display: grid;
+  gap: 0.5rem;
+  max-width: 26rem;
+}
+
+label {
+  font-weight: 600;
+}
+
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 0.45rem 0.6rem;
+  width: 100%;
+}
+
+button {
+  font: inherit;
+  font-weight: 600;
+  color: #ffffff;
+  background: var(--accent);
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 0.4rem 1rem;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.55;
+  cursor: progress;
+}
+
+button.quiet {
+  color: var(--text);
+  background: transparent;
+  border-color: var(--line);
+  font-weight: 500;
+}
+
+button.approve {
+  background: var(--approve);
+}
+
+button.reject {
+  background: var(--reject);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.hint {
+  color: var(--muted);
+  font-size: 0.9rem;
+  margin: 0;
+}
+
+.error {
+  color: var(--reject);
+  margin: 0;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.toolbar #count {
+  margin: 0;
+  font-weight: 600;
+  flex: 1;
+}
+
+#notice {
+  margin: 0 0 0.75rem;
+}
+
+#notice:empty {
+  display: none;
+}
+
+#notice.done {
+  color: var(--approve);
+}
+
+#requests {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 1rem;
+}
+
+.request {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--low);
+  border-radius: var(--radius);
+  padding: 1rem 1.25rem;
+}
+
+.request.risk-medium {
+  border-left-color: var(--medium);
+}
+
+.request.risk-high {
+  border-left-color: var(--high);
+}
+
+.request.risk-critical {
+  border-left-color: var(--critical);
+}
+
+.request header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.request h2 {
+  margin: 0;
+  font-size: 1.05rem;
+  overflow-wrap: anywhere;
+}
+
+.risk {
+  flex: none;
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--low);
+}
+
+.risk-medium .risk {
+  color: var(--medium);
+}
+
+.risk-high .risk {
+  color: var(--high);
+}
+
+.risk-critical .risk {
+  color: var(--critical);
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: 0.5rem 1rem;
+  margin: 0.75rem 0;
+}
+
+.facts dt {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.request h3 {
+  font-size: 0.85rem;
+  color: var(--muted);
+  margin: 0.9rem 0 0.3rem;
+}
+
+.request ul {
+  margin: 0;
+  padding-left: 1.2rem;
+}
+
+.request li {
+  overflow-wrap: anywhere;
+}
+
+.target {
+  margin: 0 0 0.4rem;
+  overflow-wrap: anywhere;
+}
+
+.scroll {
+  overflow-x: auto;
+}
+
+.diff {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.9rem;
+}
+
+.diff th,
+.diff td {
+  text-align: left;
+  vertical-align: top;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--line);
+}
+
+.diff thead th {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.diff code {
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.diff .before {
+  background: var(--before);
+}
+
+.diff .after {
+  background: var(--after);
+}
+
+.rationale p {
+  margin: 0;
+  color: var(--muted);
+  font-style: italic;
+  overflow-wrap: anywhere;
+}
+
+.request footer {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.buttons {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.message {
+  margin: 0;
+  color: var(--muted);
+}
+
+.message:empty {
+  display: none;
+}
+
+.message.error {
+  color: var(--reject);
+}

@@ -45,7 +45,7 @@ import logging
 import time
 from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Protocol, runtime_checkable
 from urllib.parse import urlsplit
 
 import httpx
@@ -60,6 +60,8 @@ from .schema import SERVER_MIGRATIONS
 
 __all__ = [
     "EVENT_TYPES",
+    "Delivery",
+    "Target",
     "Webhook",
     "WebhookDispatcher",
     "WebhookTick",
@@ -118,6 +120,48 @@ def verify_signature(
     if abs(current - signed_at) > tolerance:
         return False
     return hmac.compare_digest(sign_payload(secret, signed_at, body), signature.strip())
+
+
+# -- targets -------------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Delivery:
+    """One event on its way to one target, with what the target needs to send it."""
+
+    event_id: str
+    type: str
+    body: dict[str, Any]
+    """The event: ``id``, ``type``, ``created_at``, ``tenant_id`` and ``data``."""
+    attempt: int
+    db: Database
+    clock: Clock
+    client: httpx.AsyncClient
+
+
+@runtime_checkable
+class Target(Protocol):
+    """Where a dispatcher sends events: a :class:`Webhook`, or a chat channel such as
+    :class:`~honeyguide.server.SlackApprovals`."""
+
+    @property
+    def id(self) -> str:
+        """The name deliveries are recorded under. Each target of a dispatcher needs its own."""
+        ...
+
+    @property
+    def timeout(self) -> float:
+        """Seconds one attempt may take."""
+        ...
+
+    def wants(self, event_type: str, tenant_id: str) -> bool:
+        """Whether this target is sent events of this type and tenant."""
+        ...
+
+    async def deliver(self, delivery: Delivery) -> tuple[int | None, str | None]:
+        """Send one event. Returns the status the receiver answered, and what went wrong,
+        or ``None`` when it was accepted. A problem means the delivery is tried again."""
+        ...
 
 
 # -- configuration -------------------------------------------------------------------------------
@@ -182,6 +226,29 @@ class Webhook:
             return False
         return self.events is None or any(fnmatch.fnmatchcase(event_type, p) for p in self.events)
 
+    async def deliver(self, delivery: Delivery) -> tuple[int | None, str | None]:
+        """``POST`` the event, signed. Any 2xx answer counts as accepted."""
+        body = json.dumps(delivery.body, separators=(",", ":"), ensure_ascii=False).encode()
+        timestamp = int(delivery.clock.now())
+        headers = {
+            **self.headers,
+            "content-type": "application/json",
+            "user-agent": "honeyguide-webhooks",
+            "honeyguide-event-id": delivery.event_id,
+            "honeyguide-event-type": delivery.type,
+            "honeyguide-timestamp": str(timestamp),
+            "honeyguide-signature": sign_payload(self.secret, timestamp, body),
+        }
+        try:
+            response = await delivery.client.post(
+                self.url, content=body, headers=headers, timeout=self.timeout
+            )
+        except httpx.HTTPError as exc:
+            return None, f"{type(exc).__name__}: {exc}"[:300]
+        if 200 <= response.status_code < 300:
+            return response.status_code, None
+        return response.status_code, f"the receiver answered {response.status_code}"
+
 
 @dataclass(frozen=True)
 class WebhookTick:
@@ -240,7 +307,7 @@ async def _nothing() -> _Event | None:
 
 
 class WebhookDispatcher:
-    """Finds what happened and sends it to the webhooks.
+    """Finds what happened and sends it to webhooks and other targets.
 
     ::
 
@@ -262,7 +329,7 @@ class WebhookDispatcher:
     def __init__(
         self,
         db: Database,
-        webhooks: Sequence[Webhook],
+        targets: Sequence[Target],
         *,
         clock: Clock | None = None,
         client: httpx.AsyncClient | None = None,
@@ -272,13 +339,13 @@ class WebhookDispatcher:
         max_attempts: int = 25,
         batch_size: int = 100,
     ) -> None:
-        ids = [hook.id for hook in webhooks]
+        ids = [target.id for target in targets]
         if len(set(ids)) != len(ids):
             raise ConfigurationError("two webhooks have the same name or URL; give each a different name")
         if not retry_schedule or max_attempts < 1:
             raise ConfigurationError("a webhook dispatcher needs a retry schedule and at least one attempt")
         self.db = db
-        self.webhooks = list(webhooks)
+        self.targets = list(targets)
         self.clock: Clock = clock or SystemClock()
         self.poll_interval = poll_interval
         self.lookback = lookback
@@ -334,7 +401,7 @@ class WebhookDispatcher:
 
     async def collect(self) -> tuple[int, int]:
         """Record a delivery for every new event a webhook wants. Returns (events, deliveries)."""
-        if not self.webhooks:
+        if not self.targets:
             return 0, 0
         events: list[_Event] = []
         events.extend(await self._scan("runs", self._ended_runs))
@@ -344,7 +411,7 @@ class WebhookDispatcher:
         queued = 0
         now = self.clock.now()
         for event in events:
-            for hook in self.webhooks:
+            for hook in self.targets:
                 if hook.wants(event.type, event.tenant_id):
                     queued += await self.db.execute(
                         """
@@ -572,9 +639,9 @@ class WebhookDispatcher:
 
     async def deliver(self) -> tuple[int, int, int]:
         """Send the deliveries that are due. Returns (delivered, retrying, failed)."""
-        if not self.webhooks:
+        if not self.targets:
             return 0, 0, 0
-        hooks = {hook.id: hook for hook in self.webhooks}
+        hooks = {target.id: target for target in self.targets}
         now = self.clock.now()
         rows = await self.db.fetch_all(
             """
@@ -606,7 +673,20 @@ class WebhookDispatcher:
             if not claimed:
                 continue
             attempt = int(row["attempts"]) + 1
-            status, problem = await self._send(hook, str(row["event_id"]), str(row["type"]), row["payload"])
+            delivery = Delivery(
+                event_id=str(row["event_id"]),
+                type=str(row["type"]),
+                body=from_json(row["payload"]),
+                attempt=attempt,
+                db=self.db,
+                clock=self.clock,
+                client=self._client,
+            )
+            try:
+                status, problem = await hook.deliver(delivery)
+            except Exception as exc:
+                log.exception("target %s failed to deliver %s", hook.id, delivery.event_id)
+                status, problem = None, f"{type(exc).__name__}: {exc}"[:300]
             done = self.clock.now()
             if problem is None:
                 delivered += 1
@@ -650,28 +730,6 @@ class WebhookDispatcher:
                 },
             )
         return delivered, retrying, failed
-
-    async def _send(
-        self, hook: Webhook, event_id: str, event_type: str, payload: Any
-    ) -> tuple[int | None, str | None]:
-        body = json.dumps(from_json(payload), separators=(",", ":"), ensure_ascii=False).encode()
-        timestamp = int(self.clock.now())
-        headers = {
-            **hook.headers,
-            "content-type": "application/json",
-            "user-agent": "honeyguide-webhooks",
-            "honeyguide-event-id": event_id,
-            "honeyguide-event-type": event_type,
-            "honeyguide-timestamp": str(timestamp),
-            "honeyguide-signature": sign_payload(hook.secret, timestamp, body),
-        }
-        try:
-            response = await self._client.post(hook.url, content=body, headers=headers, timeout=hook.timeout)
-        except httpx.HTTPError as exc:
-            return None, f"{type(exc).__name__}: {exc}"[:300]
-        if 200 <= response.status_code < 300:
-            return response.status_code, None
-        return response.status_code, f"the receiver answered {response.status_code}"
 
     # -- looking at deliveries ------------------------------------------------------------------
 

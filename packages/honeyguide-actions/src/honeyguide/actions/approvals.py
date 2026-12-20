@@ -284,7 +284,11 @@ class ApprovalStore:
     async def inbox(
         self, scope: Scope, *, batch_key: str | None = None, limit: int = 100
     ) -> list[ApprovalRequest]:
-        """Pending requests the caller may decide, oldest first."""
+        """Pending requests the caller may decide, oldest first.
+
+        A request the caller has already decided on is left out: when it needs more than
+        one approval, it waits for the others, not for them.
+        """
         pending = await self.list_requests(
             tenant_id=scope.tenant_id, batch_key=batch_key, limit=max(limit * 5, 200)
         )
@@ -293,6 +297,7 @@ class ApprovalStore:
             request
             for request in pending
             if self._eligibility(request, scope.principal, delegated, check_self=True)[0] is not None
+            and not any(vote.approver == scope.principal.id for vote in request.decisions)
         ]
         return eligible[:limit]
 
