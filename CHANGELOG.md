@@ -19,6 +19,18 @@ interfaces.
   raises `asyncio.CancelledError`, and nothing it does after the timeout is journaled.
 - Test a plain node with `SyncContext(LocalContext(...))`.
 
+### Answer checks
+
+- `Agent(checks=[...])` checks an answer beyond its shape. A check is a plain function
+  of the answer, or an async function of the context, the state and the answer, for a
+  check that needs the state or asks a model as a judge (its calls are journaled like
+  the agent's own). It returns `None` or `True` when the answer passes, and a sentence
+  that says what is wrong, or `False`, when it does not.
+- An answer that fails a check is sent back to the model with that sentence, up to
+  `check_retries` times (2). After that the run stops, or with
+  `on_check_failure="escalate"` waits for a person, with the reason. Every failure is
+  in the trace as an `agent.check_failed` event.
+
 ### Projects from a template
 
 - `honeyguide new PATH` makes a project in a new or empty folder: code, tests that pass

@@ -26,7 +26,7 @@ from .actions import (
     PolicyEffect,
     RiskClass,
 )
-from .agent import DATA_POLICY, Agent, AgentResult, HandoffTarget, Prompt
+from .agent import DATA_POLICY, Agent, AgentResult, AnswerCheck, HandoffTarget, Prompt
 from .breaker import BreakerConfig, BreakerRegistry, BreakerState, CircuitBreaker, TokenBucket
 from .budget import Budget, BudgetUsage
 from .canonical import canonical_json, content_hash, from_json, to_json, to_jsonable
@@ -129,6 +129,7 @@ __all__ = [
     "ActionStatus",
     "Agent",
     "AgentResult",
+    "AnswerCheck",
     "BreakerConfig",
     "BreakerRegistry",
     "BreakerState",

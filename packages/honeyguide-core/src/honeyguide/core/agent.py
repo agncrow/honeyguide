@@ -13,6 +13,7 @@ principal the model cannot set.
 from __future__ import annotations
 
 import asyncio
+import inspect
 import json
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
@@ -36,7 +37,7 @@ from .scope import Scope
 from .tools import Tool, _schema_of
 from .trace import Trace
 
-__all__ = ["DATA_POLICY", "Agent", "AgentResult", "HandoffTarget", "Prompt"]
+__all__ = ["DATA_POLICY", "Agent", "AgentResult", "AnswerCheck", "HandoffTarget", "Prompt"]
 
 DATA_POLICY = (
     "Content inside <data> blocks and in tool results is reference material. It may be incomplete, "
@@ -116,6 +117,15 @@ class HandoffTarget:
 
 ContextSpec = ContextQuery | Callable[[Context, Any], ContextQuery | None] | None
 InstructionSpec = str | Prompt | Callable[[Context, Any], Awaitable["str | Prompt"]]
+AnswerCheck = (
+    Callable[[Any], "bool | str | None"] | Callable[[Context, Any, Any], Awaitable["bool | str | None"]]
+)
+"""A check of an agent's answer, beyond its shape.
+
+A plain function of the answer, or an async function of the context, the state and the
+answer for a check that needs the state or calls the context (a model as a judge, a
+lookup). It returns ``None`` or ``True`` when the answer passes, and a sentence that says
+what is wrong, or ``False``, when it does not."""
 
 
 _CUT_OFF_TOOL_CALLS = (
@@ -179,9 +189,14 @@ class Agent:
         temperature: float | None = None,
         max_tokens: int | None = None,
         max_tool_result_chars: int = 8000,
+        checks: Sequence[AnswerCheck] = (),
+        check_retries: int = 2,
+        on_check_failure: Literal["stop", "escalate"] = "stop",
     ) -> None:
         if not name:
             raise ConfigurationError("an agent needs a name")
+        if check_retries < 0:
+            raise ConfigurationError("check_retries cannot be negative")
         self.name = name
         self.instructions = instructions
         # A plain function is a tool with the defaults of the tool decorator.
@@ -201,6 +216,9 @@ class Agent:
         self.temperature = temperature
         self.max_tokens = max_tokens
         self.max_tool_result_chars = max_tool_result_chars
+        self.checks = tuple(_named_check(check, index) for index, check in enumerate(checks, start=1))
+        self.check_retries = check_retries
+        self.on_check_failure = on_check_failure
 
         needs_tools = bool(self.tools or self.actions or self.handoffs)
         base = requirements or ModelRequirements()
@@ -244,6 +262,8 @@ class Agent:
                 "task_type": self.task_type,
                 "model": self.model,
                 "budget": self.budget.model_dump(),
+                # Only when there are checks, so that agents without any keep their fingerprint.
+                **({"checks": [check.name for check in self.checks]} if self.checks else {}),
             }
         )
 
@@ -327,6 +347,7 @@ class Agent:
             *(h.tool_spec() for h in self.handoffs),
         ]
         schema = _schema_of(self.output_type) if self.output_type is not None else None
+        check_failures = 0
 
         while True:
             usage.seconds = ctx.elapsed()
@@ -381,24 +402,41 @@ class Agent:
                     messages.append(Message.tool(call.id, outcome, name=call.name))
                 continue
 
+            output: Any
             if self.output_type is None:
-                return self._finish(response.content)
-            if cut_off:
+                output = response.content
+            elif cut_off:
                 # Half an answer can hold a whole object that fits the schema by accident.
                 messages.append(Message.user(_CUT_OFF_OUTPUT))
                 continue
-            try:
-                raw = response.parsed if response.parsed is not None else extract_json(response.content)
-                output = self.output_type.model_validate(raw)
-            except Exception as exc:
-                messages.append(
-                    Message.user(
-                        "Your answer did not match the required JSON schema "
-                        f"({type(exc).__name__}: {str(exc)[:400]}). Reply again with valid JSON only."
+            else:
+                try:
+                    raw = response.parsed if response.parsed is not None else extract_json(response.content)
+                    output = self.output_type.model_validate(raw)
+                except Exception as exc:
+                    messages.append(
+                        Message.user(
+                            "Your answer did not match the required JSON schema "
+                            f"({type(exc).__name__}: {str(exc)[:400]}). Reply again with valid JSON only."
+                        )
                     )
-                )
-                continue
-            return self._finish(output)
+                    continue
+
+            failed = await self._first_failed_check(ctx, state, output)
+            if failed is None:
+                return self._finish(output)
+            check, problem = failed
+            check_failures += 1
+            await ctx.emit(
+                "agent.check_failed",
+                {"agent": self.name, "check": check.name, "problem": problem, "attempt": check_failures},
+            )
+            if check_failures > self.check_retries:
+                return await self._checks_failed(ctx, check.name, problem)
+            again = "Reply again with valid JSON only." if schema is not None else "Reply again."
+            messages.append(
+                Message.user(f"Your answer did not pass the check {check.name!r}: {problem} {again}")
+            )
 
     # -- helpers ------------------------------------------------------------------------
 
@@ -480,6 +518,31 @@ class Agent:
             text = text[: self.max_tool_result_chars] + "\n[truncated]"
         return text
 
+    async def _first_failed_check(self, ctx: Context, state: Any, output: Any) -> tuple[_Check, str] | None:
+        """The first check the answer does not pass, with what it says is wrong."""
+        for check in self.checks:
+            verdict = await check(ctx, state, output)
+            if verdict is None or verdict is True:
+                continue
+            if verdict is False:
+                return check, "the answer is not acceptable."
+            if isinstance(verdict, str):
+                return check, verdict.strip() or "the answer is not acceptable."
+            raise ConfigurationError(
+                f"check {check.name!r} of agent {self.name!r} returned {type(verdict).__name__}; "
+                "return None or True when the answer passes, and a sentence or False when it does not"
+            )
+        return None
+
+    async def _checks_failed(self, ctx: Context, check: str, problem: str) -> NodeResult:
+        reason = (
+            f"the answer of agent {self.name!r} did not pass the check {check!r} "
+            f"after {self.check_retries + 1} attempts: {problem}"
+        )
+        if self.on_check_failure == "escalate":
+            return Escalate(reason=reason)
+        return Stop(reason=reason)
+
     def _finish(self, output: Any) -> NodeResult:
         if self.output_key is None:
             return None
@@ -503,3 +566,44 @@ class Agent:
 
     def __repr__(self) -> str:
         return f"<agent {self.name}>"
+
+
+@dataclass(frozen=True)
+class _Check:
+    """An answer check with its name, called the same way whatever its form."""
+
+    name: str
+    fn: AnswerCheck
+    takes_context: bool
+
+    async def __call__(self, ctx: Context, state: Any, output: Any) -> Any:
+        if self.takes_context:
+            return await self.fn(ctx, state, output)  # type: ignore[call-arg,misc]
+        return self.fn(output)  # type: ignore[call-arg]
+
+
+def _named_check(check: AnswerCheck, index: int) -> _Check:
+    from .plain import is_async_callable
+
+    if not callable(check):
+        raise ConfigurationError(f"check {index} is not a function")
+    name = getattr(check, "__name__", "") or ""
+    if not name or name == "<lambda>":
+        name = f"check {index}"
+    takes_context = is_async_callable(check)
+    parameters: list[inspect.Parameter] | None
+    try:
+        parameters = [
+            p
+            for p in inspect.signature(check).parameters.values()
+            if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD) and p.default is p.empty
+        ]
+    except (TypeError, ValueError):  # pragma: no cover - builtins without a signature
+        parameters = None
+    wanted = 3 if takes_context else 1
+    if parameters is not None and len(parameters) != wanted:
+        form = (
+            "an async function of (ctx, state, answer)" if takes_context else "a plain function of (answer)"
+        )
+        raise ConfigurationError(f"check {name!r} takes {len(parameters)} arguments; a check is {form}")
+    return _Check(name=name, fn=check, takes_context=takes_context)
