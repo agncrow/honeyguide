@@ -2778,6 +2778,34 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#unreleased" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Unreleased
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Unreleased">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#plain-functions-as-nodes-and-steps" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Plain functions as nodes and steps
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#020-2026-12-20" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3375,6 +3403,34 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#unreleased" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Unreleased
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Unreleased">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#plain-functions-as-nodes-and-steps" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Plain functions as nodes and steps
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#020-2026-12-20" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3753,6 +3809,20 @@
 <p>All notable changes to Honeyguide are recorded here. The project follows
 <a href="https://semver.org/">semantic versioning</a>; before 1.0, minor versions may change public
 interfaces.</p>
+<h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
+<h3 id="plain-functions-as-nodes-and-steps">Plain functions as nodes and steps<a class="headerlink" href="#plain-functions-as-nodes-and-steps" title="Permanent link">&para;</a></h3>
+<ul>
+<li>A graph node may be a plain function. It runs in a worker thread and gets a
+  <code>SyncContext</code>: the methods of the context (<code>step</code>, <code>model</code>, <code>tool</code>, <code>propose</code>, <code>sleep</code>,
+  <code>wait_signal</code> and the rest) called without <code>await</code>. Each call is carried to the run's
+  event loop and journaled as in an async node, so a plain node resumes after a crash in
+  the same way. Plain nodes have a pool of 64 threads per process.</li>
+<li><code>@step</code> takes a plain function, which runs in a worker thread like a plain tool. Call a
+  step as <code>fetch(ctx, ...)</code> in a plain node and <code>await fetch(ctx, ...)</code> in an async one.</li>
+<li>A plain node that runs out of time cannot be stopped; its next call to the context
+  raises <code>asyncio.CancelledError</code>, and nothing it does after the timeout is journaled.</li>
+<li>Test a plain node with <code>SyncContext(LocalContext(...))</code>.</li>
+</ul>
 <h2 id="020-2026-12-20">0.2.0 - 2026-12-20<a class="headerlink" href="#020-2026-12-20" title="Permanent link">&para;</a></h2>
 <p>Honeyguide in front of other programs: MCP clients, HTTP callers, Slack, webhooks and
 OpenTelemetry collectors, with every write still going through the action plane. Run
