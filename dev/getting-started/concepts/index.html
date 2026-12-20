@@ -3362,8 +3362,9 @@ call.</dd>
 fields it changes. A reducer such as <code>append</code> says how an update is combined with
 what is there.</dd>
 <dt>Node</dt>
-<dd>An async function that takes the context and the state, or an agent. It returns an
-update of the state, a <code>Command</code> that says where to go next, <code>Stop</code> or <code>Escalate</code>.</dd>
+<dd>A function that takes the context and the state, or an agent: an <code>async def</code>, or a
+plain function that runs in a worker thread. It returns an update of the state, a
+<code>Command</code> that says where to go next, <code>Stop</code> or <code>Escalate</code>.</dd>
 <dt>Edge</dt>
 <dd>Says which node runs next: a plain edge, a conditional edge that reads the state, or
 a join that waits for several nodes.</dd>
@@ -3383,7 +3384,7 @@ tools, steps, memory, actions, the clock, timers and signals all go through it.<
 journaled with their input and their result. After a crash, a call that had
 completed is answered from the journal instead of being made again.</dd>
 <dt>Step</dt>
-<dd>An async function marked with <code>@step</code>: a unit of work whose result is journaled
+<dd>A function marked with <code>@step</code>, async or plain: a unit of work whose result is journaled
 before the run moves on. A step runs at least once, so make it idempotent.</dd>
 <dt>Agent</dt>
 <dd>A node that executes a bounded loop of model calls and tool calls. In each turn the

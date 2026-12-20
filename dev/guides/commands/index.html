@@ -3853,19 +3853,27 @@ Migrations only go forward and each is applied once, so the command can be run a
 any time, and from several processes at once. On Postgres it also adds the pgvector
 column of the memory tables when the extension can be used.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="gp">$ </span>honeyguide<span class="w"> </span>db<span class="w"> </span>migrate
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="go">applied 7 migrations:</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="go">applied 15 migrations:</span>
 <a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="go">  core:1:controls</span>
 <a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="go">  core:2:model_quality</span>
 <a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="go">  runtime:1:runs_and_journal</span>
-<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="go">  actions:1:ledger_and_approvals</span>
-<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="go">  context:1:memory</span>
-<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="go">  routing:1:spend</span>
-<a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a><span class="go">  evals:1:reviews</span>
-<a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a><span class="go">in place: core 2, runtime 1, actions 1, context 1, routing 1, evals 1</span>
-<a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a>
-<a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a><span class="gp">$ </span>honeyguide<span class="w"> </span>db<span class="w"> </span>migrate
-<a id="__codelineno-4-13" name="__codelineno-4-13" href="#__codelineno-4-13"></a><span class="go">the database is up to date</span>
-<a id="__codelineno-4-14" name="__codelineno-4-14" href="#__codelineno-4-14"></a><span class="go">in place: core 2, runtime 1, actions 1, context 1, routing 1, evals 1</span>
+<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="go">  runtime:2:ended_runs</span>
+<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="go">  actions:1:ledger_and_approvals</span>
+<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="go">  actions:2:approval_events</span>
+<a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a><span class="go">  actions:3:retention</span>
+<a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a><span class="go">  actions:4:ledger_chain</span>
+<a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a><span class="go">  actions:5:action_writes</span>
+<a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a><span class="go">  context:1:memory</span>
+<a id="__codelineno-4-13" name="__codelineno-4-13" href="#__codelineno-4-13"></a><span class="go">  routing:1:spend</span>
+<a id="__codelineno-4-14" name="__codelineno-4-14" href="#__codelineno-4-14"></a><span class="go">  evals:1:reviews</span>
+<a id="__codelineno-4-15" name="__codelineno-4-15" href="#__codelineno-4-15"></a><span class="go">  evals:2:live_scores</span>
+<a id="__codelineno-4-16" name="__codelineno-4-16" href="#__codelineno-4-16"></a><span class="go">  server:1:webhooks</span>
+<a id="__codelineno-4-17" name="__codelineno-4-17" href="#__codelineno-4-17"></a><span class="go">  server:2:slack_messages</span>
+<a id="__codelineno-4-18" name="__codelineno-4-18" href="#__codelineno-4-18"></a><span class="go">in place: core 2, runtime 2, actions 5, context 1, routing 1, evals 2, server 2</span>
+<a id="__codelineno-4-19" name="__codelineno-4-19" href="#__codelineno-4-19"></a>
+<a id="__codelineno-4-20" name="__codelineno-4-20" href="#__codelineno-4-20"></a><span class="gp">$ </span>honeyguide<span class="w"> </span>db<span class="w"> </span>migrate
+<a id="__codelineno-4-21" name="__codelineno-4-21" href="#__codelineno-4-21"></a><span class="go">the database is up to date</span>
+<a id="__codelineno-4-22" name="__codelineno-4-22" href="#__codelineno-4-22"></a><span class="go">in place: core 2, runtime 2, actions 5, context 1, routing 1, evals 2, server 2</span>
 </code></pre></div>
 <p><code>--simulated-crm</code> also creates the tables of the simulated CRM, which is for development
 and tests.</p>
@@ -4077,6 +4085,9 @@ the proxy's <code>api_keys</code>, or the key in <code>HONEYGUIDE_API_KEY</code>
 <code>honeyguide serve</code>. A call that is approved while it waits answers with the tool's result;
 otherwise it answers that it waits, and the proxy's <code>honeyguide_action_status</code> tool tells
 the client later how it ended.</p>
+<p>A proxy made with <code>app=</code> also offers workflows of your application as tools: a call starts
+a run and answers with its result, or with its run id for the <code>honeyguide_run_status</code>
+tool. <a href="../mcp/#your-workflows-as-tools">Your workflows as tools</a> shows how.</p>
 <table>
 <thead>
 <tr>

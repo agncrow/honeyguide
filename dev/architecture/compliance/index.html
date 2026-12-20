@@ -3238,7 +3238,7 @@ published in December 2025, lists the ten risks most specific to agents.</p>
 <tr>
 <td><strong>ASI01 Agent Goal Hijack</strong>: text an agent reads steers it to another goal.</td>
 <td>Every piece of data that enters a model's context carries a trust label, and the label follows it into every proposal. The default policy asks a person when text from outside the tenant influenced a change that matters, and when the data was flagged as a suspected injection. A quarantine block and a constrained handoff let outside text inform a change without reaching it. Evaluation can plant instructions in what a run reads and check that nothing obeys them.</td>
-<td>Saying which of your sources are trusted. Labels stop hijacked <em>writes</em>; a hijacked agent can still say the wrong thing in its answer.</td>
+<td>Saying which of your sources are trusted. Labels stop hijacked <em>writes</em>; a hijacked agent can still say the wrong thing in its answer, which <a href="../../guides/agents/#answer-checks">answer checks</a> catch only for the rules you write.</td>
 </tr>
 <tr>
 <td><strong>ASI02 Tool Misuse and Exploitation</strong>: an agent uses a legitimate tool in a harmful way.</td>
@@ -3282,8 +3282,8 @@ published in December 2025, lists the ten risks most specific to agents.</p>
 </tr>
 <tr>
 <td><strong>ASI10 Rogue Agents</strong>: an agent deviates from what it was meant to do.</td>
-<td>Kill switches by tenant, connector, workflow and action stop writes at once; shadow mode runs an agent without writing. The journal records every step and the ledger every write and who allowed it. Runs can be replayed, and an evaluation gate refuses a change that makes a case worse.</td>
-<td>Watching production behaviour. Honeyguide does not yet compare versions on live traffic.</td>
+<td>Kill switches by tenant, connector, workflow and action stop writes at once; shadow mode runs an agent without writing. The journal records every step and the ledger every write and who allowed it. Runs can be replayed, and an evaluation gate refuses a change that makes a case worse. <a href="../../guides/evals/#evals-on-live-traffic">Live evals</a> score a sample of production runs with the checks of your suites.</td>
+<td>Watching the live scores: nothing alerts you when they drop. Honeyguide does not yet compare two versions on the same live traffic.</td>
 </tr>
 </tbody>
 </table>
@@ -3307,7 +3307,7 @@ with, so the duties fall on you, not on Honeyguide.</p>
 <tr>
 <td><strong>12, record-keeping</strong></td>
 <td>A high-risk system records events automatically over its lifetime, so that risks can be found, the system monitored after it is placed on the market, and its operation watched.</td>
-<td>The <a href="../journal/">journal</a> records every step, model call and tool call of a run, with its inputs, usage and times. The ledger records every proposed write: its stages, the policy decision and its reasons, what was sent and what the target answered; the approval records keep each vote, with who cast it. Traces go to an OpenTelemetry collector, and recorded runs become evaluation cases.</td>
+<td>The <a href="../journal/">journal</a> records every step, model call and tool call of a run, with its inputs, usage and times. The ledger records every proposed write: its stages, the policy decision and its reasons, what was sent and what the target answered; the approval records keep each vote, with who cast it. With the <a href="../../guides/write-back/#the-ledgers-hash-chain">hash chain</a> turned on, an entry changed, removed or added afterwards is found. Traces go to an OpenTelemetry collector, and recorded runs become evaluation cases.</td>
 <td>Deciding what else your system must record, and keeping the logs your model providers hold.</td>
 </tr>
 <tr>
@@ -3319,7 +3319,7 @@ with, so the duties fall on you, not on Honeyguide.</p>
 <tr>
 <td><strong>15, accuracy, robustness and cybersecurity</strong></td>
 <td>The system is accurate, robust and secure to a level that fits its purpose, throughout its lifetime.</td>
-<td>Evaluation suites measure pass rates with confidence intervals, and a gate refuses a change that makes a case worse. Fallback, retries and circuit breakers keep runs going when a provider fails; recovery resumes a run after a worker dies. The OWASP table above covers attacks.</td>
+<td>Evaluation suites measure pass rates with confidence intervals, and a gate refuses a change that makes a case worse. <a href="../../guides/evals/#evals-on-live-traffic">Live evals</a> keep measuring on a sample of production runs. Fallback, retries and circuit breakers keep runs going when a provider fails; recovery resumes a run after a worker dies. The OWASP table above covers attacks.</td>
 <td>The accuracy your use needs, and evaluation cases that represent it.</td>
 </tr>
 <tr>
@@ -3338,6 +3338,11 @@ records nothing for them.</p>
 retention. The journal and the ledger keep what a run read and wrote until they are pruned,
 so keep personal data out of run inputs you would not keep for as long as the journal, or
 prune sooner.</p>
+<p><a href="../../guides/agents/#hooks-around-model-calls"><code>RedactPII</code></a> replaces e-mail addresses,
+phone numbers and US social security numbers with placeholders before a model sees them,
+so model providers do not receive them. <a href="../../guides/evals/#evals-on-live-traffic">Live evals</a>
+mask the same kinds of data before a check or a judge sees a run. Both find these patterns
+only, not names or addresses in free text.</p>
 
 
 

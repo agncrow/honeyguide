@@ -1482,6 +1482,28 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#deletes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Deletes
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#several-writes-in-one-action" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Several writes in one action
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#runs-that-end-early" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1519,6 +1541,17 @@
     <span class="md-ellipsis">
       
         Looking at the ledger
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-ledgers-hash-chain" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The ledger's hash chain
       
     </span>
   </a>
@@ -3766,6 +3799,28 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#deletes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Deletes
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#several-writes-in-one-action" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Several writes in one action
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#runs-that-end-early" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3803,6 +3858,17 @@
     <span class="md-ellipsis">
       
         Looking at the ledger
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-ledgers-hash-chain" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The ledger's hash chain
       
     </span>
   </a>
@@ -4046,10 +4112,12 @@ with parameters. It cannot widen what the action does.</p>
 <a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a>    <span class="k">return</span> <span class="kc">None</span>
 </code></pre></div>
 <p>The function receives the validated parameters and returns the write it wants:
-<code>Write.update(record_id, changes)</code> or <code>Write.create(fields, record_id=None)</code>, or
-<code>Write.call(arguments)</code> for an operation that leaves no record to read back, such as a
-tool on an <a href="../mcp/">MCP server</a>. Its docstring is the description a model sees. The parameter model must be defined at module
-level.</p>
+<code>Write.update(record_id, changes)</code>, <code>Write.create(fields, record_id=None)</code>,
+<a href="#deletes"><code>Write.delete(record_id)</code></a>, or <code>Write.call(arguments)</code> for an operation that
+leaves no record to read back, such as a tool on an <a href="../mcp/">MCP server</a>.
+<a href="#several-writes-in-one-action"><code>Write.several(...)</code></a> makes several of them one action.
+Its docstring is the description a model sees. The parameter model must be defined at
+module level.</p>
 <p>An <em>invariant</em> is a business rule. It returns a message when the proposed write breaks
 the rule and <code>None</code> when it holds. It may be async, and it gets a <code>Check</code> with:</p>
 <table>
@@ -4066,7 +4134,11 @@ the rule and <code>None</code> when it holds. It may be async, and it gets a <co
 </tr>
 <tr>
 <td><code>check.record</code></td>
-<td>The record as it is now, or <code>None</code> for a create.</td>
+<td>The record as it is now, or <code>None</code> for a create and for an action that writes several records.</td>
+</tr>
+<tr>
+<td><code>check.records</code></td>
+<td>For an action that writes several records: each record as it is now, in the order of the writes (<code>None</code> for a create).</td>
 </tr>
 <tr>
 <td><code>check.write</code></td>
@@ -4334,6 +4406,7 @@ answers one of three things: allow, deny, or require approval.</p>
 <ul>
 <li>critical actions are denied;</li>
 <li>high-risk actions need approval;</li>
+<li>deletes need approval;</li>
 <li>anything influenced by data that a detector flagged as a suspected prompt injection
   needs approval;</li>
 <li>medium-risk actions need approval when free text from outside the tenant influenced
@@ -4837,8 +4910,10 @@ hold the values. An operator checks the target and records what they found:</p>
 <p>The compensation is a new action. It goes through policy, approval, the guards and the
 ledger like any other write. It reverts only the fields that still hold the value the
 original action wrote. A field that someone has changed since is left alone and named in
-the compensation's rationale. Created records are not deleted, and an action declared
-with <code>reversible=False</code> cannot be compensated.</p>
+the compensation's rationale. Created records are not deleted, a delete cannot be undone,
+and an action declared with <code>reversible=False</code> cannot be compensated. An action that
+<a href="#several-writes-in-one-action">writes several records</a> can be compensated when all the
+writes it made are updates, also when it stopped before making all of them.</p>
 <h2 id="crashes">Crashes<a class="headerlink" href="#crashes" title="Permanent link">&para;</a></h2>
 <p>The dangerous moment of a write is the gap between sending the request and recording the
 answer. <code>examples/write-back/crash_during_a_write.py</code> kills a worker process on both
@@ -4866,6 +4941,111 @@ normally has given up its write by then. A worker that stalled past its claim, i
 pause for example, can still send its write late. Whether the target then refuses it
 depends on what the target offers: <a href="../../architecture/guarantees/#writes-to-other-systems">Writes to other systems</a>
 has the cases.</p>
+<h2 id="deletes">Deletes<a class="headerlink" href="#deletes" title="Permanent link">&para;</a></h2>
+<p><code>Write.delete(record_id)</code> deletes a record:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-31-1" name="__codelineno-31-1" href="#__codelineno-31-1"></a><span class="nd">@actions</span><span class="o">.</span><span class="n">action</span><span class="p">(</span><span class="s2">"lead.delete"</span><span class="p">,</span> <span class="n">connector</span><span class="o">=</span><span class="s2">"crm"</span><span class="p">,</span> <span class="n">object_type</span><span class="o">=</span><span class="s2">"Lead"</span><span class="p">,</span> <span class="n">risk</span><span class="o">=</span><span class="s2">"medium"</span><span class="p">)</span>
+<a id="__codelineno-31-2" name="__codelineno-31-2" href="#__codelineno-31-2"></a><span class="k">def</span><span class="w"> </span><span class="nf">delete_lead</span><span class="p">(</span><span class="n">p</span><span class="p">:</span> <span class="n">DeleteLead</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Write</span><span class="p">:</span>
+<a id="__codelineno-31-3" name="__codelineno-31-3" href="#__codelineno-31-3"></a><span class="w">    </span><span class="sd">"""Delete a lead that was entered by mistake."""</span>
+<a id="__codelineno-31-4" name="__codelineno-31-4" href="#__codelineno-31-4"></a>    <span class="k">return</span> <span class="n">Write</span><span class="o">.</span><span class="n">delete</span><span class="p">(</span><span class="n">p</span><span class="o">.</span><span class="n">lead_id</span><span class="p">)</span>
+</code></pre></div>
+<p>A delete goes through the same stages as any other write. What is different:</p>
+<ul>
+<li><strong>The preview lists what will be gone.</strong> The plane reads the record, and the diff names
+  each field with the value it holds. That is what an approver sees, on the approvals
+  page and in Slack.</li>
+<li><strong>A person approves it.</strong> <code>default_policy()</code> asks for approval of every delete, with
+  the rule <code>delete</code>, because a delete cannot be undone. A rule of your own can test
+  <code>"delete" in request.operations()</code>.</li>
+<li><strong>The approval is bound to the record as it was.</strong> If the record changes after the
+  preview, the delete is previewed and decided again. Salesforce takes no condition on a
+  delete, so its connector reads the record's last modified date right before it
+  deletes, and an edit made between that read and the delete is not seen.</li>
+<li><strong>A record that is already gone ends as <code>noop</code>.</strong> After a lost answer the plane reads
+  the record: gone means deleted.</li>
+<li><strong>It cannot be compensated.</strong></li>
+</ul>
+<p>The connector must be a <code>DeleteConnector</code>: a <a href="#connectors">connector</a> with a <code>delete</code>
+method. <code>SimulatedCrm</code> and the <a href="#salesforce">Salesforce connector</a> are. The example in
+the next section shows a delete waiting for approval, what the approver sees, and the
+same delete proposed again later.</p>
+<h2 id="several-writes-in-one-action">Several writes in one action<a class="headerlink" href="#several-writes-in-one-action" title="Permanent link">&para;</a></h2>
+<p>Some changes are several writes that belong together. Merging two duplicate leads is one:
+rate the lead that stays, move the other lead's task to it, and delete the other lead.
+<code>Write.several(...)</code> makes such writes one action:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-32-1" name="__codelineno-32-1" href="#__codelineno-32-1"></a><span class="nd">@actions</span><span class="o">.</span><span class="n">action</span><span class="p">(</span><span class="s2">"lead.merge"</span><span class="p">,</span> <span class="n">connector</span><span class="o">=</span><span class="s2">"crm"</span><span class="p">,</span> <span class="n">object_type</span><span class="o">=</span><span class="s2">"Lead"</span><span class="p">,</span> <span class="n">fields</span><span class="o">=</span><span class="p">[</span><span class="s2">"Rating"</span><span class="p">,</span> <span class="s2">"Task.WhoId"</span><span class="p">])</span>
+<a id="__codelineno-32-2" name="__codelineno-32-2" href="#__codelineno-32-2"></a><span class="k">def</span><span class="w"> </span><span class="nf">merge_leads</span><span class="p">(</span><span class="n">p</span><span class="p">:</span> <span class="n">MergeLeads</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Write</span><span class="p">:</span>
+<a id="__codelineno-32-3" name="__codelineno-32-3" href="#__codelineno-32-3"></a><span class="w">    </span><span class="sd">"""Keep one lead, move the other lead's task to it, and delete the other lead."""</span>
+<a id="__codelineno-32-4" name="__codelineno-32-4" href="#__codelineno-32-4"></a>    <span class="k">return</span> <span class="n">Write</span><span class="o">.</span><span class="n">several</span><span class="p">(</span>
+<a id="__codelineno-32-5" name="__codelineno-32-5" href="#__codelineno-32-5"></a>        <span class="n">Write</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">p</span><span class="o">.</span><span class="n">keep</span><span class="p">,</span> <span class="p">{</span><span class="s2">"Rating"</span><span class="p">:</span> <span class="s2">"hot"</span><span class="p">}),</span>
+<a id="__codelineno-32-6" name="__codelineno-32-6" href="#__codelineno-32-6"></a>        <span class="n">Write</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">p</span><span class="o">.</span><span class="n">task_id</span><span class="p">,</span> <span class="p">{</span><span class="s2">"WhoId"</span><span class="p">:</span> <span class="n">p</span><span class="o">.</span><span class="n">keep</span><span class="p">},</span> <span class="n">object_type</span><span class="o">=</span><span class="s2">"Task"</span><span class="p">),</span>
+<a id="__codelineno-32-7" name="__codelineno-32-7" href="#__codelineno-32-7"></a>        <span class="n">Write</span><span class="o">.</span><span class="n">delete</span><span class="p">(</span><span class="n">p</span><span class="o">.</span><span class="n">drop</span><span class="p">),</span>  <span class="c1"># last, because a delete cannot be undone</span>
+<a id="__codelineno-32-8" name="__codelineno-32-8" href="#__codelineno-32-8"></a>    <span class="p">)</span>
+<a id="__codelineno-32-9" name="__codelineno-32-9" href="#__codelineno-32-9"></a>
+<a id="__codelineno-32-10" name="__codelineno-32-10" href="#__codelineno-32-10"></a>
+<a id="__codelineno-32-11" name="__codelineno-32-11" href="#__codelineno-32-11"></a><span class="nd">@merge_leads</span><span class="o">.</span><span class="n">invariant</span>
+<a id="__codelineno-32-12" name="__codelineno-32-12" href="#__codelineno-32-12"></a><span class="k">def</span><span class="w"> </span><span class="nf">same_company</span><span class="p">(</span><span class="n">check</span><span class="p">:</span> <span class="n">Check</span><span class="p">[</span><span class="n">MergeLeads</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<a id="__codelineno-32-13" name="__codelineno-32-13" href="#__codelineno-32-13"></a>    <span class="n">keep</span><span class="p">,</span> <span class="n">_task</span><span class="p">,</span> <span class="n">drop</span> <span class="o">=</span> <span class="n">check</span><span class="o">.</span><span class="n">records</span>  <span class="c1"># each record as it is now, in the order of the writes</span>
+<a id="__codelineno-32-14" name="__codelineno-32-14" href="#__codelineno-32-14"></a>    <span class="k">if</span> <span class="n">keep</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">drop</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+<a id="__codelineno-32-15" name="__codelineno-32-15" href="#__codelineno-32-15"></a>        <span class="k">return</span> <span class="s2">"both leads must exist"</span>
+<a id="__codelineno-32-16" name="__codelineno-32-16" href="#__codelineno-32-16"></a>    <span class="k">if</span> <span class="n">keep</span><span class="o">.</span><span class="n">fields</span><span class="p">[</span><span class="s2">"Company"</span><span class="p">]</span> <span class="o">!=</span> <span class="n">drop</span><span class="o">.</span><span class="n">fields</span><span class="p">[</span><span class="s2">"Company"</span><span class="p">]:</span>
+<a id="__codelineno-32-17" name="__codelineno-32-17" href="#__codelineno-32-17"></a>        <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">keep</span><span class="o">.</span><span class="n">id</span><span class="si">}</span><span class="s2"> and </span><span class="si">{</span><span class="n">drop</span><span class="o">.</span><span class="n">id</span><span class="si">}</span><span class="s2"> are leads of different companies"</span>
+<a id="__codelineno-32-18" name="__codelineno-32-18" href="#__codelineno-32-18"></a>    <span class="k">return</span> <span class="kc">None</span>
+</code></pre></div>
+<ul>
+<li><strong>One decision, one approval.</strong> Policy decides on all the writes together, and one
+  approval covers them all; the approver sees them as a numbered list.
+  <code>request.operations()</code> gives a policy rule the operations of all the writes, and
+  <code>request.writes()</code> their number.</li>
+<li><strong>Other object types of the same system.</strong> A write names another object type with
+  <code>object_type=</code>, and its fields go on the action's allowlist as <code>"Type.Field"</code>, like
+  <code>"Task.WhoId"</code> above.</li>
+<li><strong>Rules over all the records.</strong> An invariant gets each record as it is now in
+  <code>check.records</code>, in the order of the writes.</li>
+<li><strong>In order, each one recorded.</strong> The writes are made in the order given, each with its
+  own idempotency key: the action's id, a colon and the write's number. Each write is
+  recorded in the ledger, as the stage <code>part_written</code>, before the next one is sent. After
+  a crash the plane finds out about the one write that may have been in flight, as in
+  <a href="#reconciliation">reconciliation</a>, and goes on from there. A write whose record already
+  holds its values is skipped.</li>
+<li><strong>Not atomic.</strong> Most systems cannot change several records in one transaction, so a
+  write that is refused leaves the earlier ones in place. The action ends as <code>failed</code>, and
+  its reasons say which writes were made. When those were updates, <code>compensate</code> writes the
+  previous values back, the last write first. Created and deleted records stay as they
+  are, so put a delete last.</li>
+<li><strong>Counted per record.</strong> One action writes at most <code>MAX_WRITES</code> records, 50, and a
+  <code>Write.several</code> cannot hold another one. The blast-radius caps count each record. The
+  result's <code>receipt.parts</code> holds the receipt of each write made.</li>
+</ul>
+<p><code>examples/write-back/merge_duplicates.py</code> deletes a lead, merges two duplicates, has a
+merge refused by the invariant, and has a merge stopped at its last write, which is then
+compensated:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-33-1" name="__codelineno-33-1" href="#__codelineno-33-1"></a>uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>examples/write-back/merge_duplicates.py
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-34-1" name="__codelineno-34-1" href="#__codelineno-34-1"></a>== A delete ==
+<a id="__codelineno-34-2" name="__codelineno-34-2" href="#__codelineno-34-2"></a>delete L4: awaiting_approval (a delete cannot be undone, so a person approves it)
+<a id="__codelineno-34-3" name="__codelineno-34-3" href="#__codelineno-34-3"></a>the approver sees: delete Lead/L4, gone: Company='Test Inc', Rating='cold', Status='new'
+<a id="__codelineno-34-4" name="__codelineno-34-4" href="#__codelineno-34-4"></a>after dana approved: succeeded
+<a id="__codelineno-34-5" name="__codelineno-34-5" href="#__codelineno-34-5"></a>L4 is in the CRM: False
+<a id="__codelineno-34-6" name="__codelineno-34-6" href="#__codelineno-34-6"></a>the same delete, proposed again: noop (the record does not exist)
+<a id="__codelineno-34-7" name="__codelineno-34-7" href="#__codelineno-34-7"></a>
+<a id="__codelineno-34-8" name="__codelineno-34-8" href="#__codelineno-34-8"></a>== Two duplicates merged in one action ==
+<a id="__codelineno-34-9" name="__codelineno-34-9" href="#__codelineno-34-9"></a>merge L2 into L1: awaiting_approval (a delete cannot be undone, so a person approves it)
+<a id="__codelineno-34-10" name="__codelineno-34-10" href="#__codelineno-34-10"></a>one approval for 3 writes: update Lead/L1 (Rating: 'warm' -&gt; 'hot'); update Task/T1 (WhoId: 'L2' -&gt; 'L1'); delete Lead/L2
+<a id="__codelineno-34-11" name="__codelineno-34-11" href="#__codelineno-34-11"></a>after dana approved: succeeded
+<a id="__codelineno-34-12" name="__codelineno-34-12" href="#__codelineno-34-12"></a>receipts: Lead/L1, Task/T1, Lead/L2
+<a id="__codelineno-34-13" name="__codelineno-34-13" href="#__codelineno-34-13"></a>stages after the approval: approved, reserved, executing, part_written, part_written, written, verified
+<a id="__codelineno-34-14" name="__codelineno-34-14" href="#__codelineno-34-14"></a>T1 belongs to L1, L2 is in the CRM: False
+<a id="__codelineno-34-15" name="__codelineno-34-15" href="#__codelineno-34-15"></a>
+<a id="__codelineno-34-16" name="__codelineno-34-16" href="#__codelineno-34-16"></a>== A rule over all the writes ==
+<a id="__codelineno-34-17" name="__codelineno-34-17" href="#__codelineno-34-17"></a>merge L3 into L1: invalid (L1 and L3 are leads of different companies)
+<a id="__codelineno-34-18" name="__codelineno-34-18" href="#__codelineno-34-18"></a>
+<a id="__codelineno-34-19" name="__codelineno-34-19" href="#__codelineno-34-19"></a>== A write refused halfway ==
+<a id="__codelineno-34-20" name="__codelineno-34-20" href="#__codelineno-34-20"></a>merge L6 into L5: failed (the target rejected write 3 of 3 (delete Lead/L6): crm: simulated 400, L6 is locked by a workflow; 2 of 3 writes were made before the action stopped, and stay in place: 1. update Lead/L5 (Rating: 'warm' -&gt; 'hot'); 2. update Task/T6 (WhoId: 'L6' -&gt; 'L5'))
+<a id="__codelineno-34-21" name="__codelineno-34-21" href="#__codelineno-34-21"></a>compensation: succeeded
+<a id="__codelineno-34-22" name="__codelineno-34-22" href="#__codelineno-34-22"></a>it wrote: 2 writes: update Task/T6 (WhoId: 'L5' -&gt; 'L6'); update Lead/L5 (Rating: 'hot' -&gt; 'warm')
+<a id="__codelineno-34-23" name="__codelineno-34-23" href="#__codelineno-34-23"></a>
+<a id="__codelineno-34-24" name="__codelineno-34-24" href="#__codelineno-34-24"></a>writes the CRM received: 8
+</code></pre></div>
 <h2 id="runs-that-end-early">Runs that end early<a class="headerlink" href="#runs-that-end-early" title="Permanent link">&para;</a></h2>
 <p>A run can end while one of its actions still waits: an operator cancels it, or another
 branch fails. The plane's housekeeping notices once the action has sat untouched for
@@ -4916,20 +5096,20 @@ lost, continuing actions that were proposed outside a workflow, reconciling writ
 a dead run left in flight, and cancelling actions of runs that have ended.
 <code>plane.tick()</code> does one round of it and returns what it did. <code>plane.sweep_forever()</code>
 calls it every few seconds:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-31-1" name="__codelineno-31-1" href="#__codelineno-31-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">asyncio</span>
-<a id="__codelineno-31-2" name="__codelineno-31-2" href="#__codelineno-31-2"></a>
-<a id="__codelineno-31-3" name="__codelineno-31-3" href="#__codelineno-31-3"></a><span class="n">sweeper</span> <span class="o">=</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">create_task</span><span class="p">(</span><span class="n">plane</span><span class="o">.</span><span class="n">sweep_forever</span><span class="p">(</span><span class="n">interval</span><span class="o">=</span><span class="mf">5.0</span><span class="p">))</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-35-1" name="__codelineno-35-1" href="#__codelineno-35-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">asyncio</span>
+<a id="__codelineno-35-2" name="__codelineno-35-2" href="#__codelineno-35-2"></a>
+<a id="__codelineno-35-3" name="__codelineno-35-3" href="#__codelineno-35-3"></a><span class="n">sweeper</span> <span class="o">=</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">create_task</span><span class="p">(</span><span class="n">plane</span><span class="o">.</span><span class="n">sweep_forever</span><span class="p">(</span><span class="n">interval</span><span class="o">=</span><span class="mf">5.0</span><span class="p">))</span>
 </code></pre></div>
 <p>Run it in at least one process, for example next to a worker. Several processes may run
 it at once.</p>
 <h2 id="looking-at-the-ledger">Looking at the ledger<a class="headerlink" href="#looking-at-the-ledger" title="Permanent link">&para;</a></h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-32-1" name="__codelineno-32-1" href="#__codelineno-32-1"></a><span class="p">(</span><span class="n">action</span><span class="p">,)</span> <span class="o">=</span> <span class="k">await</span> <span class="n">plane</span><span class="o">.</span><span class="n">list_actions</span><span class="p">(</span><span class="n">scope</span><span class="o">=</span><span class="n">SCOPE</span><span class="p">)</span>
-<a id="__codelineno-32-2" name="__codelineno-32-2" href="#__codelineno-32-2"></a><span class="k">assert</span> <span class="n">action</span><span class="o">.</span><span class="n">diff</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
-<a id="__codelineno-32-3" name="__codelineno-32-3" href="#__codelineno-32-3"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"what changed: </span><span class="si">{</span><span class="n">action</span><span class="o">.</span><span class="n">diff</span><span class="o">.</span><span class="n">describe</span><span class="p">()</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-<a id="__codelineno-32-4" name="__codelineno-32-4" href="#__codelineno-32-4"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"why: </span><span class="si">{</span><span class="n">action</span><span class="o">.</span><span class="n">proposal</span><span class="o">.</span><span class="n">rationale</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-<a id="__codelineno-32-5" name="__codelineno-32-5" href="#__codelineno-32-5"></a><span class="nb">print</span><span class="p">(</span><span class="s2">"stages in the ledger:"</span><span class="p">)</span>
-<a id="__codelineno-32-6" name="__codelineno-32-6" href="#__codelineno-32-6"></a><span class="k">for</span> <span class="n">event</span> <span class="ow">in</span> <span class="k">await</span> <span class="n">plane</span><span class="o">.</span><span class="n">history</span><span class="p">(</span><span class="n">action</span><span class="o">.</span><span class="n">action_id</span><span class="p">):</span>
-<a id="__codelineno-32-7" name="__codelineno-32-7" href="#__codelineno-32-7"></a>    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"  </span><span class="si">{</span><span class="n">event</span><span class="o">.</span><span class="n">stage</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-36-1" name="__codelineno-36-1" href="#__codelineno-36-1"></a><span class="p">(</span><span class="n">action</span><span class="p">,)</span> <span class="o">=</span> <span class="k">await</span> <span class="n">plane</span><span class="o">.</span><span class="n">list_actions</span><span class="p">(</span><span class="n">scope</span><span class="o">=</span><span class="n">SCOPE</span><span class="p">)</span>
+<a id="__codelineno-36-2" name="__codelineno-36-2" href="#__codelineno-36-2"></a><span class="k">assert</span> <span class="n">action</span><span class="o">.</span><span class="n">diff</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
+<a id="__codelineno-36-3" name="__codelineno-36-3" href="#__codelineno-36-3"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"what changed: </span><span class="si">{</span><span class="n">action</span><span class="o">.</span><span class="n">diff</span><span class="o">.</span><span class="n">describe</span><span class="p">()</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+<a id="__codelineno-36-4" name="__codelineno-36-4" href="#__codelineno-36-4"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"why: </span><span class="si">{</span><span class="n">action</span><span class="o">.</span><span class="n">proposal</span><span class="o">.</span><span class="n">rationale</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+<a id="__codelineno-36-5" name="__codelineno-36-5" href="#__codelineno-36-5"></a><span class="nb">print</span><span class="p">(</span><span class="s2">"stages in the ledger:"</span><span class="p">)</span>
+<a id="__codelineno-36-6" name="__codelineno-36-6" href="#__codelineno-36-6"></a><span class="k">for</span> <span class="n">event</span> <span class="ow">in</span> <span class="k">await</span> <span class="n">plane</span><span class="o">.</span><span class="n">history</span><span class="p">(</span><span class="n">action</span><span class="o">.</span><span class="n">action_id</span><span class="p">):</span>
+<a id="__codelineno-36-7" name="__codelineno-36-7" href="#__codelineno-36-7"></a>    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"  </span><span class="si">{</span><span class="n">event</span><span class="o">.</span><span class="n">stage</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 </code></pre></div>
 <table>
 <thead>
@@ -4959,6 +5139,43 @@ it at once.</p>
 </table>
 <p>The stages of an action that belongs to a run are also written to the run's journal, so
 <code>runtime.trace(run_id).action_stages()</code> shows them next to the model and tool calls.</p>
+<h2 id="the-ledgers-hash-chain">The ledger's hash chain<a class="headerlink" href="#the-ledgers-hash-chain" title="Permanent link">&para;</a></h2>
+<p>The ledger's stage log is append-only: database triggers refuse to change or delete an
+entry. Someone allowed to drop a trigger can still rewrite it, and without the chain
+nothing would show it. With the chain, every stage entry is also linked into its
+tenant's hash chain, in the same transaction: a hash of the entry and of the link before
+it, made with HMAC-SHA256 and a key kept outside the database. Verifying the chain finds
+an entry that was changed, removed other than by a prune, or added by hand, and a link
+that was changed or removed.</p>
+<p>The chain is off until you turn it on. Give every process that writes actions (workers,
+<code>honeyguide serve</code>, <code>honeyguide prune</code>) the same key in <code>HONEYGUIDE_LEDGER_KEY</code>, at least
+16 bytes, and run <code>honeyguide db migrate</code>, which adds the chain's two tables. In code:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-37-1" name="__codelineno-37-1" href="#__codelineno-37-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
+<a id="__codelineno-37-2" name="__codelineno-37-2" href="#__codelineno-37-2"></a>
+<a id="__codelineno-37-3" name="__codelineno-37-3" href="#__codelineno-37-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">honeyguide.actions</span><span class="w"> </span><span class="kn">import</span> <span class="n">ActionPlane</span><span class="p">,</span> <span class="n">LedgerChain</span>
+<a id="__codelineno-37-4" name="__codelineno-37-4" href="#__codelineno-37-4"></a>
+<a id="__codelineno-37-5" name="__codelineno-37-5" href="#__codelineno-37-5"></a><span class="n">plane</span> <span class="o">=</span> <span class="n">ActionPlane</span><span class="p">(</span>
+<a id="__codelineno-37-6" name="__codelineno-37-6" href="#__codelineno-37-6"></a>    <span class="n">db</span><span class="p">,</span> <span class="n">registry</span><span class="o">=</span><span class="n">actions</span><span class="p">,</span> <span class="n">connectors</span><span class="o">=</span><span class="p">{</span><span class="s2">"crm"</span><span class="p">:</span> <span class="n">crm</span><span class="p">},</span> <span class="n">ledger_chain</span><span class="o">=</span><span class="n">LedgerChain</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="p">[</span><span class="s2">"HONEYGUIDE_LEDGER_KEY"</span><span class="p">])</span>
+<a id="__codelineno-37-7" name="__codelineno-37-7" href="#__codelineno-37-7"></a><span class="p">)</span>
+<a id="__codelineno-37-8" name="__codelineno-37-8" href="#__codelineno-37-8"></a><span class="k">for</span> <span class="n">report</span> <span class="ow">in</span> <span class="k">await</span> <span class="n">plane</span><span class="o">.</span><span class="n">ledger</span><span class="o">.</span><span class="n">verify</span><span class="p">():</span>
+<a id="__codelineno-37-9" name="__codelineno-37-9" href="#__codelineno-37-9"></a>    <span class="nb">print</span><span class="p">(</span><span class="n">report</span><span class="o">.</span><span class="n">tenant_id</span><span class="p">,</span> <span class="n">report</span><span class="o">.</span><span class="n">links</span><span class="p">,</span> <span class="n">report</span><span class="o">.</span><span class="n">ok</span><span class="p">)</span>
+</code></pre></div>
+<p><a href="../commands/#ledger"><code>honeyguide ledger verify</code></a> does the same from a terminal and exits
+with 1 when it finds a problem. <code>honeyguide ledger head</code> prints where each chain ends;
+heads kept somewhere the database's administrators cannot change show a chain that was
+rebuilt or cut short since.</p>
+<ul>
+<li><strong>A process with another key cannot add to the chain</strong>, so its writes fail. A process
+  without the chain refuses to prune a tenant that has one.</li>
+<li><strong><code>HONEYGUIDE_LEDGER_CHAIN=on</code> makes a chain without a key.</strong> Anyone who can write to
+  the database can then recompute the hashes after an edit, so verify against heads kept
+  outside it.</li>
+<li><strong>What it covers.</strong> The stage log, where every proposal, decision, approval, write and
+  check is recorded, from the moment the chain was turned on. Each action's row in
+  <code>hg_actions</code>, which says where the action stands now, is not covered.</li>
+<li><strong>What it costs.</strong> In a benchmark on a local Postgres, about 0.35 ms per stage entry, or
+  3 ms for a write of nine entries.</li>
+</ul>
 <h2 id="connectors">Connectors<a class="headerlink" href="#connectors" title="Permanent link">&para;</a></h2>
 <p>A connector is the adapter to one external system. The plane needs six things from it:</p>
 <table>
@@ -5036,6 +5253,11 @@ it governs any write, but it cannot preview a field-level change or read the res
 A call whose outcome is unknown goes to a person, unless the target de-duplicates by
 idempotency key and can be sent the same call again. <code>MCPServer</code> is such a connector; the
 <a href="../mcp/">MCP guide</a> shows it.</p>
+<p>A connector that deletes records implements <code>DeleteConnector</code>: one more method,
+<code>delete(scope, object_type, record_id, expected_version=, idempotency_key=)</code>, which
+raises <code>NotFoundError</code> for a record that does not exist and <code>VersionConflictError</code> when
+the record no longer has the expected version. <a href="#deletes">Deletes</a> says what the plane
+does with it.</p>
 <p>Secrets for a connector come from a <code>CredentialBroker</code>, which fetches a credential at
 the moment of a call, scoped to the tenant, and caches it until shortly before it
 expires. Sources are <code>StaticCredentials</code>, <code>EnvCredentials</code> and <code>CallableCredentials</code> for
@@ -5075,8 +5297,8 @@ Honeyguide write to, and a stand-in for your system while you build.</p>
 </tr>
 </tbody>
 </table>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-33-1" name="__codelineno-33-1" href="#__codelineno-33-1"></a><span class="k">await</span> <span class="n">crm</span><span class="o">.</span><span class="n">inject</span><span class="p">(</span><span class="s2">"lost_response"</span><span class="p">,</span> <span class="n">operation</span><span class="o">=</span><span class="s2">"update"</span><span class="p">)</span>
-<a id="__codelineno-33-2" name="__codelineno-33-2" href="#__codelineno-33-2"></a><span class="n">result</span> <span class="o">=</span> <span class="k">await</span> <span class="n">rate</span><span class="p">(</span><span class="n">plane</span><span class="p">,</span> <span class="s2">"L1"</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-38-1" name="__codelineno-38-1" href="#__codelineno-38-1"></a><span class="k">await</span> <span class="n">crm</span><span class="o">.</span><span class="n">inject</span><span class="p">(</span><span class="s2">"lost_response"</span><span class="p">,</span> <span class="n">operation</span><span class="o">=</span><span class="s2">"update"</span><span class="p">)</span>
+<a id="__codelineno-38-2" name="__codelineno-38-2" href="#__codelineno-38-2"></a><span class="n">result</span> <span class="o">=</span> <span class="k">await</span> <span class="n">rate</span><span class="p">(</span><span class="n">plane</span><span class="p">,</span> <span class="s2">"L1"</span><span class="p">)</span>
 </code></pre></div>
 <table>
 <thead>
@@ -5135,15 +5357,15 @@ safety features a target offers.</p>
 content people outside the tenant can write, such as the description of a web-to-lead
 form, is labelled <code>EXTERNAL</code>, and that label travels with the text into the policy
 decision about a later write.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-34-1" name="__codelineno-34-1" href="#__codelineno-34-1"></a><span class="n">LEAD</span> <span class="o">=</span> <span class="n">ObjectSpec</span><span class="o">.</span><span class="n">of</span><span class="p">(</span>
-<a id="__codelineno-34-2" name="__codelineno-34-2" href="#__codelineno-34-2"></a>    <span class="s2">"Lead"</span><span class="p">,</span>
-<a id="__codelineno-34-3" name="__codelineno-34-3" href="#__codelineno-34-3"></a>    <span class="n">FieldSpec</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"Company"</span><span class="p">),</span>
-<a id="__codelineno-34-4" name="__codelineno-34-4" href="#__codelineno-34-4"></a>    <span class="n">FieldSpec</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"Description"</span><span class="p">,</span> <span class="nb">type</span><span class="o">=</span><span class="s2">"text"</span><span class="p">,</span> <span class="n">trust</span><span class="o">=</span><span class="n">TrustLevel</span><span class="o">.</span><span class="n">EXTERNAL</span><span class="p">),</span>
-<a id="__codelineno-34-5" name="__codelineno-34-5" href="#__codelineno-34-5"></a>    <span class="n">FieldSpec</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"Status"</span><span class="p">,</span> <span class="nb">type</span><span class="o">=</span><span class="s2">"enum"</span><span class="p">,</span> <span class="n">writable</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">values</span><span class="o">=</span><span class="p">(</span><span class="s2">"Open"</span><span class="p">,</span> <span class="s2">"Working"</span><span class="p">)),</span>
-<a id="__codelineno-34-6" name="__codelineno-34-6" href="#__codelineno-34-6"></a>    <span class="n">FieldSpec</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"OwnerId"</span><span class="p">,</span> <span class="nb">type</span><span class="o">=</span><span class="s2">"id"</span><span class="p">,</span> <span class="n">writable</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">references</span><span class="o">=</span><span class="s2">"User"</span><span class="p">),</span>
-<a id="__codelineno-34-7" name="__codelineno-34-7" href="#__codelineno-34-7"></a>    <span class="n">FieldSpec</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"Rating"</span><span class="p">,</span> <span class="n">writable</span><span class="o">=</span><span class="kc">True</span><span class="p">),</span>
-<a id="__codelineno-34-8" name="__codelineno-34-8" href="#__codelineno-34-8"></a><span class="p">)</span>
-<a id="__codelineno-34-9" name="__codelineno-34-9" href="#__codelineno-34-9"></a><span class="n">USER</span> <span class="o">=</span> <span class="n">ObjectSpec</span><span class="o">.</span><span class="n">of</span><span class="p">(</span><span class="s2">"User"</span><span class="p">,</span> <span class="n">FieldSpec</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"Name"</span><span class="p">),</span> <span class="n">FieldSpec</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"IsActive"</span><span class="p">,</span> <span class="nb">type</span><span class="o">=</span><span class="s2">"boolean"</span><span class="p">))</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-39-1" name="__codelineno-39-1" href="#__codelineno-39-1"></a><span class="n">LEAD</span> <span class="o">=</span> <span class="n">ObjectSpec</span><span class="o">.</span><span class="n">of</span><span class="p">(</span>
+<a id="__codelineno-39-2" name="__codelineno-39-2" href="#__codelineno-39-2"></a>    <span class="s2">"Lead"</span><span class="p">,</span>
+<a id="__codelineno-39-3" name="__codelineno-39-3" href="#__codelineno-39-3"></a>    <span class="n">FieldSpec</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"Company"</span><span class="p">),</span>
+<a id="__codelineno-39-4" name="__codelineno-39-4" href="#__codelineno-39-4"></a>    <span class="n">FieldSpec</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"Description"</span><span class="p">,</span> <span class="nb">type</span><span class="o">=</span><span class="s2">"text"</span><span class="p">,</span> <span class="n">trust</span><span class="o">=</span><span class="n">TrustLevel</span><span class="o">.</span><span class="n">EXTERNAL</span><span class="p">),</span>
+<a id="__codelineno-39-5" name="__codelineno-39-5" href="#__codelineno-39-5"></a>    <span class="n">FieldSpec</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"Status"</span><span class="p">,</span> <span class="nb">type</span><span class="o">=</span><span class="s2">"enum"</span><span class="p">,</span> <span class="n">writable</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">values</span><span class="o">=</span><span class="p">(</span><span class="s2">"Open"</span><span class="p">,</span> <span class="s2">"Working"</span><span class="p">)),</span>
+<a id="__codelineno-39-6" name="__codelineno-39-6" href="#__codelineno-39-6"></a>    <span class="n">FieldSpec</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"OwnerId"</span><span class="p">,</span> <span class="nb">type</span><span class="o">=</span><span class="s2">"id"</span><span class="p">,</span> <span class="n">writable</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">references</span><span class="o">=</span><span class="s2">"User"</span><span class="p">),</span>
+<a id="__codelineno-39-7" name="__codelineno-39-7" href="#__codelineno-39-7"></a>    <span class="n">FieldSpec</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"Rating"</span><span class="p">,</span> <span class="n">writable</span><span class="o">=</span><span class="kc">True</span><span class="p">),</span>
+<a id="__codelineno-39-8" name="__codelineno-39-8" href="#__codelineno-39-8"></a><span class="p">)</span>
+<a id="__codelineno-39-9" name="__codelineno-39-9" href="#__codelineno-39-9"></a><span class="n">USER</span> <span class="o">=</span> <span class="n">ObjectSpec</span><span class="o">.</span><span class="n">of</span><span class="p">(</span><span class="s2">"User"</span><span class="p">,</span> <span class="n">FieldSpec</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"Name"</span><span class="p">),</span> <span class="n">FieldSpec</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"IsActive"</span><span class="p">,</span> <span class="nb">type</span><span class="o">=</span><span class="s2">"boolean"</span><span class="p">))</span>
 </code></pre></div>
 <p>Each tenant has its own org. The access token and the URL of the org come from a
 credential source, per tenant, at the moment of each call. <code>SalesforceClientCredentials</code>
@@ -5153,16 +5375,16 @@ turned on and a "Run As" user. Every call runs as that user, with that user's
 permissions. <code>SalesforceOrg.from_environment()</code> reads the org's My Domain URL and the
 app's consumer key and secret from <code>SALESFORCE_DOMAIN</code>, <code>SALESFORCE_CLIENT_ID</code> and
 <code>SALESFORCE_CLIENT_SECRET</code>.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-35-1" name="__codelineno-35-1" href="#__codelineno-35-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">connect</span><span class="p">(</span><span class="n">client</span><span class="p">:</span> <span class="n">httpx</span><span class="o">.</span><span class="n">AsyncClient</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">SalesforceConnector</span><span class="p">:</span>
-<a id="__codelineno-35-2" name="__codelineno-35-2" href="#__codelineno-35-2"></a>    <span class="c1"># SALESFORCE_DOMAIN, SALESFORCE_CLIENT_ID and SALESFORCE_CLIENT_SECRET name the org and its app</span>
-<a id="__codelineno-35-3" name="__codelineno-35-3" href="#__codelineno-35-3"></a>    <span class="n">tokens</span> <span class="o">=</span> <span class="n">SalesforceClientCredentials</span><span class="p">(</span><span class="n">SalesforceOrg</span><span class="o">.</span><span class="n">from_environment</span><span class="p">(),</span> <span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">)</span>
-<a id="__codelineno-35-4" name="__codelineno-35-4" href="#__codelineno-35-4"></a>    <span class="k">return</span> <span class="n">SalesforceConnector</span><span class="p">(</span>
-<a id="__codelineno-35-5" name="__codelineno-35-5" href="#__codelineno-35-5"></a>        <span class="n">tokens</span><span class="p">,</span>
-<a id="__codelineno-35-6" name="__codelineno-35-6" href="#__codelineno-35-6"></a>        <span class="n">objects</span><span class="o">=</span><span class="p">[</span><span class="n">LEAD</span><span class="p">,</span> <span class="n">USER</span><span class="p">],</span>
-<a id="__codelineno-35-7" name="__codelineno-35-7" href="#__codelineno-35-7"></a>        <span class="n">key_field</span><span class="o">=</span><span class="s2">"Honeyguide_Key__c"</span><span class="p">,</span>  <span class="c1"># a unique external ID field that you add to Lead</span>
-<a id="__codelineno-35-8" name="__codelineno-35-8" href="#__codelineno-35-8"></a>        <span class="n">max_api_usage</span><span class="o">=</span><span class="mf">0.8</span><span class="p">,</span>  <span class="c1"># leave a fifth of the org's daily API calls to everybody else</span>
-<a id="__codelineno-35-9" name="__codelineno-35-9" href="#__codelineno-35-9"></a>        <span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">,</span>
-<a id="__codelineno-35-10" name="__codelineno-35-10" href="#__codelineno-35-10"></a>    <span class="p">)</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-40-1" name="__codelineno-40-1" href="#__codelineno-40-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">connect</span><span class="p">(</span><span class="n">client</span><span class="p">:</span> <span class="n">httpx</span><span class="o">.</span><span class="n">AsyncClient</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">SalesforceConnector</span><span class="p">:</span>
+<a id="__codelineno-40-2" name="__codelineno-40-2" href="#__codelineno-40-2"></a>    <span class="c1"># SALESFORCE_DOMAIN, SALESFORCE_CLIENT_ID and SALESFORCE_CLIENT_SECRET name the org and its app</span>
+<a id="__codelineno-40-3" name="__codelineno-40-3" href="#__codelineno-40-3"></a>    <span class="n">tokens</span> <span class="o">=</span> <span class="n">SalesforceClientCredentials</span><span class="p">(</span><span class="n">SalesforceOrg</span><span class="o">.</span><span class="n">from_environment</span><span class="p">(),</span> <span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">)</span>
+<a id="__codelineno-40-4" name="__codelineno-40-4" href="#__codelineno-40-4"></a>    <span class="k">return</span> <span class="n">SalesforceConnector</span><span class="p">(</span>
+<a id="__codelineno-40-5" name="__codelineno-40-5" href="#__codelineno-40-5"></a>        <span class="n">tokens</span><span class="p">,</span>
+<a id="__codelineno-40-6" name="__codelineno-40-6" href="#__codelineno-40-6"></a>        <span class="n">objects</span><span class="o">=</span><span class="p">[</span><span class="n">LEAD</span><span class="p">,</span> <span class="n">USER</span><span class="p">],</span>
+<a id="__codelineno-40-7" name="__codelineno-40-7" href="#__codelineno-40-7"></a>        <span class="n">key_field</span><span class="o">=</span><span class="s2">"Honeyguide_Key__c"</span><span class="p">,</span>  <span class="c1"># a unique external ID field that you add to Lead</span>
+<a id="__codelineno-40-8" name="__codelineno-40-8" href="#__codelineno-40-8"></a>        <span class="n">max_api_usage</span><span class="o">=</span><span class="mf">0.8</span><span class="p">,</span>  <span class="c1"># leave a fifth of the org's daily API calls to everybody else</span>
+<a id="__codelineno-40-9" name="__codelineno-40-9" href="#__codelineno-40-9"></a>        <span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">,</span>
+<a id="__codelineno-40-10" name="__codelineno-40-10" href="#__codelineno-40-10"></a>    <span class="p">)</span>
 </code></pre></div>
 <p>For one org per tenant, give <code>SalesforceClientCredentials</code> a mapping from tenant to
 <code>SalesforceOrg</code>. A tenant that is not in it gets no token, and its actions fail.
@@ -5172,27 +5394,27 @@ new one sooner. Any other credential source works as well, such as a function th
 tokens from your vault, if its credential holds the access token and has the org's URL
 in <code>attributes["instance_url"]</code>.</p>
 <p>An action names the connector, and the plane is given the connector under that name:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-36-1" name="__codelineno-36-1" href="#__codelineno-36-1"></a><span class="n">actions</span> <span class="o">=</span> <span class="n">ActionRegistry</span><span class="p">()</span>
-<a id="__codelineno-36-2" name="__codelineno-36-2" href="#__codelineno-36-2"></a>
-<a id="__codelineno-36-3" name="__codelineno-36-3" href="#__codelineno-36-3"></a>
-<a id="__codelineno-36-4" name="__codelineno-36-4" href="#__codelineno-36-4"></a><span class="k">class</span><span class="w"> </span><span class="nc">AssignOwner</span><span class="p">(</span><span class="n">BaseModel</span><span class="p">):</span>
-<a id="__codelineno-36-5" name="__codelineno-36-5" href="#__codelineno-36-5"></a>    <span class="n">lead_id</span><span class="p">:</span> <span class="nb">str</span>
-<a id="__codelineno-36-6" name="__codelineno-36-6" href="#__codelineno-36-6"></a>    <span class="n">owner_id</span><span class="p">:</span> <span class="nb">str</span>
-<a id="__codelineno-36-7" name="__codelineno-36-7" href="#__codelineno-36-7"></a>
-<a id="__codelineno-36-8" name="__codelineno-36-8" href="#__codelineno-36-8"></a>
-<a id="__codelineno-36-9" name="__codelineno-36-9" href="#__codelineno-36-9"></a><span class="nd">@actions</span><span class="o">.</span><span class="n">action</span><span class="p">(</span>
-<a id="__codelineno-36-10" name="__codelineno-36-10" href="#__codelineno-36-10"></a>    <span class="s2">"lead.assign_owner"</span><span class="p">,</span> <span class="n">connector</span><span class="o">=</span><span class="s2">"salesforce"</span><span class="p">,</span> <span class="n">object_type</span><span class="o">=</span><span class="s2">"Lead"</span><span class="p">,</span> <span class="n">fields</span><span class="o">=</span><span class="p">[</span><span class="s2">"OwnerId"</span><span class="p">],</span> <span class="n">risk</span><span class="o">=</span><span class="s2">"low"</span>
-<a id="__codelineno-36-11" name="__codelineno-36-11" href="#__codelineno-36-11"></a><span class="p">)</span>
-<a id="__codelineno-36-12" name="__codelineno-36-12" href="#__codelineno-36-12"></a><span class="k">def</span><span class="w"> </span><span class="nf">assign_owner</span><span class="p">(</span><span class="n">p</span><span class="p">:</span> <span class="n">AssignOwner</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Write</span><span class="p">:</span>
-<a id="__codelineno-36-13" name="__codelineno-36-13" href="#__codelineno-36-13"></a><span class="w">    </span><span class="sd">"""Assign the lead to a user."""</span>
-<a id="__codelineno-36-14" name="__codelineno-36-14" href="#__codelineno-36-14"></a>    <span class="k">return</span> <span class="n">Write</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">p</span><span class="o">.</span><span class="n">lead_id</span><span class="p">,</span> <span class="p">{</span><span class="s2">"OwnerId"</span><span class="p">:</span> <span class="n">p</span><span class="o">.</span><span class="n">owner_id</span><span class="p">})</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-41-1" name="__codelineno-41-1" href="#__codelineno-41-1"></a><span class="n">actions</span> <span class="o">=</span> <span class="n">ActionRegistry</span><span class="p">()</span>
+<a id="__codelineno-41-2" name="__codelineno-41-2" href="#__codelineno-41-2"></a>
+<a id="__codelineno-41-3" name="__codelineno-41-3" href="#__codelineno-41-3"></a>
+<a id="__codelineno-41-4" name="__codelineno-41-4" href="#__codelineno-41-4"></a><span class="k">class</span><span class="w"> </span><span class="nc">AssignOwner</span><span class="p">(</span><span class="n">BaseModel</span><span class="p">):</span>
+<a id="__codelineno-41-5" name="__codelineno-41-5" href="#__codelineno-41-5"></a>    <span class="n">lead_id</span><span class="p">:</span> <span class="nb">str</span>
+<a id="__codelineno-41-6" name="__codelineno-41-6" href="#__codelineno-41-6"></a>    <span class="n">owner_id</span><span class="p">:</span> <span class="nb">str</span>
+<a id="__codelineno-41-7" name="__codelineno-41-7" href="#__codelineno-41-7"></a>
+<a id="__codelineno-41-8" name="__codelineno-41-8" href="#__codelineno-41-8"></a>
+<a id="__codelineno-41-9" name="__codelineno-41-9" href="#__codelineno-41-9"></a><span class="nd">@actions</span><span class="o">.</span><span class="n">action</span><span class="p">(</span>
+<a id="__codelineno-41-10" name="__codelineno-41-10" href="#__codelineno-41-10"></a>    <span class="s2">"lead.assign_owner"</span><span class="p">,</span> <span class="n">connector</span><span class="o">=</span><span class="s2">"salesforce"</span><span class="p">,</span> <span class="n">object_type</span><span class="o">=</span><span class="s2">"Lead"</span><span class="p">,</span> <span class="n">fields</span><span class="o">=</span><span class="p">[</span><span class="s2">"OwnerId"</span><span class="p">],</span> <span class="n">risk</span><span class="o">=</span><span class="s2">"low"</span>
+<a id="__codelineno-41-11" name="__codelineno-41-11" href="#__codelineno-41-11"></a><span class="p">)</span>
+<a id="__codelineno-41-12" name="__codelineno-41-12" href="#__codelineno-41-12"></a><span class="k">def</span><span class="w"> </span><span class="nf">assign_owner</span><span class="p">(</span><span class="n">p</span><span class="p">:</span> <span class="n">AssignOwner</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Write</span><span class="p">:</span>
+<a id="__codelineno-41-13" name="__codelineno-41-13" href="#__codelineno-41-13"></a><span class="w">    </span><span class="sd">"""Assign the lead to a user."""</span>
+<a id="__codelineno-41-14" name="__codelineno-41-14" href="#__codelineno-41-14"></a>    <span class="k">return</span> <span class="n">Write</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">p</span><span class="o">.</span><span class="n">lead_id</span><span class="p">,</span> <span class="p">{</span><span class="s2">"OwnerId"</span><span class="p">:</span> <span class="n">p</span><span class="o">.</span><span class="n">owner_id</span><span class="p">})</span>
 </code></pre></div>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-37-1" name="__codelineno-37-1" href="#__codelineno-37-1"></a><span class="n">plane</span> <span class="o">=</span> <span class="n">ActionPlane</span><span class="p">(</span><span class="n">db</span><span class="p">,</span> <span class="n">registry</span><span class="o">=</span><span class="n">actions</span><span class="p">,</span> <span class="n">connectors</span><span class="o">=</span><span class="p">{</span><span class="s2">"salesforce"</span><span class="p">:</span> <span class="n">salesforce</span><span class="p">},</span> <span class="n">clock</span><span class="o">=</span><span class="n">fake_clock</span><span class="p">)</span>
-<a id="__codelineno-37-2" name="__codelineno-37-2" href="#__codelineno-37-2"></a><span class="k">await</span> <span class="n">plane</span><span class="o">.</span><span class="n">migrate</span><span class="p">()</span>
-<a id="__codelineno-37-3" name="__codelineno-37-3" href="#__codelineno-37-3"></a>
-<a id="__codelineno-37-4" name="__codelineno-37-4" href="#__codelineno-37-4"></a><span class="n">result</span> <span class="o">=</span> <span class="k">await</span> <span class="n">plane</span><span class="o">.</span><span class="n">propose</span><span class="p">(</span>
-<a id="__codelineno-37-5" name="__codelineno-37-5" href="#__codelineno-37-5"></a>    <span class="s2">"lead.assign_owner"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"lead_id"</span><span class="p">:</span> <span class="n">LEAD_ID</span><span class="p">,</span> <span class="s2">"owner_id"</span><span class="p">:</span> <span class="n">USER_ID</span><span class="p">},</span> <span class="n">scope</span><span class="o">=</span><span class="n">ACME</span><span class="p">,</span> <span class="n">idempotency_key</span><span class="o">=</span><span class="s2">"assign-1"</span>
-<a id="__codelineno-37-6" name="__codelineno-37-6" href="#__codelineno-37-6"></a><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-42-1" name="__codelineno-42-1" href="#__codelineno-42-1"></a><span class="n">plane</span> <span class="o">=</span> <span class="n">ActionPlane</span><span class="p">(</span><span class="n">db</span><span class="p">,</span> <span class="n">registry</span><span class="o">=</span><span class="n">actions</span><span class="p">,</span> <span class="n">connectors</span><span class="o">=</span><span class="p">{</span><span class="s2">"salesforce"</span><span class="p">:</span> <span class="n">salesforce</span><span class="p">},</span> <span class="n">clock</span><span class="o">=</span><span class="n">fake_clock</span><span class="p">)</span>
+<a id="__codelineno-42-2" name="__codelineno-42-2" href="#__codelineno-42-2"></a><span class="k">await</span> <span class="n">plane</span><span class="o">.</span><span class="n">migrate</span><span class="p">()</span>
+<a id="__codelineno-42-3" name="__codelineno-42-3" href="#__codelineno-42-3"></a>
+<a id="__codelineno-42-4" name="__codelineno-42-4" href="#__codelineno-42-4"></a><span class="n">result</span> <span class="o">=</span> <span class="k">await</span> <span class="n">plane</span><span class="o">.</span><span class="n">propose</span><span class="p">(</span>
+<a id="__codelineno-42-5" name="__codelineno-42-5" href="#__codelineno-42-5"></a>    <span class="s2">"lead.assign_owner"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"lead_id"</span><span class="p">:</span> <span class="n">LEAD_ID</span><span class="p">,</span> <span class="s2">"owner_id"</span><span class="p">:</span> <span class="n">USER_ID</span><span class="p">},</span> <span class="n">scope</span><span class="o">=</span><span class="n">ACME</span><span class="p">,</span> <span class="n">idempotency_key</span><span class="o">=</span><span class="s2">"assign-1"</span>
+<a id="__codelineno-42-6" name="__codelineno-42-6" href="#__codelineno-42-6"></a><span class="p">)</span>
 </code></pre></div>
 <p>What the connector does with what the REST API offers:</p>
 <ul>
@@ -5215,6 +5437,10 @@ in <code>attributes["instance_url"]</code>.</p>
   and tries again later.</li>
 <li><strong>Expired tokens.</strong> After a 401 the connector asks the credential source for a fresh
   token and sends the request once more.</li>
+<li><strong>Deletes.</strong> Salesforce takes no condition on a <code>DELETE</code>, so the connector reads the
+  record's <code>LastModifiedDate</code> right before it deletes. A record that changed since the
+  preview is a version conflict, and the delete is previewed and decided again. An edit
+  made between that read and the delete is not seen.</li>
 </ul>
 <p>How the answers of Salesforce reach the plane:</p>
 <table>
@@ -5333,8 +5559,9 @@ the limit header, the token endpoint and the error responses. It has not been ru
 against a live org yet. <code>tests/live/test_live_salesforce.py</code> runs it against a sandbox
 of yours: it gets a token, creates a Lead twice with one key, makes a conditional update
 and a stale one, writes through the action plane, and deletes the Leads again. How to set
-the sandbox up is at the top of that file. It reads and writes single records. The
-composite and bulk APIs are not used, and it does not delete.</p>
+the sandbox up is at the top of that file. The connector reads and writes single records:
+the composite and bulk APIs are not used, so an action with several writes sends one
+request per write.</p>
 <h2 id="settings">Settings<a class="headerlink" href="#settings" title="Permanent link">&para;</a></h2>
 <p><code>ActionPlane(..., settings=PlaneSettings(...))</code>:</p>
 <table>
@@ -5449,7 +5676,9 @@ composite and bulk APIs are not used, and it does not delete.</p>
   tested against a mocked org on every commit, and against a sandbox by a live test that
   needs the sandbox's secrets. For any other system you implement the six members above,
   or reach it through an <a href="../mcp/">MCP server's tools</a>, which the plane cannot read back.</li>
-<li><strong>Updates and creates only.</strong> There is no delete, and an action writes one record.</li>
+<li><strong>Several writes are not atomic.</strong> An action with several writes makes them one after
+  the other. A write that is refused leaves the earlier ones in place, and only updates
+  can be compensated.</li>
 <li><strong>A target with no safety features can be written twice.</strong> If the target has neither
   conditional writes nor idempotency keys, a worker that stalls for longer than
   <code>claim_seconds</code> in the middle of a write and then wakes up can send the same values a

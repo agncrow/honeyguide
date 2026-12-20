@@ -3327,11 +3327,11 @@ it for.</p>
 <tbody>
 <tr>
 <td>Durable workflows</td>
-<td>Nodes and steps written as plain functions; today they are <code>async def</code>. Pruning on a schedule, inside the worker; today it is a command. A journal on another durable execution engine, such as Temporal or DBOS.</td>
+<td>Pruning on a schedule, inside the worker; today it is a command. A journal on another durable execution engine, such as Temporal or DBOS.</td>
 </tr>
 <tr>
 <td>Safe actions</td>
-<td>Connectors to more systems. Deletes, and writes that change several records at once.</td>
+<td>Connectors to more systems. Writes across several systems in one action; one action writes to one system today.</td>
 </tr>
 <tr>
 <td>Memory and retrieval</td>
@@ -3339,7 +3339,7 @@ it for.</p>
 </tr>
 <tr>
 <td>Evaluation</td>
-<td>Comparing two versions of a workflow on live traffic. Suites run before a release today.</td>
+<td>Comparing two versions of a workflow on the same live traffic. Live evals score a sample of production runs today. Alerts when a live pass rate drops, and people reviewing live runs.</td>
 </tr>
 <tr>
 <td>Model routing</td>
@@ -3358,6 +3358,13 @@ it for.</p>
 </div>
 <h2 id="done-recently">Done recently<a class="headerlink" href="#done-recently" title="Permanent link">&para;</a></h2>
 <ul>
+<li><strong>On <code>main</code>, for the next release</strong> (20 December 2026): nodes and steps as
+  <a href="../../guides/workflows/#plain-functions">plain functions</a>, project templates with
+  <code>honeyguide new</code>, answer checks for agents, a hash chain over the action ledger with
+  <code>honeyguide ledger verify</code>, workflows as tools of the MCP proxy, deletes and actions
+  that write several records, hooks around model calls that keep personal data from the
+  model, and <a href="../../guides/evals/#evals-on-live-traffic">live evals</a> on a sample of
+  production runs. The <a href="../../status/#on-main-for-the-next-release">status page</a> lists them.</li>
 <li><strong>0.2.0</strong> (20 December 2026): Honeyguide in front of other programs. The tools of MCP
   servers for agents, and a <a href="../../guides/mcp/">governed MCP proxy</a> that puts any MCP
   client's writes behind policy and approval. An <a href="../../guides/server/">HTTP API</a> for runs

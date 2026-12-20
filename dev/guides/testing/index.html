@@ -3962,7 +3962,8 @@ an undisturbed one, the CRM has each write once, nobody was asked twice for an a
 and no model call that the journal had recorded was made again.</p>
 <h2 id="one-node-on-its-own">One node on its own<a class="headerlink" href="#one-node-on-its-own" title="Permanent link">&para;</a></h2>
 <p><code>LocalContext</code> is an in-memory context. With it a node is an ordinary async function
-that you call directly, with no runtime and no database.</p>
+that you call directly, with no runtime and no database. A
+<a href="../workflows/#plain-functions">plain node</a> gets <code>SyncContext(LocalContext(...))</code>.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">test_one_node_without_a_database</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>    <span class="n">ctx</span> <span class="o">=</span> <span class="n">LocalContext</span><span class="p">(</span><span class="n">signals</span><span class="o">=</span><span class="p">{</span><span class="s2">"paid"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"amount"</span><span class="p">:</span> <span class="mi">120</span><span class="p">}})</span>
 <a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a>
@@ -3972,7 +3973,8 @@ that you call directly, with no runtime and no database.</p>
 <a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a>    <span class="k">assert</span> <span class="n">outbox</span> <span class="o">==</span> <span class="p">[]</span>
 </code></pre></div>
 <p><code>LocalContext</code> takes the things a node may need: <code>signals</code>, a <code>model</code>, a <code>handoff</code>, a
-<code>clock</code>. It records what the node did in <code>ctx.effects</code>.</p>
+<code>clock</code>, and <code>model_hooks</code> such as <a href="../agents/#hooks-around-model-calls"><code>RedactPII</code></a>. It
+records what the node did in <code>ctx.effects</code>.</p>
 <h2 id="agents">Agents<a class="headerlink" href="#agents" title="Permanent link">&para;</a></h2>
 <p>Use <code>ScriptedModel</code> wherever a test would otherwise call a real model. It answers from a
 list and records every request it received in <code>model.calls</code>.</p>
@@ -4130,6 +4132,10 @@ roles the person has the role <code>approver</code>, which is who the default po
 </tr>
 </tbody>
 </table>
+<p>In an action that <a href="../write-back/#several-writes-in-one-action">writes several records</a>,
+<code>actions.before_write</code> and <code>actions.after_write</code> are reached once for each write, so
+<code>crash_at("actions.after_write", on_hit=2)</code> kills the worker right after the second write.
+<code>actions.after_ledger_written</code> is reached once, after the last.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">test_a_worker_that_dies_after_the_write_does_not_repeat_it</span><span class="p">(</span>
 <a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a>    <span class="n">plane</span><span class="p">:</span> <span class="n">ActionPlane</span><span class="p">,</span> <span class="n">crm</span><span class="p">:</span> <span class="n">SimulatedCrm</span><span class="p">,</span> <span class="n">fake_clock</span><span class="p">:</span> <span class="n">FakeClock</span>
 <a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>

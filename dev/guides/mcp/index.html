@@ -1299,6 +1299,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#your-workflows-as-tools" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Your workflows as tools
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#limits" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3250,6 +3261,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#your-workflows-as-tools" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Your workflows as tools
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#limits" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3350,7 +3372,8 @@ same call twice.</p>
   tools. The other tools become actions: the agent can ask for them, and the plane decides.</li>
 <li><strong>Any MCP client uses MCP servers through the governed proxy.</strong> The client talks to the
   proxy instead of the servers. Reads pass through, and every write is decided by policy,
-  approved by a person when the policy asks for it, and sent once.</li>
+  approved by a person when the policy asks for it, and sent once. The proxy can also
+  offer <a href="#your-workflows-as-tools">your own workflows as tools</a>.</li>
 </ul>
 <p>Both need the MCP SDK, which <code>pip install "honeyguide[mcp]"</code> installs.</p>
 <p>The examples on this page are files in <code>examples/mcp</code>. Their output is recorded and checked
@@ -3619,6 +3642,93 @@ text.</p>
 </table>
 <p>In your own code, <code>proxy.running(db)</code> opens the servers and the plane, and
 <code>proxy.http_app()</code> gives the streamable HTTP service as an ASGI application.</p>
+<h2 id="your-workflows-as-tools">Your workflows as tools<a class="headerlink" href="#your-workflows-as-tools" title="Permanent link">&para;</a></h2>
+<p>The proxy can offer workflows of your application to MCP clients as tools, beside the
+tools of MCP servers or on their own. A call starts a durable run for the caller, with the
+call's arguments as the run's input, and answers with the run's result.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">build_app</span><span class="p">(</span><span class="n">db</span><span class="p">:</span> <span class="n">Database</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Runtime</span><span class="p">:</span>
+<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a>    <span class="n">refund</span> <span class="o">=</span> <span class="n">Graph</span><span class="p">(</span><span class="s2">"refund"</span><span class="p">,</span> <span class="n">Refund</span><span class="p">,</span> <span class="n">description</span><span class="o">=</span><span class="s2">"Refund part or all of an order."</span><span class="p">)</span>
+<a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a>    <span class="n">refund</span><span class="o">.</span><span class="n">add_node</span><span class="p">(</span><span class="s2">"issue"</span><span class="p">,</span> <span class="n">issue</span><span class="p">)</span>
+<a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a>    <span class="n">refund</span><span class="o">.</span><span class="n">add_edge</span><span class="p">(</span><span class="n">START</span><span class="p">,</span> <span class="s2">"issue"</span><span class="p">)</span>
+<a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a>    <span class="n">refund</span><span class="o">.</span><span class="n">add_edge</span><span class="p">(</span><span class="s2">"issue"</span><span class="p">,</span> <span class="n">END</span><span class="p">)</span>
+<a id="__codelineno-11-6" name="__codelineno-11-6" href="#__codelineno-11-6"></a>    <span class="n">runtime</span> <span class="o">=</span> <span class="n">Runtime</span><span class="p">(</span><span class="n">db</span><span class="p">)</span>
+<a id="__codelineno-11-7" name="__codelineno-11-7" href="#__codelineno-11-7"></a>    <span class="n">runtime</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">refund</span><span class="p">)</span>
+<a id="__codelineno-11-8" name="__codelineno-11-8" href="#__codelineno-11-8"></a>    <span class="k">return</span> <span class="n">runtime</span>
+<a id="__codelineno-11-9" name="__codelineno-11-9" href="#__codelineno-11-9"></a>
+<a id="__codelineno-11-10" name="__codelineno-11-10" href="#__codelineno-11-10"></a>
+<a id="__codelineno-11-11" name="__codelineno-11-11" href="#__codelineno-11-11"></a><span class="n">proxy</span> <span class="o">=</span> <span class="n">MCPProxy</span><span class="p">(</span>
+<a id="__codelineno-11-12" name="__codelineno-11-12" href="#__codelineno-11-12"></a>    <span class="n">app</span><span class="o">=</span><span class="n">build_app</span><span class="p">,</span>
+<a id="__codelineno-11-13" name="__codelineno-11-13" href="#__codelineno-11-13"></a>    <span class="n">workflows</span><span class="o">=</span><span class="p">[</span><span class="n">WorkflowTool</span><span class="p">(</span><span class="s2">"refund"</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="s2">"refund_order"</span><span class="p">,</span> <span class="n">fields</span><span class="o">=</span><span class="p">[</span><span class="s2">"order_id"</span><span class="p">,</span> <span class="s2">"amount_cents"</span><span class="p">])],</span>
+<a id="__codelineno-11-14" name="__codelineno-11-14" href="#__codelineno-11-14"></a>    <span class="n">tenant</span><span class="o">=</span><span class="s2">"acme"</span><span class="p">,</span>
+<a id="__codelineno-11-15" name="__codelineno-11-15" href="#__codelineno-11-15"></a>    <span class="n">user</span><span class="o">=</span><span class="s2">"sam"</span><span class="p">,</span>  <span class="c1"># whom calls over stdio act for</span>
+<a id="__codelineno-11-16" name="__codelineno-11-16" href="#__codelineno-11-16"></a>    <span class="n">wait</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>  <span class="c1"># seconds a call waits for its run to end; the default is 30</span>
+<a id="__codelineno-11-17" name="__codelineno-11-17" href="#__codelineno-11-17"></a><span class="p">)</span>
+</code></pre></div>
+<p><code>app</code> is a function that takes the database and returns your runtime, as for
+<a href="../commands/#setup"><code>--app</code></a>, or an object with a <code>runtime</code> attribute. <code>workflows</code> picks
+the workflows by name, or as a <code>WorkflowTool</code>; without it, every registered workflow is a
+tool. The runtime must use the database the proxy is given, because the proxy keeps
+the runs there.</p>
+<table>
+<thead>
+<tr>
+<th><code>WorkflowTool</code> option</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>workflow</code></td>
+<td>The workflow's name, as it is registered.</td>
+</tr>
+<tr>
+<td><code>name</code></td>
+<td>The tool's name. The workflow's name by default.</td>
+</tr>
+<tr>
+<td><code>description</code></td>
+<td>What the tool does, for the client's model. The graph's description by default.</td>
+</tr>
+<tr>
+<td><code>fields</code></td>
+<td>The state fields a client may give. Every field by default: name the inputs, so that a client's model does not fill in fields that the workflow sets itself. A field the state requires must be among them.</td>
+</tr>
+<tr>
+<td><code>version</code></td>
+<td>The workflow's version. The default version when not given.</td>
+</tr>
+</tbody>
+</table>
+<p>What a call does:</p>
+<ul>
+<li><strong>It answers with the result</strong> when the run ends within <code>wait</code> seconds. A run that
+  waits longer, for a person or a signal, answers with its run id, and the proxy's
+  <code>honeyguide_run_status</code> tool tells the client later how the run ended. A run that
+  failed, stopped, escalated or was cancelled answers as an error that says why.</li>
+<li><strong>The same call is the same run.</strong> A call with the same arguments from the same caller
+  within <code>repeat_window</code> seconds gets the first call's run, unless that run failed,
+  stopped or was cancelled; then the call starts a new one.</li>
+<li><strong>It acts for the caller.</strong> The run's scope is the proxy's <code>user</code> over stdio, or the
+  key's tenant and principal over HTTP, and the run's tag <code>mcp_proxy</code> holds the proxy's
+  name.</li>
+<li><strong>The proxy executes the runs</strong> in its own process. With <code>worker=False</code> it only starts
+  them, and <a href="../commands/#worker">workers</a> of your own on the same database execute them.</li>
+</ul>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>examples/mcp/workflow_tools.py
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>== What the client sees ==
+<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a>refund_order: takes amount_cents, order_id
+<a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a>honeyguide_run_status: takes run_id
+<a id="__codelineno-13-4" name="__codelineno-13-4" href="#__codelineno-13-4"></a>
+<a id="__codelineno-13-5" name="__codelineno-13-5" href="#__codelineno-13-5"></a>== A small refund ==
+<a id="__codelineno-13-6" name="__codelineno-13-6" href="#__codelineno-13-6"></a>refund_order answers: {'order_id': 'A-100', 'amount_cents': 4200, 'refund_id': 'R-A-100'}
+<a id="__codelineno-13-7" name="__codelineno-13-7" href="#__codelineno-13-7"></a>the same call again is the same run: True
+<a id="__codelineno-13-8" name="__codelineno-13-8" href="#__codelineno-13-8"></a>
+<a id="__codelineno-13-9" name="__codelineno-13-9" href="#__codelineno-13-9"></a>== A large refund waits for a person ==
+<a id="__codelineno-13-10" name="__codelineno-13-10" href="#__codelineno-13-10"></a>refund_order answers: Not done yet: the run is waiting, waiting for go-ahead (run run_...). Call honeyguide_run_status with this run_id to see how it ended.
+<a id="__codelineno-13-11" name="__codelineno-13-11" href="#__codelineno-13-11"></a>honeyguide_run_status answers: {'order_id': 'A-200', 'amount_cents': 50000, 'refund_id': 'R-A-200'}
+</code></pre></div>
+<p><code>honeyguide mcp-proxy --proxy module:proxy</code> serves such a proxy as it serves any other.</p>
 <h2 id="limits">Limits<a class="headerlink" href="#limits" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Annotations are claims.</strong> A server decides what its tools say about themselves. List a

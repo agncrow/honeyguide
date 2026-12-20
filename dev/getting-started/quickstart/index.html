@@ -3372,7 +3372,8 @@ replacing it.</dd>
 <dd><code>price_order</code> is a step: a unit of work whose result is written to the journal before
 the workflow moves on. A step is where you call an API, read a file or run a query.</dd>
 <dt>Nodes</dt>
-<dd><code>price</code> and <code>confirm</code> are plain async functions that take the context and the state.
+<dd><code>price</code> and <code>confirm</code> are async functions that take the context and the state. A
+node may also be a <a href="../../guides/workflows/#plain-functions">plain function</a>.
 Everything a node does through the context (<code>ctx</code>) is recorded.</dd>
 <dt>The graph</dt>
 <dd><code>Graph</code> wires the nodes together. <code>START</code> and <code>END</code> mark where a run begins and ends.</dd>
