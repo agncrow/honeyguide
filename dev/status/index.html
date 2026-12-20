@@ -2716,10 +2716,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#on-main-for-the-next-release" class="md-nav__link">
+  <a href="#new-in-030" class="md-nav__link">
     <span class="md-ellipsis">
       
-        On main, for the next release
+        New in 0.3.0
       
     </span>
   </a>
@@ -3164,10 +3164,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#on-main-for-the-next-release" class="md-nav__link">
+  <a href="#new-in-030" class="md-nav__link">
     <span class="md-ellipsis">
       
-        On main, for the next release
+        New in 0.3.0
       
     </span>
   </a>
@@ -3284,12 +3284,11 @@
 
 
 <h1 id="status">Status<a class="headerlink" href="#status" title="Permanent link">&para;</a></h1>
-<p>This page describes Honeyguide 0.2.0, an early release, and what has been added on
-<code>main</code> since then for the next release: what is in them, what is not, and the limits to
-know before you build on it. The rest of the documentation describes only what is listed
-here as available.</p>
+<p>This page describes Honeyguide 0.3.0, an early release: what is in it, what is not,
+and the limits to know before you build on it. The rest of the documentation describes
+only what is listed here as available.</p>
 <h2 id="capabilities-at-a-glance">Capabilities at a glance<a class="headerlink" href="#capabilities-at-a-glance" title="Permanent link">&para;</a></h2>
-<p>All five areas are in 0.2.0, in these packages: orchestration and durable execution in
+<p>All five areas are in 0.3.0, in these packages: orchestration and durable execution in
 <code>honeyguide-core</code> and <code>honeyguide-runtime</code>, safe actions in <code>honeyguide-actions</code>,
 memory and retrieval in <code>honeyguide-context</code>, model routing in <code>honeyguide-routing</code>, and
 evaluation and trace debugging in <code>honeyguide-evals</code>. The HTTP API, webhooks, the
@@ -3300,7 +3299,7 @@ approvals page and the governed MCP proxy are in <code>honeyguide.server</code>,
 <tr>
 <th>Area</th>
 <th>Capability</th>
-<th>In 0.2.0</th>
+<th>In 0.3.0</th>
 <th>Tested against</th>
 </tr>
 </thead>
@@ -3314,7 +3313,7 @@ approvals page and the governed MCP proxy are in <code>honeyguide.server</code>,
 <tr>
 <td>Workflows</td>
 <td>Plain functions as nodes and steps</td>
-<td>On <code>main</code></td>
+<td>Yes</td>
 <td>SQLite and Postgres, with crashes and time limits</td>
 </tr>
 <tr>
@@ -3374,19 +3373,19 @@ approvals page and the governed MCP proxy are in <code>honeyguide.server</code>,
 <tr>
 <td>Agents</td>
 <td>Workflows as tools of the MCP proxy</td>
-<td>On <code>main</code></td>
+<td>Yes</td>
 <td>The MCP SDK's client, in process, over streamable HTTP and over stdio</td>
 </tr>
 <tr>
 <td>Agents</td>
 <td>Answer checks that send a failed answer back to the model</td>
-<td>On <code>main</code></td>
+<td>Yes</td>
 <td>Scripted models, with crashes</td>
 </tr>
 <tr>
 <td>Agents</td>
 <td>Hooks around model calls, and redaction of personal data</td>
-<td>On <code>main</code></td>
+<td>Yes</td>
 <td>Scripted models, with crashes and retries</td>
 </tr>
 <tr>
@@ -3422,13 +3421,13 @@ approvals page and the governed MCP proxy are in <code>honeyguide.server</code>,
 <tr>
 <td>Safe actions</td>
 <td>Deletes, and writes that span records</td>
-<td>On <code>main</code></td>
+<td>Yes</td>
 <td>The simulated CRM, with injected failures and crashes between writes; a mocked Salesforce org</td>
 </tr>
 <tr>
 <td>Safe actions</td>
 <td>A hash chain over the ledger, and a command that verifies it</td>
-<td>On <code>main</code></td>
+<td>Yes</td>
 <td>SQLite and Postgres, with rows changed behind its back</td>
 </tr>
 <tr>
@@ -3512,7 +3511,7 @@ approvals page and the governed MCP proxy are in <code>honeyguide.server</code>,
 <tr>
 <td>Evaluation</td>
 <td>Live evals: a sample of production runs scored with a suite's checks</td>
-<td>On <code>main</code></td>
+<td>Yes</td>
 <td>SQLite and Postgres, through the webhook dispatcher</td>
 </tr>
 <tr>
@@ -3530,7 +3529,7 @@ approvals page and the governed MCP proxy are in <code>honeyguide.server</code>,
 <tr>
 <td>Operations</td>
 <td>New projects from templates, <code>honeyguide new</code></td>
-<td>On <code>main</code></td>
+<td>Yes</td>
 <td>Each template's project runs its own tests in CI</td>
 </tr>
 <tr>
@@ -3695,11 +3694,10 @@ walks through it.</p>
 <p><strong>Contracts.</strong> Five <a href="../rfcs/">RFCs</a> fix the records that other code and stored
 data depend on: actions, handoffs, workflow state, the trace and the evaluation records.
 Each has example files that the tests check against the code.</p>
-<h2 id="on-main-for-the-next-release">On <code>main</code>, for the next release<a class="headerlink" href="#on-main-for-the-next-release" title="Permanent link">&para;</a></h2>
-<p>These are on <code>main</code> and are not in a release yet. The
-<a href="https://github.com/agncrow/honeyguide/blob/main/CHANGELOG.md">changelog</a> lists them
-under Unreleased. Each has tests that run in CI, on SQLite and on Postgres where it
-touches the database.</p>
+<h2 id="new-in-030">New in 0.3.0<a class="headerlink" href="#new-in-030" title="Permanent link">&para;</a></h2>
+<p>These came in 0.3.0, on 20 December 2026. The
+<a href="../project/changelog/">changelog</a> has the details. Each has tests that run in CI, on
+SQLite and on Postgres where it touches the database.</p>
 <p><strong>Plain functions.</strong> A node or a step may be a plain function instead of an <code>async def</code>.
 It runs in a worker thread, calls the context without <code>await</code>, and is journaled and
 resumed like an async one. See <a href="../guides/workflows/#plain-functions">Plain functions</a>.</p>
@@ -3763,7 +3761,7 @@ alert fires when a pass rate drops.</p>
 <p><strong>Pruning on a schedule.</strong> <code>honeyguide prune</code> deletes what ended long ago when it is run.
 The worker does not prune on its own, so run the command from a scheduler.</p>
 <h2 id="known-limits">Known limits<a class="headerlink" href="#known-limits" title="Permanent link">&para;</a></h2>
-<p>0.2.0 is an early release. Its tests check correctness on SQLite and Postgres, with killed
+<p>0.3.0 is an early release. Its tests check correctness on SQLite and Postgres, with killed
 workers, injected failures and planted instructions. It has been load-tested on one
 machine, as <a href="../deployment/load-tests/">Load tests</a> describes, and it has not run in
 production yet. Each guide ends with the limits of its area. The ones that matter most:</p>
