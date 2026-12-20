@@ -19,27 +19,31 @@ uses what the REST API offers for safe writes:
   and with ``max_api_usage`` it stops sending before the allowance of the day is used up.
 
 Each tenant has its own org. The access token and the instance URL come from a
-:class:`~honeyguide.actions.CredentialBroker`, per tenant, at the moment of each call::
+credential source, per tenant, at the moment of each call. :class:`SalesforceClientCredentials`
+asks the org for them with the OAuth 2.0 client credentials flow::
 
-    broker = CredentialBroker(my_token_source)  # returns a Credential with attributes["instance_url"]
-    salesforce = SalesforceConnector(broker, objects=[LEAD, USER], key_field="Honeyguide_Key__c")
+    tokens = SalesforceClientCredentials(SalesforceOrg.from_environment())
+    salesforce = SalesforceConnector(tokens, objects=[LEAD, USER], key_field="Honeyguide_Key__c")
     plane = ActionPlane(db, registry=actions, connectors={"salesforce": salesforce})
 
-The connector does not obtain tokens. Use the OAuth flow that fits your deployment in
-the credential source.
+Any other source works as well, if its credential holds the access token and has the
+org's URL in ``attributes["instance_url"]``.
 """
 
 from __future__ import annotations
 
 import datetime as dt
 import hashlib
+import os
 import re
 from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
 from email.utils import format_datetime
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 import httpx
+from pydantic import SecretStr
 
 from honeyguide.core.clock import Clock, SystemClock
 from honeyguide.core.connectors import ConnectorCapabilities, FieldSpec, ObjectSpec, Record, WriteReceipt
@@ -57,7 +61,14 @@ from honeyguide.core.scope import Scope
 
 from .credentials import Credential, CredentialBroker, CredentialSource
 
-__all__ = ["API_VERSION", "ApiUsage", "SalesforceConnector", "soql_literal"]
+__all__ = [
+    "API_VERSION",
+    "ApiUsage",
+    "SalesforceClientCredentials",
+    "SalesforceConnector",
+    "SalesforceOrg",
+    "soql_literal",
+]
 
 API_VERSION = "v68.0"
 """The REST API version the connector asks for unless told otherwise."""
@@ -236,8 +247,8 @@ class SalesforceConnector:
             self._key_fields = dict.fromkeys(self._objects, key_field)
         else:
             self._key_fields = dict(key_field or {})
-        for field in self._key_fields.values():
-            _identifier(field, "field")
+        for key_name in self._key_fields.values():
+            _identifier(key_name, "field")
         keyed = bool(self._key_fields)
         self.capabilities = ConnectorCapabilities(
             conditional_writes=True,
@@ -391,12 +402,12 @@ class SalesforceConnector:
     # -- writing ----------------------------------------------------------------------------------
 
     def _key(self, object_type: str, idempotency_key: str | None) -> tuple[str, str] | None:
-        field = self._key_fields.get(object_type)
-        if field is None or not idempotency_key:
+        key_name = self._key_fields.get(object_type)
+        if key_name is None or not idempotency_key:
             return None
         if len(idempotency_key) > _KEY_LENGTH:
             idempotency_key = "sha256:" + hashlib.sha256(idempotency_key.encode()).hexdigest()
-        return field, idempotency_key
+        return key_name, idempotency_key
 
     async def update(
         self,
@@ -535,10 +546,18 @@ class SalesforceConnector:
         return record_id
 
     async def _target(self, scope: Scope) -> tuple[Credential, str]:
-        credential = await self._broker.get(self._credential, scope)
+        """The tenant's token and org URL.
+
+        Nothing has been sent when this fails, so a missing credential is a permanent error
+        and not an unknown outcome: a write that cannot get a token fails with the reason.
+        """
+        try:
+            credential = await self._broker.get(self._credential, scope)
+        except ConfigurationError as exc:
+            raise PermanentError(f"{self.name}: {exc}") from exc
         instance = self._instance_url or credential.attributes.get("instance_url", "").rstrip("/")
         if not instance.startswith("https://"):
-            raise ConfigurationError(
+            raise PermanentError(
                 f"{self.name}: no https instance_url for tenant {scope.tenant_id!r}: pass instance_url "
                 "or put it into the credential's attributes"
             )
@@ -629,3 +648,166 @@ class SalesforceConnector:
         if status == 401:
             raise PermanentError(f"{self.name}: the credential was refused ({text})")
         raise PermanentError(message)
+
+
+# -- access tokens -------------------------------------------------------------------------------
+
+_LOGIN_HOSTS = {"login.salesforce.com", "test.salesforce.com"}
+
+
+def _my_domain(value: str) -> str:
+    """``https://<host>`` for a My Domain URL given with or without its scheme."""
+    text = value.strip().rstrip("/")
+    if text and "://" not in text:
+        text = f"https://{text}"
+    parts = urlsplit(text)
+    if parts.scheme != "https" or not parts.hostname or parts.path or parts.query or parts.username:
+        raise ConfigurationError(
+            "the Salesforce domain is the org's My Domain URL, such as https://acme.my.salesforce.com "
+            f"or https://acme--uat.sandbox.my.salesforce.com, not {value!r}"
+        )
+    return f"https://{parts.netloc}"
+
+
+@dataclass(frozen=True)
+class SalesforceOrg:
+    """An org, and the app in it that hands out tokens through the client credentials flow.
+
+    * ``domain``: the org's My Domain URL, with or without ``https://``. A sandbox has a
+      URL such as ``acme--uat.sandbox.my.salesforce.com``.
+    * ``client_id`` and ``client_secret``: the consumer key and secret of the connected
+      app (or external client app) that has the client credentials flow turned on and a
+      "Run As" user. Every call runs as that user, with that user's permissions.
+    """
+
+    domain: str
+    client_id: str
+    client_secret: str = field(repr=False)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "domain", _my_domain(self.domain))
+        if not self.client_id or not self.client_secret:
+            raise ConfigurationError("a Salesforce org needs the client_id and client_secret of its app")
+
+    @property
+    def host(self) -> str:
+        return self.domain.removeprefix("https://")
+
+    @classmethod
+    def from_environment(
+        cls, prefix: str = "SALESFORCE_", environ: Mapping[str, str] | None = None
+    ) -> SalesforceOrg:
+        """The org named by ``SALESFORCE_DOMAIN``, ``SALESFORCE_CLIENT_ID`` and ``SALESFORCE_CLIENT_SECRET``."""
+        env = os.environ if environ is None else environ
+        names = [f"{prefix}{part}" for part in ("DOMAIN", "CLIENT_ID", "CLIENT_SECRET")]
+        missing = [name for name in names if not env.get(name)]
+        if missing:
+            raise ConfigurationError(f"set {', '.join(missing)} to reach the Salesforce org")
+        domain, client_id, client_secret = (env[name] for name in names)
+        return cls(domain=domain, client_id=client_id, client_secret=client_secret)
+
+
+class SalesforceClientCredentials:
+    """Access tokens from Salesforce, through the OAuth 2.0 client credentials flow.
+
+    A credential source for :class:`SalesforceConnector`. It answers for the credential
+    named ``credential``, and only for the tenants it has an org for: give it one
+    :class:`SalesforceOrg` for every tenant, or a mapping from tenant to org.
+
+    It posts the app's key and secret to the org's token endpoint
+    (``https://<My Domain>/services/oauth2/token``) and returns the access token, with the
+    ``instance_url`` from the answer in its attributes. Salesforce does not say when a
+    token expires, so it is kept until Salesforce refuses it, and the connector then asks
+    for a new one. Give ``lifetime`` in seconds to ask for a new token sooner.
+
+    A refusal by the token endpoint raises ``PermanentError`` with Salesforce's reason,
+    a 429 ``RateLimitedError``, and no answer or a 5xx ``TransientError``. The secret is
+    never part of an error.
+    """
+
+    def __init__(
+        self,
+        orgs: SalesforceOrg | Mapping[str, SalesforceOrg],
+        *,
+        credential: str = "salesforce",
+        lifetime: float | None = None,
+        retry_after: float = 60.0,
+        timeout: float = 30.0,
+        client: httpx.AsyncClient | None = None,
+        clock: Clock | None = None,
+    ) -> None:
+        if lifetime is not None and lifetime <= 0:
+            raise ConfigurationError("lifetime must be a number of seconds above 0")
+        self.credential = credential
+        self._orgs = orgs if isinstance(orgs, SalesforceOrg) else dict(orgs)
+        self._lifetime = lifetime
+        self._retry_after = retry_after
+        self._timeout = timeout
+        self._client = client
+        self.clock: Clock = clock or SystemClock()
+
+    def org(self, tenant_id: str) -> SalesforceOrg | None:
+        """The org of a tenant, if this source has one."""
+        if isinstance(self._orgs, SalesforceOrg):
+            return self._orgs
+        return self._orgs.get(tenant_id)
+
+    async def fetch(self, name: str, scope: Scope) -> Credential | None:
+        org = self.org(scope.tenant_id) if name == self.credential else None
+        if org is None:
+            return None
+        response = await self._post(org)
+        body = _json_object(response)
+        if response.status_code == 200:
+            token, instance = body.get("access_token"), body.get("instance_url")
+            if not isinstance(token, str) or not token or not isinstance(instance, str) or not instance:
+                raise PermanentError(
+                    f"Salesforce at {org.host} answered without an access token and instance_url"
+                )
+            expires = None if self._lifetime is None else self.clock.now() + self._lifetime
+            return Credential(
+                name=name,
+                secret=SecretStr(token),
+                expires_at=expires,
+                attributes={"instance_url": instance.rstrip("/")},
+            )
+        status = response.status_code
+        reason = ": ".join(str(body[key]) for key in ("error", "error_description") if body.get(key))
+        answer = f"({status} {reason})" if reason else f"({status})"
+        if status == 429:
+            retry_after = response.headers.get("Retry-After", "")
+            raise RateLimitedError(
+                f"Salesforce at {org.host} asks for fewer token requests {answer}",
+                retry_after=float(retry_after) if retry_after.isdigit() else self._retry_after,
+                resource=f"salesforce-token:{org.host}",
+            )
+        if status >= 500:
+            raise TransientError(f"Salesforce at {org.host} could not hand out a token {answer}")
+        message = f"Salesforce at {org.host} refused the client credentials {answer}"
+        if org.host in _LOGIN_HOSTS:
+            message += ". Use the org's My Domain URL, such as https://acme.my.salesforce.com"
+        raise PermanentError(message)
+
+    async def _post(self, org: SalesforceOrg) -> httpx.Response:
+        form = {
+            "grant_type": "client_credentials",
+            "client_id": org.client_id,
+            "client_secret": org.client_secret,
+        }
+        url = f"{org.domain}/services/oauth2/token"
+        headers = {"Accept": "application/json"}
+        try:
+            if self._client is not None:
+                return await self._client.post(url, data=form, headers=headers)
+            async with httpx.AsyncClient(timeout=self._timeout) as client:
+                return await client.post(url, data=form, headers=headers)
+        except httpx.TransportError as exc:
+            raise TransientError(f"Salesforce at {org.host} gave no token ({type(exc).__name__})") from exc
+
+
+def _json_object(response: httpx.Response) -> dict[str, Any]:
+    try:
+        body = response.json()
+    except ValueError:
+        return {}
+    return body if isinstance(body, dict) else {}

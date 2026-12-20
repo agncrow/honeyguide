@@ -1,8 +1,8 @@
-name: Live models
+name: Live APIs
 
-# The adapters' own tests play back recorded answers. This workflow sends the same kinds of
-# requests to the real APIs every night, so a change on a provider's side shows up here
-# before a user finds it. See tests/live/test_live_models.py.
+# The adapters' and the Salesforce connector's own tests run against recorded answers and
+# mocks. This workflow sends the same kinds of requests to the real APIs every night, so a
+# change on the other side shows up here before a user finds it. See tests/live/.
 #
 # Each provider runs when its key is a repository secret and is skipped otherwise:
 # ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY, and AWS_BEARER_TOKEN_BEDROCK (an
@@ -11,6 +11,11 @@ name: Live models
 # (with LIVE_BEDROCK_REGION), and for embeddings LIVE_OPENAI_EMBEDDING_MODEL,
 # LIVE_OPENAI_EMBEDDING_DIMENSIONS, LIVE_GEMINI_EMBEDDING_MODEL and
 # LIVE_GEMINI_EMBEDDING_DIMENSIONS.
+#
+# The Salesforce tests run against a sandbox when SALESFORCE_DOMAIN, SALESFORCE_CLIENT_ID
+# and SALESFORCE_CLIENT_SECRET are secrets (how to set the sandbox up is in
+# tests/live/test_live_salesforce.py). They create Leads and delete them again. The
+# variable LIVE_SALESFORCE_KEY_FIELD names the key field when it is not Honeyguide_Key__c.
 
 on:
   schedule:
@@ -29,7 +34,7 @@ env:
 
 jobs:
   live:
-    name: Live model APIs
+    name: Live model and Salesforce APIs
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -47,6 +52,10 @@ jobs:
       HONEYGUIDE_LIVE_OPENAI_EMBEDDING_DIMENSIONS: ${{ vars.LIVE_OPENAI_EMBEDDING_DIMENSIONS }}
       HONEYGUIDE_LIVE_GEMINI_EMBEDDING_MODEL: ${{ vars.LIVE_GEMINI_EMBEDDING_MODEL }}
       HONEYGUIDE_LIVE_GEMINI_EMBEDDING_DIMENSIONS: ${{ vars.LIVE_GEMINI_EMBEDDING_DIMENSIONS }}
+      SALESFORCE_DOMAIN: ${{ secrets.SALESFORCE_DOMAIN }}
+      SALESFORCE_CLIENT_ID: ${{ secrets.SALESFORCE_CLIENT_ID }}
+      SALESFORCE_CLIENT_SECRET: ${{ secrets.SALESFORCE_CLIENT_SECRET }}
+      HONEYGUIDE_LIVE_SALESFORCE_KEY_FIELD: ${{ vars.LIVE_SALESFORCE_KEY_FIELD }}
     steps:
       - uses: actions/checkout@v5
       - uses: astral-sh/setup-uv@v7

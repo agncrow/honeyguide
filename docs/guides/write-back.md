@@ -701,12 +701,25 @@ decision about a later write.
 ```
 
 Each tenant has its own org. The access token and the URL of the org come from a
-credential source, per tenant, at the moment of each call. The connector does not obtain
-tokens: use the OAuth flow that fits your deployment in the source.
+credential source, per tenant, at the moment of each call. `SalesforceClientCredentials`
+asks the org for them with the OAuth 2.0 client credentials flow. That needs an app in
+the org, a connected app or an external client app, with the client credentials flow
+turned on and a "Run As" user. Every call runs as that user, with that user's
+permissions. `SalesforceOrg.from_environment()` reads the org's My Domain URL and the
+app's consumer key and secret from `SALESFORCE_DOMAIN`, `SALESFORCE_CLIENT_ID` and
+`SALESFORCE_CLIENT_SECRET`.
 
 ```python
 --8<-- "packages/honeyguide-actions/tests/test_salesforce.py:setup"
 ```
+
+For one org per tenant, give `SalesforceClientCredentials` a mapping from tenant to
+`SalesforceOrg`. A tenant that is not in it gets no token, and its actions fail.
+Salesforce does not say when a token expires, so a token is used until Salesforce
+refuses it, and then the source asks for a new one. `lifetime=` (in seconds) asks for a
+new one sooner. Any other credential source works as well, such as a function that reads
+tokens from your vault, if its credential holds the access token and has the org's URL
+in `attributes["instance_url"]`.
 
 An action names the connector, and the plane is given the connector under that name:
 
@@ -750,6 +763,8 @@ How the answers of Salesforce reach the plane:
 | 500 or 502 to a write, or no answer to a write | `UncertainOutcomeError` | The plane looks the write up before it sends anything again. |
 | 404, `NOT_FOUND`, `ENTITY_IS_DELETED` | `NotFoundError` | The action fails. |
 | Any other refusal, such as a validation rule | `PermanentError` with Salesforce's message | The action fails with that reason. |
+| The token endpoint refuses the app, such as after its secret changed | `PermanentError` with Salesforce's reason | The action fails with that reason. Nothing was sent to the org. |
+| No answer from the token endpoint, or a 5xx | `TransientError` | The write is retried with backoff. |
 
 `await connector.describe(scope, "Lead", external=["Description"])` builds the schema of
 an object from the org's own description of it, and `connector.add_object(spec)` adds it.
@@ -769,9 +784,12 @@ Salesforce cannot say which fields outsiders can write, so name them in `externa
 
 The connector is tested against a mocked org that answers the way Salesforce's REST API
 documentation describes: sObject rows, conditional request headers, the query resource,
-the limit header and the error responses. It has not been run against a live org, so try
-it in a sandbox first. It reads and writes single records. The composite and bulk APIs
-are not used, and it does not delete.
+the limit header, the token endpoint and the error responses. It has not been run
+against a live org yet. `tests/live/test_live_salesforce.py` runs it against a sandbox
+of yours: it gets a token, creates a Lead twice with one key, makes a conditional update
+and a stale one, writes through the action plane, and deletes the Leads again. How to set
+the sandbox up is at the top of that file. It reads and writes single records. The
+composite and bulk APIs are not used, and it does not delete.
 
 ## Settings
 

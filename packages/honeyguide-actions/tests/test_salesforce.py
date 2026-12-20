@@ -13,10 +13,11 @@ import json
 import re
 from email.utils import parsedate_to_datetime
 from typing import Any
+from urllib.parse import parse_qs
 
 import httpx
 import pytest
-from pydantic import BaseModel, SecretStr
+from pydantic import BaseModel
 
 from honeyguide.actions import (
     ActionPlane,
@@ -24,7 +25,9 @@ from honeyguide.actions import (
     CallableCredentials,
     Credential,
     CredentialBroker,
+    SalesforceClientCredentials,
     SalesforceConnector,
+    SalesforceOrg,
     Write,
 )
 from honeyguide.actions.salesforce import soql_literal
@@ -509,9 +512,227 @@ async def test_an_org_without_https_is_refused() -> None:
         return Credential(name=name, secret="t", attributes={"instance_url": "http://plain.example"})  # type: ignore[arg-type]
 
     connector = SalesforceConnector(CredentialBroker(CallableCredentials(fetch)), objects=[LEAD])
-    with pytest.raises(ConfigurationError, match="no https instance_url"):
+    with pytest.raises(PermanentError, match="no https instance_url"):
         await connector.read(ACME, "Lead", LEAD_ID)
     await connector.aclose()
+
+
+async def test_a_write_without_a_credential_fails_instead_of_ending_uncertain() -> None:
+    connector = SalesforceConnector(CallableCredentials(lambda name, scope: None), objects=[LEAD])
+
+    with pytest.raises(
+        PermanentError, match="no credential named 'salesforce' is available for tenant 'acme'"
+    ):
+        await connector.create(ACME, "Lead", {"Company": "Globex"}, idempotency_key="k-1")
+    await connector.aclose()
+
+
+# -- tokens from the client credentials flow ----------------------------------------------------------
+
+SANDBOX = "acme--uat.sandbox.my.salesforce.example"
+
+
+class Tokens:
+    """An org's token endpoint, for an app that has the client credentials flow turned on.
+
+    Other requests go to the org. A token the endpoint hands out is the one the org takes.
+    """
+
+    def __init__(self, org: Org, *, client_id: str = "app-key", client_secret: str = "app-secret") -> None:
+        self.org = org
+        self.client_id, self.client_secret = client_id, client_secret
+        self.requests: list[httpx.Request] = []
+        self.fail: list[httpx.Response | Exception] = []  # for the next token requests, in order
+
+    def handle(self, request: httpx.Request) -> httpx.Response:
+        if request.url.path != "/services/oauth2/token":
+            return self.org.handle(request)
+        self.requests.append(request)
+        if self.fail:
+            planned = self.fail.pop(0)
+            if isinstance(planned, Exception):
+                raise planned
+            return planned
+        form = {name: values[0] for name, values in parse_qs(request.content.decode()).items()}
+        if (form.get("client_id"), form.get("client_secret")) != (self.client_id, self.client_secret):
+            return httpx.Response(
+                400, json={"error": "invalid_client", "error_description": "invalid client credentials"}
+            )
+        self.org.token = f"cc-token-{len(self.requests)}"
+        return httpx.Response(
+            200,
+            json={
+                "access_token": self.org.token,
+                "signature": "c2lnbmVk",
+                "scope": "api",
+                "instance_url": f"https://{request.url.host}",
+                "id": f"https://{request.url.host}/id/00D000000000001AAA/005000000000001AAA",
+                "token_type": "Bearer",
+                "issued_at": "1797670800000",
+            },
+        )
+
+
+def with_tokens(**options: Any) -> tuple[Tokens, SalesforceConnector]:
+    tokens = Tokens(Org(token="none-yet"))
+    client = httpx.AsyncClient(transport=httpx.MockTransport(tokens.handle))
+    clock = options.pop("clock", None)
+    org = SalesforceOrg(domain=SANDBOX, client_id="app-key", client_secret="app-secret")
+    source = SalesforceClientCredentials(org, client=client, clock=clock, **options)
+    connector = SalesforceConnector(source, objects=[LEAD, USER], client=client, clock=clock)
+    return tokens, connector
+
+
+async def test_the_token_comes_from_the_org_through_the_client_credentials_flow() -> None:
+    tokens, connector = with_tokens()
+
+    lead = await connector.read(ACME, "Lead", LEAD_ID, fields=["Company"])
+    await connector.read(ACME, "Lead", LEAD_ID, fields=["Company"])
+
+    assert lead.get("Company") == "Initech"
+    [request] = tokens.requests  # one token for both reads
+    assert (request.method, str(request.url)) == ("POST", f"https://{SANDBOX}/services/oauth2/token")
+    assert request.headers["Content-Type"] == "application/x-www-form-urlencoded"
+    assert parse_qs(request.content.decode()) == {
+        "grant_type": ["client_credentials"],
+        "client_id": ["app-key"],
+        "client_secret": ["app-secret"],
+    }
+    read = tokens.org.requests[-1]
+    assert read.headers["Authorization"] == "Bearer cc-token-1"
+    assert read.url.host == SANDBOX  # the instance_url of the answer
+
+
+async def test_a_token_the_org_stops_taking_is_replaced() -> None:
+    tokens, connector = with_tokens()
+    await connector.read(ACME, "Lead", LEAD_ID)
+
+    tokens.org.token = "revoked"  # the session timed out
+    lead = await connector.read(ACME, "Lead", LEAD_ID, fields=["Company"])
+
+    assert lead.get("Company") == "Initech" and len(tokens.requests) == 2
+
+
+async def test_a_token_with_a_lifetime_is_renewed_when_it_is_up(fake_clock: FakeClock) -> None:
+    tokens, connector = with_tokens(lifetime=3600, clock=fake_clock)
+    await connector.read(ACME, "Lead", LEAD_ID)
+
+    fake_clock.advance(3000)
+    await connector.read(ACME, "Lead", LEAD_ID)
+    assert len(tokens.requests) == 1
+    fake_clock.advance(600)  # within a minute of the end, the broker asks again
+    await connector.read(ACME, "Lead", LEAD_ID)
+
+    assert len(tokens.requests) == 2 and not any(
+        r.headers.get("Authorization") == "Bearer revoked" for r in tokens.org.requests
+    )
+
+
+async def test_a_refused_app_fails_with_salesforces_reason_and_never_the_secret() -> None:
+    tokens, connector = with_tokens()
+    tokens.client_secret = "rotated"  # somebody made a new secret for the app
+
+    with pytest.raises(PermanentError) as refused:
+        await connector.read(ACME, "Lead", LEAD_ID)
+    with pytest.raises(PermanentError):
+        await connector.create(ACME, "Lead", {"Company": "Globex"}, idempotency_key="k-1")
+
+    assert str(refused.value) == (
+        f"Salesforce at {SANDBOX} refused the client credentials (400 invalid_client: invalid client credentials)"
+    )
+    assert "app-secret" not in str(refused.value) and not tokens.org.requests
+
+
+@pytest.mark.parametrize(
+    ("answer", "error"),
+    [
+        (httpx.Response(503, json={"error": "server_error"}), TransientError),
+        (httpx.ConnectError("no route to host"), TransientError),
+        (httpx.Response(429, headers={"Retry-After": "30"}), RateLimitedError),
+        (httpx.Response(200, json={"token_type": "Bearer"}), PermanentError),
+        (httpx.Response(400, text="<html>Bad Request</html>"), PermanentError),
+    ],
+)
+async def test_trouble_at_the_token_endpoint_is_reported_as_what_it_is(
+    answer: httpx.Response | Exception, error: type[Exception]
+) -> None:
+    tokens, connector = with_tokens()
+    tokens.fail = [answer]
+
+    with pytest.raises(error) as caught:
+        await connector.read(ACME, "Lead", LEAD_ID)
+
+    assert type(caught.value) is error and not tokens.org.requests
+    if isinstance(caught.value, RateLimitedError):
+        assert caught.value.retry_after == 30
+
+
+async def test_each_tenant_gets_its_token_from_its_own_org() -> None:
+    endpoints = {
+        "acme.my.salesforce.example": Tokens(Org("none-yet")),
+        "other.my.salesforce.example": Tokens(
+            Org("none-yet"), client_id="other-key", client_secret="other-secret"
+        ),
+    }
+    endpoints["other.my.salesforce.example"].org.records["Lead"][LEAD_ID]["Company"] = "Somebody else"
+    client = httpx.AsyncClient(transport=httpx.MockTransport(lambda r: endpoints[r.url.host].handle(r)))
+    source = SalesforceClientCredentials(
+        {
+            "acme": SalesforceOrg("acme.my.salesforce.example", "app-key", "app-secret"),
+            "other": SalesforceOrg("https://other.my.salesforce.example/", "other-key", "other-secret"),
+        },
+        client=client,
+    )
+    connector = SalesforceConnector(source, objects=[LEAD], client=client)
+
+    mine = await connector.read(ACME, "Lead", LEAD_ID, fields=["Company"])
+    theirs = await connector.read(OTHER, "Lead", LEAD_ID, fields=["Company"])
+
+    assert (mine.get("Company"), theirs.get("Company")) == ("Initech", "Somebody else")
+    assert await source.fetch("salesforce", Scope.system("nobody")) is None
+    assert await source.fetch("hubspot", ACME) is None  # not the credential it answers for
+    with pytest.raises(
+        PermanentError, match="no credential named 'salesforce' is available for tenant 'nobody'"
+    ):
+        await connector.read(Scope.system("nobody"), "Lead", LEAD_ID)
+
+
+async def test_the_generic_login_host_is_answered_with_a_hint() -> None:
+    client = httpx.AsyncClient(
+        transport=httpx.MockTransport(lambda r: httpx.Response(400, json={"error": "invalid_request"}))
+    )
+    source = SalesforceClientCredentials(
+        SalesforceOrg("login.salesforce.com", "app-key", "app-secret"), client=client
+    )
+
+    with pytest.raises(PermanentError, match="invalid_request\\)\\. Use the org's My Domain URL"):
+        await source.fetch("salesforce", ACME)
+
+
+def test_an_org_is_named_by_its_my_domain_url() -> None:
+    environ = {
+        "SALESFORCE_DOMAIN": "acme--uat.sandbox.my.salesforce.com/",
+        "SALESFORCE_CLIENT_ID": "app-key",
+        "SALESFORCE_CLIENT_SECRET": "app-secret",
+    }
+    org = SalesforceOrg.from_environment(environ=environ)
+
+    assert org.domain == "https://acme--uat.sandbox.my.salesforce.com" and org.client_id == "app-key"
+    assert "app-secret" not in repr(org)
+    assert SalesforceOrg.from_environment("CRM_", {"CRM_" + k[11:]: v for k, v in environ.items()}) == org
+    with pytest.raises(ConfigurationError, match="set SALESFORCE_CLIENT_ID, SALESFORCE_CLIENT_SECRET"):
+        SalesforceOrg.from_environment(environ={"SALESFORCE_DOMAIN": "acme.my.salesforce.com"})
+    for wrong in (
+        "http://acme.my.salesforce.com",
+        "https://acme.my.salesforce.com/services/oauth2/token",
+        " ",
+    ):
+        with pytest.raises(ConfigurationError, match="My Domain URL"):
+            SalesforceOrg(wrong, "app-key", "app-secret")
+    with pytest.raises(ConfigurationError, match="client_id and client_secret"):
+        SalesforceOrg("acme.my.salesforce.com", "app-key", "")
+    with pytest.raises(ConfigurationError, match="lifetime"):
+        SalesforceClientCredentials(org, lifetime=0)
 
 
 # -- on the action plane -----------------------------------------------------------------------------
@@ -582,36 +803,32 @@ async def test_a_lost_answer_is_looked_up_in_salesforce_not_sent_again(
 
 # -- the set-up that the write-back guide shows ---------------------------------------------------------
 
-ORGS = {"acme": {"access_token": "token-1", "instance_url": "https://acme.my.salesforce.example"}}
-
 
 # --8<-- [start:setup]
-async def token_for(name: str, scope: Scope) -> Credential:
-    """Called when a call needs a tenant's token. Read it from your vault or your OAuth client."""
-    org = ORGS[scope.tenant_id]
-    return Credential(
-        name=name,
-        secret=SecretStr(org["access_token"]),
-        attributes={"instance_url": org["instance_url"]},
-    )
-
-
-def connect(**options: Any) -> SalesforceConnector:
+def connect(client: httpx.AsyncClient | None = None) -> SalesforceConnector:
+    # SALESFORCE_DOMAIN, SALESFORCE_CLIENT_ID and SALESFORCE_CLIENT_SECRET name the org and its app
+    tokens = SalesforceClientCredentials(SalesforceOrg.from_environment(), client=client)
     return SalesforceConnector(
-        CallableCredentials(token_for),
+        tokens,
         objects=[LEAD, USER],
         key_field="Honeyguide_Key__c",  # a unique external ID field that you add to Lead
         max_api_usage=0.8,  # leave a fifth of the org's daily API calls to everybody else
-        **options,
+        client=client,
     )
 
 
 # --8<-- [end:setup]
 
 
-async def test_the_set_up_of_the_guide_writes_through_the_plane(db: Database, fake_clock: FakeClock) -> None:
-    org = Org()
-    salesforce = connect(client=httpx.AsyncClient(transport=httpx.MockTransport(org.handle)))
+async def test_the_set_up_of_the_guide_writes_through_the_plane(
+    db: Database, fake_clock: FakeClock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("SALESFORCE_DOMAIN", SANDBOX)
+    monkeypatch.setenv("SALESFORCE_CLIENT_ID", "app-key")
+    monkeypatch.setenv("SALESFORCE_CLIENT_SECRET", "app-secret")
+    tokens = Tokens(Org(token="none-yet"))
+    org = tokens.org
+    salesforce = connect(httpx.AsyncClient(transport=httpx.MockTransport(tokens.handle)))
     # --8<-- [start:plane]
     plane = ActionPlane(db, registry=actions, connectors={"salesforce": salesforce}, clock=fake_clock)
     await plane.migrate()
