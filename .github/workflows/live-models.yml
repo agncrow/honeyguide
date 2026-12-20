@@ -1,0 +1,53 @@
+name: Live models
+
+# The adapters' own tests play back recorded answers. This workflow sends the same kinds of
+# requests to the real APIs every night, so a change on a provider's side shows up here
+# before a user finds it. See tests/live/test_live_models.py.
+#
+# Each provider runs when its key is a repository secret and is skipped otherwise:
+# ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY. Repository variables can change the
+# models: LIVE_ANTHROPIC_MODEL, LIVE_OPENAI_MODEL, LIVE_GEMINI_MODEL, and for embeddings
+# LIVE_OPENAI_EMBEDDING_MODEL, LIVE_OPENAI_EMBEDDING_DIMENSIONS,
+# LIVE_GEMINI_EMBEDDING_MODEL and LIVE_GEMINI_EMBEDDING_DIMENSIONS.
+
+on:
+  schedule:
+    - cron: "23 10 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: live-models
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  UV_FROZEN: "1"
+
+jobs:
+  live:
+    name: Live model APIs
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      HONEYGUIDE_LIVE_TESTS: "1"
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      HONEYGUIDE_LIVE_ANTHROPIC_MODEL: ${{ vars.LIVE_ANTHROPIC_MODEL }}
+      HONEYGUIDE_LIVE_OPENAI_MODEL: ${{ vars.LIVE_OPENAI_MODEL }}
+      HONEYGUIDE_LIVE_GEMINI_MODEL: ${{ vars.LIVE_GEMINI_MODEL }}
+      HONEYGUIDE_LIVE_OPENAI_EMBEDDING_MODEL: ${{ vars.LIVE_OPENAI_EMBEDDING_MODEL }}
+      HONEYGUIDE_LIVE_OPENAI_EMBEDDING_DIMENSIONS: ${{ vars.LIVE_OPENAI_EMBEDDING_DIMENSIONS }}
+      HONEYGUIDE_LIVE_GEMINI_EMBEDDING_MODEL: ${{ vars.LIVE_GEMINI_EMBEDDING_MODEL }}
+      HONEYGUIDE_LIVE_GEMINI_EMBEDDING_DIMENSIONS: ${{ vars.LIVE_GEMINI_EMBEDDING_DIMENSIONS }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.13"
+          enable-cache: true
+      - run: uv sync --all-groups
+      - name: Run the live tests
+        run: uv run pytest -m live tests/live -v -rs --timeout 300

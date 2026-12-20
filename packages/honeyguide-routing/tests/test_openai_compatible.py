@@ -404,6 +404,106 @@ async def test_streamed_tool_calls_are_put_together_from_their_fragments() -> No
     assert deltas[0].tool_calls == final.tool_calls
 
 
+SIGNED = {"google": {"thought_signature": "sig-A"}}
+
+
+async def test_fields_a_server_adds_to_tool_calls_go_back_to_the_same_model_only() -> None:
+    """Gemini signs its tool calls and refuses the next turn if the signature is missing."""
+    calls = [
+        {
+            "id": "call_a",
+            "type": "function",
+            "function": {"name": "lookup", "arguments": '{"id": 42}'},
+            "extra_content": SIGNED,
+        },
+        {"id": "call_b", "type": "function", "function": {"name": "note", "arguments": "{}"}},
+    ]
+    server = Server(completion(None, tool_calls=calls, finish_reason="tool_calls"))
+    provider = provider_for(server)
+    first = await provider.complete(MODEL, ASK)
+    assert first.native == {
+        "format": "openai.chat",
+        "provider": "local",
+        "model": "org/small-chat-v1",
+        "tool_calls": {"call_a": {"extra_content": SIGNED}},
+    }
+
+    follow_up = ModelRequest(
+        messages=[
+            *ASK.messages,
+            first.to_message(),
+            Message.tool("call_a", '{"status": "paid"}'),
+            Message.tool("call_b", "noted"),
+        ]
+    )
+    await provider.complete(MODEL, follow_up)
+    sent = server.body["messages"][1]["tool_calls"]
+    assert sent[0] == {
+        "extra_content": SIGNED,
+        "id": "call_a",
+        "type": "function",
+        "function": {"name": "lookup", "arguments": '{"id": 42}'},
+    }
+    assert "extra_content" not in sent[1]
+
+    # Another model, or another provider, gets the calls without what this one added.
+    other_model = ModelSpec(id="big", provider="local", api_model="org/big-chat-v1")
+    await provider.complete(other_model, follow_up)
+    assert all("extra_content" not in call for call in server.body["messages"][1]["tool_calls"])
+    other_server = Server()
+    other = OpenAICompatibleProvider(
+        "elsewhere",
+        base_url="http://other.test/v1",
+        client=httpx.AsyncClient(transport=httpx.MockTransport(other_server)),
+    )
+    await other.complete(MODEL, follow_up)
+    assert all("extra_content" not in call for call in other_server.body["messages"][1]["tool_calls"])
+
+    # An answer whose calls carry nothing extra has no native turn.
+    plain = Server(completion(None, tool_calls=calls[1:], finish_reason="tool_calls"))
+    assert (await provider_for(plain).complete(MODEL, ASK)).native is None
+
+
+async def test_fields_a_server_adds_to_streamed_tool_calls_are_kept() -> None:
+    server = Server(
+        sse(
+            {
+                "choices": [
+                    {
+                        "delta": {
+                            "tool_calls": [
+                                {
+                                    "index": 0,
+                                    "id": "call_a",
+                                    "type": "function",
+                                    "function": {"name": "lookup", "arguments": '{"id": 42}'},
+                                    "extra_content": SIGNED,
+                                }
+                            ]
+                        }
+                    }
+                ]
+            },
+            {"choices": [{"delta": {}, "finish_reason": "tool_calls"}]},
+        ),
+        completion(),
+    )
+    provider = provider_for(server)
+    deltas = [delta async for delta in provider.stream(MODEL, ASK)]
+    final = deltas[-1].response
+    assert final is not None
+    assert final.native == {
+        "format": "openai.chat",
+        "provider": "local",
+        "model": "org/small-chat-v1",
+        "tool_calls": {"call_a": {"extra_content": SIGNED}},
+    }
+    await provider.complete(
+        MODEL, ModelRequest(messages=[*ASK.messages, final.to_message(), Message.tool("call_a", "paid")])
+    )
+    assert server.body["messages"][1]["tool_calls"][0]["extra_content"] == SIGNED
+
+
 async def test_a_stream_reports_failures_before_and_during_the_answer() -> None:
     refused = Server(
         httpx.Response(429, json={"error": {"message": "slow down"}}, headers={"retry-after": "3"})

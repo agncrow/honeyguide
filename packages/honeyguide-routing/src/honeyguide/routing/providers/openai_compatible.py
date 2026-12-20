@@ -31,6 +31,13 @@ from .base import BaseProvider, schema_instruction
 
 __all__ = ["OpenAICompatibleProvider"]
 
+NATIVE_FORMAT = "openai.chat"
+"""The ``format`` of the native turns this adapter writes into ``ModelResponse.native``."""
+
+# The fields of a tool call that the adapter reads itself. A server may add others, such
+# as a reasoning signature it needs back on the next turn.
+_TOOL_CALL_FIELDS = frozenset({"id", "type", "function", "index"})
+
 _FINISH_REASONS = {
     "stop": "stop",
     "length": "length",
@@ -61,6 +68,11 @@ def _error_text(response: httpx.Response) -> str:
     if isinstance(error, str):
         return error[:300]
     return str(body)[:300]
+
+
+def _extra_fields(call: Mapping[str, Any]) -> dict[str, Any]:
+    """What a server added to a tool call beyond the fields of the format."""
+    return {key: value for key, value in call.items() if key not in _TOOL_CALL_FIELDS and value is not None}
 
 
 def _arguments(raw: Any) -> dict[str, Any]:
@@ -100,6 +112,12 @@ class OpenAICompatibleProvider(BaseProvider):
     * ``stream_usage``: ask for token counts at the end of a stream
       (``stream_options.include_usage``). Turn it off for servers that reject the field;
       the token counts of streamed answers are then zero.
+
+    Some servers attach fields of their own to a tool call and expect them back on the next
+    turn: Gemini's reasoning signature, in ``extra_content``, is one. The adapter keeps
+    such fields in ``ModelResponse.native`` and sends them back unchanged when the
+    conversation goes on with the same provider and model. Another model gets the tool
+    calls without them.
 
     Settings in a model's ``options`` that this adapter reads:
 
@@ -153,27 +171,48 @@ class OpenAICompatibleProvider(BaseProvider):
             headers["Authorization"] = f"Bearer {key}"
         return headers
 
-    @staticmethod
-    def _message(message: Message) -> dict[str, Any]:
+    def _replayed_fields(self, model: ModelSpec, message: Message) -> Mapping[str, Any]:
+        """The fields this server added to the tool calls of an earlier answer, by call id.
+
+        Only an answer this provider gave for this same model counts: another server, or
+        another model, may reject what one model added.
+        """
+        native = message.native
+        if (
+            native is None
+            or native.get("format") != NATIVE_FORMAT
+            or native.get("provider") != self.name
+            or native.get("model") != model.name_at_provider
+        ):
+            return {}
+        fields = native.get("tool_calls")
+        return fields if isinstance(fields, Mapping) else {}
+
+    def _message(self, model: ModelSpec, message: Message) -> dict[str, Any]:
         if message.role == "tool":
             return {"role": "tool", "tool_call_id": message.tool_call_id or "", "content": message.text()}
         payload: dict[str, Any] = {"role": message.role, "content": message.text()}
         if message.role == "assistant" and message.tool_calls:
             payload["content"] = message.content or None
-            payload["tool_calls"] = [
-                {
-                    "id": call.id,
-                    "type": "function",
-                    "function": {"name": call.name, "arguments": json.dumps(call.arguments)},
-                }
-                for call in message.tool_calls
-            ]
+            replayed = self._replayed_fields(model, message)
+            calls: list[dict[str, Any]] = []
+            for call in message.tool_calls:
+                extra = replayed.get(call.id)
+                calls.append(
+                    {
+                        **(dict(extra) if isinstance(extra, Mapping) else {}),
+                        "id": call.id,
+                        "type": "function",
+                        "function": {"name": call.name, "arguments": json.dumps(call.arguments)},
+                    }
+                )
+            payload["tool_calls"] = calls
         if message.name and message.role in ("system", "user"):
             payload["name"] = message.name
         return payload
 
     def _body(self, model: ModelSpec, request: ModelRequest, *, stream: bool) -> dict[str, Any]:
-        messages = [self._message(message) for message in request.messages]
+        messages = [self._message(model, message) for message in request.messages]
         body: dict[str, Any] = {"model": model.name_at_provider, "messages": messages}
         if request.tools:
             body["tools"] = [
@@ -265,14 +304,21 @@ class OpenAICompatibleProvider(BaseProvider):
             raise TransientError(f"provider {self.name!r} returned a response with no choices")
         choice = data["choices"][0]
         message = choice.get("message") or {}
-        calls = [
-            ToolCall(
+        calls: list[ToolCall] = []
+        extras: dict[str, dict[str, Any]] = {}
+        for index, call in enumerate(message.get("tool_calls") or []):
+            if not isinstance(call, dict):
+                continue
+            function = call.get("function") or {}
+            tool_call = ToolCall(
                 id=str(call.get("id") or f"call_{index}"),
-                name=str((call.get("function") or {}).get("name") or ""),
-                arguments=_arguments((call.get("function") or {}).get("arguments")),
+                name=str(function.get("name") or ""),
+                arguments=_arguments(function.get("arguments")),
             )
-            for index, call in enumerate(message.get("tool_calls") or [])
-        ]
+            calls.append(tool_call)
+            extra = _extra_fields(call)
+            if extra:
+                extras[tool_call.id] = extra
         finish = _FINISH_REASONS.get(str(choice.get("finish_reason") or "stop"), "stop")
         if calls and finish == "stop":
             finish = "tool_calls"
@@ -291,7 +337,19 @@ class OpenAICompatibleProvider(BaseProvider):
             usage=self._usage(data.get("usage")),
             model=model.id,
             provider=self.name,
+            native=self._native(model, extras),
         )
+
+    def _native(self, model: ModelSpec, extras: Mapping[str, dict[str, Any]]) -> dict[str, Any] | None:
+        """The native turn of an answer whose tool calls carry fields of the server's own."""
+        if not extras:
+            return None
+        return {
+            "format": NATIVE_FORMAT,
+            "provider": self.name,
+            "model": model.name_at_provider,
+            "tool_calls": dict(extras),
+        }
 
     async def _post(self, path: str, body: dict[str, Any]) -> httpx.Response:
         try:
@@ -322,6 +380,7 @@ class OpenAICompatibleProvider(BaseProvider):
         body = self._body(model, request, stream=True)
         content: list[str] = []
         calls: dict[int, dict[str, str]] = {}
+        call_extras: dict[int, dict[str, Any]] = {}
         finish = "stop"
         usage = TokenUsage()
         try:
@@ -357,25 +416,32 @@ class OpenAICompatibleProvider(BaseProvider):
                             content.append(text)
                             yield ModelDelta(content=text)
                         for position, call in enumerate(delta.get("tool_calls") or []):
-                            slot = calls.setdefault(
-                                int(call.get("index", position)), {"id": "", "name": "", "arguments": ""}
-                            )
+                            if not isinstance(call, dict):
+                                continue
+                            index = int(call.get("index", position))
+                            slot = calls.setdefault(index, {"id": "", "name": "", "arguments": ""})
                             function = call.get("function") or {}
                             slot["id"] = str(call.get("id") or slot["id"])
                             slot["name"] += str(function.get("name") or "")
                             slot["arguments"] += str(function.get("arguments") or "")
+                            extra = _extra_fields(call)
+                            if extra:
+                                call_extras.setdefault(index, {}).update(extra)
                         if choice.get("finish_reason"):
                             finish = _FINISH_REASONS.get(str(choice["finish_reason"]), "stop")
         except httpx.TimeoutException as exc:
             raise TimeoutError(f"provider {self.name!r} did not answer in time") from exc
         except httpx.TransportError as exc:
             raise TransientError(f"provider {self.name!r} is unreachable: {type(exc).__name__}") from exc
-        tool_calls = [
-            ToolCall(
+        tool_calls: list[ToolCall] = []
+        extras: dict[str, dict[str, Any]] = {}
+        for index, slot in sorted(calls.items()):
+            tool_call = ToolCall(
                 id=slot["id"] or f"call_{index}", name=slot["name"], arguments=_arguments(slot["arguments"])
             )
-            for index, slot in sorted(calls.items())
-        ]
+            tool_calls.append(tool_call)
+            if index in call_extras:
+                extras[tool_call.id] = call_extras[index]
         if tool_calls and finish == "stop":
             finish = "tool_calls"
         final = ModelResponse(
@@ -385,6 +451,7 @@ class OpenAICompatibleProvider(BaseProvider):
             usage=usage,
             model=model.id,
             provider=self.name,
+            native=self._native(model, extras),
         )
         yield ModelDelta(done=True, response=final, tool_calls=tool_calls)
 

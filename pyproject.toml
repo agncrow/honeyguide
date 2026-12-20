@@ -165,6 +165,7 @@ markers = [
     "adversarial: adversarial suites (prompt injection, poisoning, tenant probes)",
     "replay: recorded replay regression tests",
     "slow: slower tests",
+    "live: calls live model APIs; runs only with HONEYGUIDE_LIVE_TESTS=1 and a provider key",
 ]
 filterwarnings = ["error::RuntimeWarning:honeyguide"]
 
