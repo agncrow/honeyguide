@@ -4555,8 +4555,9 @@ workers, replay and the test helpers.</p>
 <a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>    <span class="n">clock</span><span class="p">:</span> <span class="n">Clock</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>    <span class="n">settings</span><span class="p">:</span> <span class="n">RuntimeSettings</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>    <span class="n">redactor</span><span class="p">:</span> <span class="n">Redactor</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>    <span class="n">migrations</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="n">MigrationSet</span><span class="p">]</span> <span class="o">=</span> <span class="p">(),</span>
-<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="p">)</span>
+<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>    <span class="n">model_hooks</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="n">ModelHook</span><span class="p">]</span> <span class="o">=</span> <span class="p">(),</span>
+<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>    <span class="n">migrations</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="n">MigrationSet</span><span class="p">]</span> <span class="o">=</span> <span class="p">(),</span>
+<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents first">
@@ -4567,6 +4568,9 @@ workers, replay and the test helpers.</p>
 <p><code>model</code> answers every model call the runs make: a gateway such as a router, or a
 model named as <code>provider:model</code>, for example <code>"anthropic:claude-sonnet-5-5"</code>. A
 name builds a router for that one model with <code>Router.for_model()</code>, and <code>close()</code> closes it.</p>
+<p><code>model_hooks</code> see every model call of every run: each request before it is sent and
+each answer before the node gets it. <code>RedactPII</code>, for
+example, keeps personal data away from the model. See <code>honeyguide.core.hooks</code>.</p>
 <p><code>open()</code> is the short way to build one: <code>await Runtime.open()</code> keeps the runs in
 the SQLite file <code>honeyguide.db</code> and creates its tables, so a script needs no
 database server and no set-up step.</p>

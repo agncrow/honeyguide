@@ -2801,6 +2801,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#hooks-around-model-calls" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Hooks around model calls
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#deletes-and-actions-that-write-several-records" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3481,6 +3492,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#hooks-around-model-calls" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Hooks around model calls
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#deletes-and-actions-that-write-several-records" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3932,6 +3954,25 @@ interfaces.</p>
 <li>A plain node that runs out of time cannot be stopped; its next call to the context
   raises <code>asyncio.CancelledError</code>, and nothing it does after the timeout is journaled.</li>
 <li>Test a plain node with <code>SyncContext(LocalContext(...))</code>.</li>
+</ul>
+<h3 id="hooks-around-model-calls">Hooks around model calls<a class="headerlink" href="#hooks-around-model-calls" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>Runtime(model_hooks=[...])</code> runs code around every model call of every run: a
+  <code>ModelHook</code> sees the request before it is sent and the answer before the node gets it,
+  and can change both. Hooks run in order before the call and in reverse after it, and a
+  hook that raises stops the call before anything is sent. The journal holds the request
+  as the hooks left it and the answer as the model gave it, and a custom event
+  <code>model.hooks</code> names each hook that changed something, with what it noted. A model call
+  that a hook makes is journaled like any other and does not go through the hooks.
+  <code>LocalContext(model_hooks=[...])</code> runs them in tests.</li>
+<li><code>RedactPII()</code> replaces e-mail addresses, phone numbers and US social security numbers
+  in the messages with placeholders such as <code>[EMAIL_1]</code> before the model sees them, and
+  puts the values back into the answer, its tool calls and its structured output. Pass
+  <code>patterns=</code> for other kinds of data, and <code>restore=False</code> to keep the placeholders.</li>
+<li>Fixed: retrying a failed run made again the call with the highest number in the failed
+  step. When a node ran calls side by side and one failed after a call with a higher
+  number had finished, the retry failed again at once. A retry now makes again the call
+  that failed last.</li>
 </ul>
 <h3 id="deletes-and-actions-that-write-several-records">Deletes, and actions that write several records<a class="headerlink" href="#deletes-and-actions-that-write-several-records" title="Permanent link">&para;</a></h3>
 <ul>
