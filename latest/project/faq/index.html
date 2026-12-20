@@ -10,7 +10,7 @@
       
       
       
-        <link rel="canonical" href="https://agncrow.github.io/honeyguide/0.2/project/faq/">
+        <link rel="canonical" href="https://agncrow.github.io/honeyguide/0.3/project/faq/">
       
       
         <link rel="prev" href="../roadmap/">
@@ -3455,7 +3455,7 @@ record. All of it runs in your processes on your database.
 <p>It is a first release. Its tests check correctness on SQLite and Postgres, with killed
 workers, injected failures and planted instructions. It has been load-tested on one
 machine, as <a href="../../deployment/load-tests/">Load tests</a> describes, and it has not run in
-production yet. The <a href="../../status/">status page</a> lists what is in 0.2.0,
+production yet. The <a href="../../status/">status page</a> lists what is in 0.3.0,
 what is not, and the known limits, and the <a href="../roadmap/">roadmap</a> what comes next.</p>
 <h2 id="is-there-a-server-to-run">Is there a server to run?<a class="headerlink" href="#is-there-a-server-to-run" title="Permanent link">&para;</a></h2>
 <p>No. Honeyguide is a library that your application and your workers import. To start, it
@@ -3478,10 +3478,11 @@ small class. On every commit the adapters are tested against recorded and stand-
 exchanges, and live tests check them against the real APIs when the keys are set;
 <a href="../../guides/real-models/">Model providers</a> explains what to check before you rely on one.</p>
 <h2 id="does-my-code-have-to-be-async">Does my code have to be async?<a class="headerlink" href="#does-my-code-have-to-be-async" title="Permanent link">&para;</a></h2>
-<p>Not for a first agent. A tool can be a plain function, which runs in a worker thread, and
+<p>No. A tool can be a plain function, which runs in a worker thread, and
 <code>agent.run_sync(...)</code> runs an agent from code that is not async. Nodes and steps of a
-workflow are <code>async def</code> functions, and Honeyguide refuses a plain one with an error that
-names it; call blocking code there with <code>asyncio.to_thread</code>.</p>
+workflow may be <a href="../../guides/workflows/#plain-functions">plain functions</a> too: a plain
+node runs in a worker thread and calls the context without <code>await</code>, and it is journaled
+and resumed like an async one. Only calls side by side need an async node.</p>
 <h2 id="what-happens-when-a-worker-crashes">What happens when a worker crashes?<a class="headerlink" href="#what-happens-when-a-worker-crashes" title="Permanent link">&para;</a></h2>
 <p>Another worker takes the run over and continues from the journal. A call whose result
 was recorded is not made again, and a call that was in flight is made again. A write to

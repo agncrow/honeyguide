@@ -10,7 +10,7 @@
       
       
       
-        <link rel="canonical" href="https://agncrow.github.io/honeyguide/0.2/guides/workflows/">
+        <link rel="canonical" href="https://agncrow.github.io/honeyguide/0.3/guides/workflows/">
       
       
         <link rel="prev" href="../../tutorials/evaluation/">
@@ -1150,6 +1150,23 @@
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Nodes">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#plain-functions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Plain functions
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -3407,6 +3424,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Nodes">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#plain-functions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Plain functions
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -3837,7 +3871,7 @@ The run fails with <code>ConcurrentUpdateError</code> instead of picking a winne
 <p>The input of a run is validated against the state model, so an unknown field or a wrong
 type is rejected when the run is started.</p>
 <h2 id="nodes">Nodes<a class="headerlink" href="#nodes" title="Permanent link">&para;</a></h2>
-<p>A node is an async function that takes the context and the state:</p>
+<p>A node is a function that takes the context and the state, usually an <code>async def</code>:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span>
 <a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>
 <a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">honeyguide.core</span><span class="w"> </span><span class="kn">import</span> <span class="n">Context</span>
@@ -3878,73 +3912,98 @@ type is rejected when the run is started.</p>
 </tbody>
 </table>
 <p>An agent is also a node. See <a href="../agents/">Agents and tools</a>.</p>
-<h2 id="edges-and-routing">Edges and routing<a class="headerlink" href="#edges-and-routing" title="Permanent link">&para;</a></h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">honeyguide.core</span><span class="w"> </span><span class="kn">import</span> <span class="n">END</span><span class="p">,</span> <span class="n">START</span><span class="p">,</span> <span class="n">Graph</span>
+<h3 id="plain-functions">Plain functions<a class="headerlink" href="#plain-functions" title="Permanent link">&para;</a></h3>
+<p>A node may be a plain function. It runs in a worker thread, so blocking code in it holds
+up nothing else, and it gets a <code>SyncContext</code>: the methods of the context, called without
+<code>await</code>. A step may be a plain function too:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">honeyguide.core</span><span class="w"> </span><span class="kn">import</span> <span class="n">SyncContext</span><span class="p">,</span> <span class="n">step</span>
 <a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="n">graph</span> <span class="o">=</span> <span class="n">Graph</span><span class="p">(</span><span class="s2">"lead_assignment"</span><span class="p">,</span> <span class="n">LeadState</span><span class="p">)</span>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="n">graph</span><span class="o">.</span><span class="n">add_node</span><span class="p">(</span><span class="s2">"score"</span><span class="p">,</span> <span class="n">score</span><span class="p">)</span>
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="n">graph</span><span class="o">.</span><span class="n">add_node</span><span class="p">(</span><span class="s2">"assign"</span><span class="p">,</span> <span class="n">assign</span><span class="p">)</span>
-<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="n">graph</span><span class="o">.</span><span class="n">add_edge</span><span class="p">(</span><span class="n">START</span><span class="p">,</span> <span class="s2">"score"</span><span class="p">)</span>
-<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="n">graph</span><span class="o">.</span><span class="n">add_edge</span><span class="p">(</span><span class="s2">"score"</span><span class="p">,</span> <span class="s2">"assign"</span><span class="p">)</span>
-<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="n">graph</span><span class="o">.</span><span class="n">add_edge</span><span class="p">(</span><span class="s2">"assign"</span><span class="p">,</span> <span class="n">END</span><span class="p">)</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="nd">@step</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="k">def</span><span class="w"> </span><span class="nf">fetch_rate</span><span class="p">(</span><span class="n">currency</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a>    <span class="k">return</span> <span class="n">RATES</span><span class="p">[</span><span class="n">currency</span><span class="p">]</span>  <span class="c1"># a blocking call, such as requests.get(...)</span>
+<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a>
+<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a>
+<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="k">def</span><span class="w"> </span><span class="nf">price</span><span class="p">(</span><span class="n">ctx</span><span class="p">:</span> <span class="n">SyncContext</span><span class="p">,</span> <span class="n">state</span><span class="p">:</span> <span class="n">Quote</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a>    <span class="n">rate</span> <span class="o">=</span> <span class="n">fetch_rate</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span> <span class="n">state</span><span class="o">.</span><span class="n">currency</span><span class="p">)</span>
+<a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a>    <span class="k">return</span> <span class="p">{</span><span class="s2">"total"</span><span class="p">:</span> <span class="n">state</span><span class="o">.</span><span class="n">amount</span> <span class="o">*</span> <span class="n">rate</span><span class="p">}</span>
+</code></pre></div>
+<p>Each call is carried to the run's event loop and journaled as the same call in an async
+node, so a plain node resumes after a crash in the same way. An async node calls a plain
+step with <code>await fetch_rate(ctx, ...)</code>; a plain step runs in a worker thread there too.</p>
+<p>A plain node makes its calls one after another; there is no <code>asyncio.gather</code>. Plain
+nodes share a pool of 64 threads per process. A thread cannot be stopped, so a plain node
+that runs out of time goes on until its next call to the context, which raises
+<code>asyncio.CancelledError</code>; nothing it does after the time limit reaches the journal. To
+test one, wrap a <code>LocalContext</code>: <code>price(SyncContext(LocalContext()), state)</code>, or in an
+async test <code>await asyncio.to_thread(price, SyncContext(ctx), state)</code>.</p>
+<h2 id="edges-and-routing">Edges and routing<a class="headerlink" href="#edges-and-routing" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">honeyguide.core</span><span class="w"> </span><span class="kn">import</span> <span class="n">END</span><span class="p">,</span> <span class="n">START</span><span class="p">,</span> <span class="n">Graph</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="n">graph</span> <span class="o">=</span> <span class="n">Graph</span><span class="p">(</span><span class="s2">"lead_assignment"</span><span class="p">,</span> <span class="n">LeadState</span><span class="p">)</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="n">graph</span><span class="o">.</span><span class="n">add_node</span><span class="p">(</span><span class="s2">"score"</span><span class="p">,</span> <span class="n">score</span><span class="p">)</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="n">graph</span><span class="o">.</span><span class="n">add_node</span><span class="p">(</span><span class="s2">"assign"</span><span class="p">,</span> <span class="n">assign</span><span class="p">)</span>
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="n">graph</span><span class="o">.</span><span class="n">add_edge</span><span class="p">(</span><span class="n">START</span><span class="p">,</span> <span class="s2">"score"</span><span class="p">)</span>
+<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="n">graph</span><span class="o">.</span><span class="n">add_edge</span><span class="p">(</span><span class="s2">"score"</span><span class="p">,</span> <span class="s2">"assign"</span><span class="p">)</span>
+<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="n">graph</span><span class="o">.</span><span class="n">add_edge</span><span class="p">(</span><span class="s2">"assign"</span><span class="p">,</span> <span class="n">END</span><span class="p">)</span>
 </code></pre></div>
 <p><code>graph.compile()</code> validates the graph: unknown nodes, unreachable nodes and missing entry
 points are reported before anything runs. <code>runtime.register(graph)</code> compiles it for you.</p>
 <h3 id="parallel-branches-and-joins">Parallel branches and joins<a class="headerlink" href="#parallel-branches-and-joins" title="Permanent link">&para;</a></h3>
 <p>Several edges out of one node start the targets in the same step. An edge with a list of
 sources is a join: the target runs once, after all of them have finished.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="n">graph</span><span class="o">.</span><span class="n">add_edge</span><span class="p">(</span><span class="n">START</span><span class="p">,</span> <span class="s2">"news"</span><span class="p">)</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="n">graph</span><span class="o">.</span><span class="n">add_edge</span><span class="p">(</span><span class="n">START</span><span class="p">,</span> <span class="s2">"filings"</span><span class="p">)</span>
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="n">graph</span><span class="o">.</span><span class="n">add_edge</span><span class="p">([</span><span class="s2">"news"</span><span class="p">,</span> <span class="s2">"filings"</span><span class="p">],</span> <span class="s2">"summarise"</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="n">graph</span><span class="o">.</span><span class="n">add_edge</span><span class="p">(</span><span class="n">START</span><span class="p">,</span> <span class="s2">"news"</span><span class="p">)</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="n">graph</span><span class="o">.</span><span class="n">add_edge</span><span class="p">(</span><span class="n">START</span><span class="p">,</span> <span class="s2">"filings"</span><span class="p">)</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="n">graph</span><span class="o">.</span><span class="n">add_edge</span><span class="p">([</span><span class="s2">"news"</span><span class="p">,</span> <span class="s2">"filings"</span><span class="p">],</span> <span class="s2">"summarise"</span><span class="p">)</span>
 </code></pre></div>
 <h3 id="conditional-edges">Conditional edges<a class="headerlink" href="#conditional-edges" title="Permanent link">&para;</a></h3>
 <p>A router is a function of the state that returns a key. The mapping translates keys to
 node names.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="n">graph</span><span class="o">.</span><span class="n">add_conditional_edges</span><span class="p">(</span>
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>    <span class="s2">"review"</span><span class="p">,</span> <span class="k">lambda</span> <span class="n">state</span><span class="p">:</span> <span class="n">state</span><span class="o">.</span><span class="n">decision</span><span class="p">,</span> <span class="p">{</span><span class="s2">"approved"</span><span class="p">:</span> <span class="s2">"pay"</span><span class="p">,</span> <span class="s2">"rejected"</span><span class="p">:</span> <span class="s2">"decline"</span><span class="p">}</span>
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="n">graph</span><span class="o">.</span><span class="n">add_conditional_edges</span><span class="p">(</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>    <span class="s2">"review"</span><span class="p">,</span> <span class="k">lambda</span> <span class="n">state</span><span class="p">:</span> <span class="n">state</span><span class="o">.</span><span class="n">decision</span><span class="p">,</span> <span class="p">{</span><span class="s2">"approved"</span><span class="p">:</span> <span class="s2">"pay"</span><span class="p">,</span> <span class="s2">"rejected"</span><span class="p">:</span> <span class="s2">"decline"</span><span class="p">}</span>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="p">)</span>
 </code></pre></div>
 <h3 id="routing-from-inside-a-node">Routing from inside a node<a class="headerlink" href="#routing-from-inside-a-node" title="Permanent link">&para;</a></h3>
 <p>A node can choose its successor by returning <code>Command(goto=...)</code>. Declare the possible
 targets with <code>destinations</code> so that the graph can still be validated.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">honeyguide.core</span><span class="w"> </span><span class="kn">import</span> <span class="n">Command</span>
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>
-<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>
-<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">triage</span><span class="p">(</span><span class="n">ctx</span><span class="p">:</span> <span class="n">Context</span><span class="p">,</span> <span class="n">state</span><span class="p">:</span> <span class="n">LeadState</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Command</span><span class="p">:</span>
-<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a>    <span class="n">target</span> <span class="o">=</span> <span class="s2">"enterprise"</span> <span class="k">if</span> <span class="p">(</span><span class="n">state</span><span class="o">.</span><span class="n">score</span> <span class="ow">or</span> <span class="mi">0</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">70</span> <span class="k">else</span> <span class="s2">"self_serve"</span>
-<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a>    <span class="k">return</span> <span class="n">Command</span><span class="p">(</span><span class="n">update</span><span class="o">=</span><span class="p">{</span><span class="s2">"notes"</span><span class="p">:</span> <span class="p">[</span><span class="sa">f</span><span class="s2">"routed to </span><span class="si">{</span><span class="n">target</span><span class="si">}</span><span class="s2">"</span><span class="p">]},</span> <span class="n">goto</span><span class="o">=</span><span class="n">target</span><span class="p">)</span>
-<a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a>
-<a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a>
-<a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a><span class="n">graph</span><span class="o">.</span><span class="n">add_node</span><span class="p">(</span><span class="s2">"triage"</span><span class="p">,</span> <span class="n">triage</span><span class="p">,</span> <span class="n">destinations</span><span class="o">=</span><span class="p">[</span><span class="s2">"enterprise"</span><span class="p">,</span> <span class="s2">"self_serve"</span><span class="p">])</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">honeyguide.core</span><span class="w"> </span><span class="kn">import</span> <span class="n">Command</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>
+<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">triage</span><span class="p">(</span><span class="n">ctx</span><span class="p">:</span> <span class="n">Context</span><span class="p">,</span> <span class="n">state</span><span class="p">:</span> <span class="n">LeadState</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Command</span><span class="p">:</span>
+<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a>    <span class="n">target</span> <span class="o">=</span> <span class="s2">"enterprise"</span> <span class="k">if</span> <span class="p">(</span><span class="n">state</span><span class="o">.</span><span class="n">score</span> <span class="ow">or</span> <span class="mi">0</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">70</span> <span class="k">else</span> <span class="s2">"self_serve"</span>
+<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a>    <span class="k">return</span> <span class="n">Command</span><span class="p">(</span><span class="n">update</span><span class="o">=</span><span class="p">{</span><span class="s2">"notes"</span><span class="p">:</span> <span class="p">[</span><span class="sa">f</span><span class="s2">"routed to </span><span class="si">{</span><span class="n">target</span><span class="si">}</span><span class="s2">"</span><span class="p">]},</span> <span class="n">goto</span><span class="o">=</span><span class="n">target</span><span class="p">)</span>
+<a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a>
+<a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a>
+<a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a><span class="n">graph</span><span class="o">.</span><span class="n">add_node</span><span class="p">(</span><span class="s2">"triage"</span><span class="p">,</span> <span class="n">triage</span><span class="p">,</span> <span class="n">destinations</span><span class="o">=</span><span class="p">[</span><span class="s2">"enterprise"</span><span class="p">,</span> <span class="s2">"self_serve"</span><span class="p">])</span>
 </code></pre></div>
 <h3 id="fan-out-over-a-list">Fan-out over a list<a class="headerlink" href="#fan-out-over-a-list" title="Permanent link">&para;</a></h3>
 <p><code>Send</code> starts one visit of a node per item, each with its own typed message. The number
 of visits is decided at run time.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="k">class</span><span class="w"> </span><span class="nc">Region</span><span class="p">(</span><span class="n">Handoff</span><span class="p">):</span>
-<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="w">    </span><span class="sd">"""The typed message each fan-out visit receives."""</span>
-<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>
-<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a>    <span class="n">schema_version</span><span class="p">:</span> <span class="n">ClassVar</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"1"</span>
-<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a>    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span>
-<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a>
-<a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a>
-<a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">plan_regions</span><span class="p">(</span><span class="n">ctx</span><span class="p">:</span> <span class="n">Context</span><span class="p">,</span> <span class="n">state</span><span class="p">:</span> <span class="n">ResearchState</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Command</span><span class="p">:</span>
-<a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a>    <span class="c1"># Decide at run time how many visits to start: one "region" visit per item.</span>
-<a id="__codelineno-6-10" name="__codelineno-6-10" href="#__codelineno-6-10"></a>    <span class="k">return</span> <span class="n">Command</span><span class="p">(</span><span class="n">goto</span><span class="o">=</span><span class="p">[</span><span class="n">Send</span><span class="p">(</span><span class="s2">"region"</span><span class="p">,</span> <span class="n">Region</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">))</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"emea"</span><span class="p">,</span> <span class="s2">"apac"</span><span class="p">)])</span>
-<a id="__codelineno-6-11" name="__codelineno-6-11" href="#__codelineno-6-11"></a>
-<a id="__codelineno-6-12" name="__codelineno-6-12" href="#__codelineno-6-12"></a>
-<a id="__codelineno-6-13" name="__codelineno-6-13" href="#__codelineno-6-13"></a><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">region</span><span class="p">(</span><span class="n">ctx</span><span class="p">:</span> <span class="n">Context</span><span class="p">,</span> <span class="n">state</span><span class="p">:</span> <span class="n">ResearchState</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
-<a id="__codelineno-6-14" name="__codelineno-6-14" href="#__codelineno-6-14"></a>    <span class="k">assert</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">ctx</span><span class="o">.</span><span class="n">handoff</span><span class="p">,</span> <span class="n">Region</span><span class="p">)</span>
-<a id="__codelineno-6-15" name="__codelineno-6-15" href="#__codelineno-6-15"></a>    <span class="k">return</span> <span class="p">{</span><span class="s2">"findings"</span><span class="p">:</span> <span class="p">[</span><span class="k">await</span> <span class="n">search</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"sales in </span><span class="si">{</span><span class="n">ctx</span><span class="o">.</span><span class="n">handoff</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">state</span><span class="o">.</span><span class="n">company</span><span class="p">)]}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="k">class</span><span class="w"> </span><span class="nc">Region</span><span class="p">(</span><span class="n">Handoff</span><span class="p">):</span>
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="w">    </span><span class="sd">"""The typed message each fan-out visit receives."""</span>
+<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a>
+<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a>    <span class="n">schema_version</span><span class="p">:</span> <span class="n">ClassVar</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"1"</span>
+<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a>    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span>
+<a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a>
+<a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a>
+<a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">plan_regions</span><span class="p">(</span><span class="n">ctx</span><span class="p">:</span> <span class="n">Context</span><span class="p">,</span> <span class="n">state</span><span class="p">:</span> <span class="n">ResearchState</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Command</span><span class="p">:</span>
+<a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a>    <span class="c1"># Decide at run time how many visits to start: one "region" visit per item.</span>
+<a id="__codelineno-7-10" name="__codelineno-7-10" href="#__codelineno-7-10"></a>    <span class="k">return</span> <span class="n">Command</span><span class="p">(</span><span class="n">goto</span><span class="o">=</span><span class="p">[</span><span class="n">Send</span><span class="p">(</span><span class="s2">"region"</span><span class="p">,</span> <span class="n">Region</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">))</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"emea"</span><span class="p">,</span> <span class="s2">"apac"</span><span class="p">)])</span>
+<a id="__codelineno-7-11" name="__codelineno-7-11" href="#__codelineno-7-11"></a>
+<a id="__codelineno-7-12" name="__codelineno-7-12" href="#__codelineno-7-12"></a>
+<a id="__codelineno-7-13" name="__codelineno-7-13" href="#__codelineno-7-13"></a><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">region</span><span class="p">(</span><span class="n">ctx</span><span class="p">:</span> <span class="n">Context</span><span class="p">,</span> <span class="n">state</span><span class="p">:</span> <span class="n">ResearchState</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+<a id="__codelineno-7-14" name="__codelineno-7-14" href="#__codelineno-7-14"></a>    <span class="k">assert</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">ctx</span><span class="o">.</span><span class="n">handoff</span><span class="p">,</span> <span class="n">Region</span><span class="p">)</span>
+<a id="__codelineno-7-15" name="__codelineno-7-15" href="#__codelineno-7-15"></a>    <span class="k">return</span> <span class="p">{</span><span class="s2">"findings"</span><span class="p">:</span> <span class="p">[</span><span class="k">await</span> <span class="n">search</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"sales in </span><span class="si">{</span><span class="n">ctx</span><span class="o">.</span><span class="n">handoff</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">state</span><span class="o">.</span><span class="n">company</span><span class="p">)]}</span>
 </code></pre></div>
 <p>The complete example is <code>examples/quickstart/parallel_branches.py</code>. Its output shows the
 visits of each step:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>status: completed
-<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>summary: 4 findings about Acme
-<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a>  filings: nothing unusual about Acme
-<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a>  news: nothing unusual about Acme
-<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a>  sales in apac: nothing unusual about Acme
-<a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a>  sales in emea: nothing unusual about Acme
-<a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a>visits: 0.0:news, 0.1:filings, 0.2:plan_regions, 1.0:region, 1.1:region, 2.0:summarise
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>status: completed
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>summary: 4 findings about Acme
+<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>  filings: nothing unusual about Acme
+<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a>  news: nothing unusual about Acme
+<a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a>  sales in apac: nothing unusual about Acme
+<a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a>  sales in emea: nothing unusual about Acme
+<a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a>visits: 0.0:news, 0.1:filings, 0.2:plan_regions, 1.0:region, 1.1:region, 2.0:summarise
 </code></pre></div>
 <p>A visit id such as <code>1.0:region</code> reads as step 1, task 0, node <code>region</code>.</p>
 <h3 id="handoffs">Handoffs<a class="headerlink" href="#handoffs" title="Permanent link">&para;</a></h3>
@@ -3969,7 +4028,7 @@ free text, and the receiver's data counts as not influenced by text the sender r
 <h3 id="subgraphs">Subgraphs<a class="headerlink" href="#subgraphs" title="Permanent link">&para;</a></h3>
 <p>A graph can be a node of another graph. The child runs as nested visits of the same run,
 so it is journaled and resumed like everything else.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="n">outer</span><span class="o">.</span><span class="n">add_node</span><span class="p">(</span><span class="s2">"team"</span><span class="p">,</span> <span class="n">inner_graph</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="n">outer</span><span class="o">.</span><span class="n">add_node</span><span class="p">(</span><span class="s2">"team"</span><span class="p">,</span> <span class="n">inner_graph</span><span class="p">)</span>
 </code></pre></div>
 <p>By default the child receives the parent's fields that have the same name in its own
 state model, and the fields it changed are copied back. Pass <code>input=</code> and <code>output=</code> to
@@ -3978,17 +4037,18 @@ state model, and the fields it changed are copied back. Pass <code>input=</code>
 <p>A graph may contain cycles. Every graph has a bound, <code>max_supersteps</code> (200 by default),
 and a run that reaches it ends in the <code>stopped</code> state instead of looping forever.</p>
 <h2 id="steps">Steps<a class="headerlink" href="#steps" title="Permanent link">&para;</a></h2>
-<p>A step is a named unit of work whose result is journaled.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">honeyguide.core</span><span class="w"> </span><span class="kn">import</span> <span class="n">RetryPolicy</span><span class="p">,</span> <span class="n">step</span>
-<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>
-<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a>
-<a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="nd">@step</span><span class="p">(</span><span class="n">retry</span><span class="o">=</span><span class="n">RetryPolicy</span><span class="p">(</span><span class="n">max_attempts</span><span class="o">=</span><span class="mi">5</span><span class="p">),</span> <span class="n">timeout</span><span class="o">=</span><span class="mi">10</span><span class="p">)</span>
-<a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">fetch_enrichment</span><span class="p">(</span><span class="n">domain</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]:</span> <span class="o">...</span>
-<a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a>
-<a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a>
-<a id="__codelineno-9-8" name="__codelineno-9-8" href="#__codelineno-9-8"></a><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">enrich</span><span class="p">(</span><span class="n">ctx</span><span class="p">:</span> <span class="n">Context</span><span class="p">,</span> <span class="n">state</span><span class="p">:</span> <span class="n">LeadState</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
-<a id="__codelineno-9-9" name="__codelineno-9-9" href="#__codelineno-9-9"></a>    <span class="n">data</span> <span class="o">=</span> <span class="k">await</span> <span class="n">fetch_enrichment</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span> <span class="s2">"example.com"</span><span class="p">)</span>
-<a id="__codelineno-9-10" name="__codelineno-9-10" href="#__codelineno-9-10"></a>    <span class="k">return</span> <span class="p">{</span><span class="s2">"notes"</span><span class="p">:</span> <span class="p">[</span><span class="n">data</span><span class="p">[</span><span class="s2">"industry"</span><span class="p">]]}</span>
+<p>A step is a named unit of work whose result is journaled. It is an <code>async def</code> or, as
+in <a href="#plain-functions">plain functions</a>, a plain function that runs in a worker thread.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">honeyguide.core</span><span class="w"> </span><span class="kn">import</span> <span class="n">RetryPolicy</span><span class="p">,</span> <span class="n">step</span>
+<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a>
+<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a>
+<a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="nd">@step</span><span class="p">(</span><span class="n">retry</span><span class="o">=</span><span class="n">RetryPolicy</span><span class="p">(</span><span class="n">max_attempts</span><span class="o">=</span><span class="mi">5</span><span class="p">),</span> <span class="n">timeout</span><span class="o">=</span><span class="mi">10</span><span class="p">)</span>
+<a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">fetch_enrichment</span><span class="p">(</span><span class="n">domain</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]:</span> <span class="o">...</span>
+<a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a>
+<a id="__codelineno-10-7" name="__codelineno-10-7" href="#__codelineno-10-7"></a>
+<a id="__codelineno-10-8" name="__codelineno-10-8" href="#__codelineno-10-8"></a><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">enrich</span><span class="p">(</span><span class="n">ctx</span><span class="p">:</span> <span class="n">Context</span><span class="p">,</span> <span class="n">state</span><span class="p">:</span> <span class="n">LeadState</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+<a id="__codelineno-10-9" name="__codelineno-10-9" href="#__codelineno-10-9"></a>    <span class="n">data</span> <span class="o">=</span> <span class="k">await</span> <span class="n">fetch_enrichment</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span> <span class="s2">"example.com"</span><span class="p">)</span>
+<a id="__codelineno-10-10" name="__codelineno-10-10" href="#__codelineno-10-10"></a>    <span class="k">return</span> <span class="p">{</span><span class="s2">"notes"</span><span class="p">:</span> <span class="p">[</span><span class="n">data</span><span class="p">[</span><span class="s2">"industry"</span><span class="p">]]}</span>
 </code></pre></div>
 <p>Call a step with the context as its first argument. Its arguments and its result go into
 the journal, so they must be values that convert to JSON. Pydantic models do.</p>
@@ -4101,10 +4161,10 @@ the keys in JSON. Code that builds a string from a dict, such as
 <code>json.dumps(state.ticket)</code> in a model request, builds the same string each time.</p>
 <h3 id="calls-side-by-side">Calls side by side<a class="headerlink" href="#calls-side-by-side" title="Permanent link">&para;</a></h3>
 <p>A node may start several calls at once:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="n">profile</span><span class="p">,</span> <span class="n">history</span> <span class="o">=</span> <span class="k">await</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">gather</span><span class="p">(</span>
-<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a>    <span class="n">ctx</span><span class="o">.</span><span class="n">step</span><span class="p">(</span><span class="n">fetch_profile</span><span class="p">,</span> <span class="n">state</span><span class="o">.</span><span class="n">lead_id</span><span class="p">),</span>
-<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a>    <span class="n">ctx</span><span class="o">.</span><span class="n">step</span><span class="p">(</span><span class="n">fetch_history</span><span class="p">,</span> <span class="n">state</span><span class="o">.</span><span class="n">lead_id</span><span class="p">),</span>
-<a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="n">profile</span><span class="p">,</span> <span class="n">history</span> <span class="o">=</span> <span class="k">await</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">gather</span><span class="p">(</span>
+<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a>    <span class="n">ctx</span><span class="o">.</span><span class="n">step</span><span class="p">(</span><span class="n">fetch_profile</span><span class="p">,</span> <span class="n">state</span><span class="o">.</span><span class="n">lead_id</span><span class="p">),</span>
+<a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a>    <span class="n">ctx</span><span class="o">.</span><span class="n">step</span><span class="p">(</span><span class="n">fetch_history</span><span class="p">,</span> <span class="n">state</span><span class="o">.</span><span class="n">lead_id</span><span class="p">),</span>
+<a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a><span class="p">)</span>
 </code></pre></div>
 <p>Calls are numbered in the order in which they start, and the journal is read by those
 numbers. That gives one rule: <strong>what runs side by side must be single calls on <code>ctx</code>.</strong>
@@ -4129,29 +4189,29 @@ cancelled. So is a call that the node started and never waited for.</p>
 that are still in flight when one of them has to wait, and a cancelled call is made
 again when the run wakes.</p>
 <h2 id="timers-and-signals">Timers and signals<a class="headerlink" href="#timers-and-signals" title="Permanent link">&para;</a></h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="k">await</span> <span class="n">ctx</span><span class="o">.</span><span class="n">sleep</span><span class="p">(</span><span class="mi">86_400</span><span class="p">)</span>  <span class="c1"># one day</span>
-<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a>
-<a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a><span class="n">answer</span> <span class="o">=</span> <span class="k">await</span> <span class="n">ctx</span><span class="o">.</span><span class="n">wait_signal</span><span class="p">(</span><span class="s2">"review"</span><span class="p">,</span> <span class="n">timeout</span><span class="o">=</span><span class="mi">3</span> <span class="o">*</span> <span class="mi">86_400</span><span class="p">)</span>
-<a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a><span class="k">if</span> <span class="n">answer</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-<a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a>    <span class="o">...</span>  <span class="c1"># nobody answered in time</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="k">await</span> <span class="n">ctx</span><span class="o">.</span><span class="n">sleep</span><span class="p">(</span><span class="mi">86_400</span><span class="p">)</span>  <span class="c1"># one day</span>
+<a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a>
+<a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a><span class="n">answer</span> <span class="o">=</span> <span class="k">await</span> <span class="n">ctx</span><span class="o">.</span><span class="n">wait_signal</span><span class="p">(</span><span class="s2">"review"</span><span class="p">,</span> <span class="n">timeout</span><span class="o">=</span><span class="mi">3</span> <span class="o">*</span> <span class="mi">86_400</span><span class="p">)</span>
+<a id="__codelineno-12-4" name="__codelineno-12-4" href="#__codelineno-12-4"></a><span class="k">if</span> <span class="n">answer</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+<a id="__codelineno-12-5" name="__codelineno-12-5" href="#__codelineno-12-5"></a>    <span class="o">...</span>  <span class="c1"># nobody answered in time</span>
 </code></pre></div>
 <p>A sleep or a wait of more than a couple of seconds <em>pauses</em> the run: its status becomes
 <code>waiting</code>, the worker moves on to other runs, and a worker picks the run up again when
 the timer is due or the signal arrives. The deadline is stored in the journal, so it does
 not move when the run is resumed.</p>
 <p>Deliver a signal with the run id:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="k">await</span> <span class="n">runtime</span><span class="o">.</span><span class="n">signal</span><span class="p">(</span><span class="n">run_id</span><span class="p">,</span> <span class="s2">"review"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"approved"</span><span class="p">:</span> <span class="kc">True</span><span class="p">},</span> <span class="n">dedupe_key</span><span class="o">=</span><span class="s2">"ticket-812"</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="k">await</span> <span class="n">runtime</span><span class="o">.</span><span class="n">signal</span><span class="p">(</span><span class="n">run_id</span><span class="p">,</span> <span class="s2">"review"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"approved"</span><span class="p">:</span> <span class="kc">True</span><span class="p">},</span> <span class="n">dedupe_key</span><span class="o">=</span><span class="s2">"ticket-812"</span><span class="p">)</span>
 </code></pre></div>
 <p>A signal sent before the run starts waiting is kept and delivered when it does. With a
 <code>dedupe_key</code>, sending the same signal twice has no further effect, which makes webhook
 handlers safe to retry.</p>
 <h2 id="starting-and-steering-runs">Starting and steering runs<a class="headerlink" href="#starting-and-steering-runs" title="Permanent link">&para;</a></h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="n">record</span> <span class="o">=</span> <span class="k">await</span> <span class="n">runtime</span><span class="o">.</span><span class="n">start</span><span class="p">(</span>
-<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a>    <span class="s2">"lead_assignment"</span><span class="p">,</span>
-<a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a>    <span class="p">{</span><span class="s2">"lead_id"</span><span class="p">:</span> <span class="s2">"L-1"</span><span class="p">},</span>
-<a id="__codelineno-13-4" name="__codelineno-13-4" href="#__codelineno-13-4"></a>    <span class="n">scope</span><span class="o">=</span><span class="n">scope</span><span class="p">,</span>
-<a id="__codelineno-13-5" name="__codelineno-13-5" href="#__codelineno-13-5"></a>    <span class="n">idempotency_key</span><span class="o">=</span><span class="s2">"lead-L-1"</span><span class="p">,</span>
-<a id="__codelineno-13-6" name="__codelineno-13-6" href="#__codelineno-13-6"></a><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="n">record</span> <span class="o">=</span> <span class="k">await</span> <span class="n">runtime</span><span class="o">.</span><span class="n">start</span><span class="p">(</span>
+<a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a>    <span class="s2">"lead_assignment"</span><span class="p">,</span>
+<a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a>    <span class="p">{</span><span class="s2">"lead_id"</span><span class="p">:</span> <span class="s2">"L-1"</span><span class="p">},</span>
+<a id="__codelineno-14-4" name="__codelineno-14-4" href="#__codelineno-14-4"></a>    <span class="n">scope</span><span class="o">=</span><span class="n">scope</span><span class="p">,</span>
+<a id="__codelineno-14-5" name="__codelineno-14-5" href="#__codelineno-14-5"></a>    <span class="n">idempotency_key</span><span class="o">=</span><span class="s2">"lead-L-1"</span><span class="p">,</span>
+<a id="__codelineno-14-6" name="__codelineno-14-6" href="#__codelineno-14-6"></a><span class="p">)</span>
 </code></pre></div>
 <p><code>start</code> validates the input, creates the run and puts it in the queue. A worker executes
 it. The most useful options:</p>
@@ -4283,26 +4343,26 @@ calling process. It is the convenient form for scripts and tests.</p>
 </table>
 <h2 id="workers">Workers<a class="headerlink" href="#workers" title="Permanent link">&para;</a></h2>
 <p>In production, runs are executed by workers: processes that claim runs from the queue.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">asyncio</span>
-<a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="kn">import</span><span class="w"> </span><span class="nn">signal</span>
-<a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a>
-<a id="__codelineno-14-4" name="__codelineno-14-4" href="#__codelineno-14-4"></a><span class="kn">from</span><span class="w"> </span><span class="nn">honeyguide.runtime</span><span class="w"> </span><span class="kn">import</span> <span class="n">Runtime</span>
-<a id="__codelineno-14-5" name="__codelineno-14-5" href="#__codelineno-14-5"></a>
-<a id="__codelineno-14-6" name="__codelineno-14-6" href="#__codelineno-14-6"></a><span class="kn">from</span><span class="w"> </span><span class="nn">myapp.workflows</span><span class="w"> </span><span class="kn">import</span> <span class="n">build_graph</span>
-<a id="__codelineno-14-7" name="__codelineno-14-7" href="#__codelineno-14-7"></a>
-<a id="__codelineno-14-8" name="__codelineno-14-8" href="#__codelineno-14-8"></a>
-<a id="__codelineno-14-9" name="__codelineno-14-9" href="#__codelineno-14-9"></a><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">main</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<a id="__codelineno-14-10" name="__codelineno-14-10" href="#__codelineno-14-10"></a>    <span class="n">runtime</span> <span class="o">=</span> <span class="k">await</span> <span class="n">Runtime</span><span class="o">.</span><span class="n">open</span><span class="p">(</span><span class="s2">"postgresql://honeyguide:secret@db/honeyguide"</span><span class="p">)</span>
-<a id="__codelineno-14-11" name="__codelineno-14-11" href="#__codelineno-14-11"></a>    <span class="k">await</span> <span class="n">runtime</span><span class="o">.</span><span class="n">migrate</span><span class="p">()</span>
-<a id="__codelineno-14-12" name="__codelineno-14-12" href="#__codelineno-14-12"></a>    <span class="n">runtime</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">build_graph</span><span class="p">())</span>
-<a id="__codelineno-14-13" name="__codelineno-14-13" href="#__codelineno-14-13"></a>
-<a id="__codelineno-14-14" name="__codelineno-14-14" href="#__codelineno-14-14"></a>    <span class="n">worker</span> <span class="o">=</span> <span class="n">runtime</span><span class="o">.</span><span class="n">worker</span><span class="p">(</span><span class="n">concurrency</span><span class="o">=</span><span class="mi">8</span><span class="p">)</span>
-<a id="__codelineno-14-15" name="__codelineno-14-15" href="#__codelineno-14-15"></a>    <span class="n">asyncio</span><span class="o">.</span><span class="n">get_running_loop</span><span class="p">()</span><span class="o">.</span><span class="n">add_signal_handler</span><span class="p">(</span><span class="n">signal</span><span class="o">.</span><span class="n">SIGTERM</span><span class="p">,</span> <span class="n">worker</span><span class="o">.</span><span class="n">request_stop</span><span class="p">)</span>
-<a id="__codelineno-14-16" name="__codelineno-14-16" href="#__codelineno-14-16"></a>    <span class="k">await</span> <span class="n">worker</span><span class="o">.</span><span class="n">run</span><span class="p">()</span>
-<a id="__codelineno-14-17" name="__codelineno-14-17" href="#__codelineno-14-17"></a>    <span class="k">await</span> <span class="n">runtime</span><span class="o">.</span><span class="n">close</span><span class="p">()</span>
-<a id="__codelineno-14-18" name="__codelineno-14-18" href="#__codelineno-14-18"></a>
-<a id="__codelineno-14-19" name="__codelineno-14-19" href="#__codelineno-14-19"></a>
-<a id="__codelineno-14-20" name="__codelineno-14-20" href="#__codelineno-14-20"></a><span class="n">asyncio</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="n">main</span><span class="p">())</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">asyncio</span>
+<a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a><span class="kn">import</span><span class="w"> </span><span class="nn">signal</span>
+<a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a>
+<a id="__codelineno-15-4" name="__codelineno-15-4" href="#__codelineno-15-4"></a><span class="kn">from</span><span class="w"> </span><span class="nn">honeyguide.runtime</span><span class="w"> </span><span class="kn">import</span> <span class="n">Runtime</span>
+<a id="__codelineno-15-5" name="__codelineno-15-5" href="#__codelineno-15-5"></a>
+<a id="__codelineno-15-6" name="__codelineno-15-6" href="#__codelineno-15-6"></a><span class="kn">from</span><span class="w"> </span><span class="nn">myapp.workflows</span><span class="w"> </span><span class="kn">import</span> <span class="n">build_graph</span>
+<a id="__codelineno-15-7" name="__codelineno-15-7" href="#__codelineno-15-7"></a>
+<a id="__codelineno-15-8" name="__codelineno-15-8" href="#__codelineno-15-8"></a>
+<a id="__codelineno-15-9" name="__codelineno-15-9" href="#__codelineno-15-9"></a><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">main</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<a id="__codelineno-15-10" name="__codelineno-15-10" href="#__codelineno-15-10"></a>    <span class="n">runtime</span> <span class="o">=</span> <span class="k">await</span> <span class="n">Runtime</span><span class="o">.</span><span class="n">open</span><span class="p">(</span><span class="s2">"postgresql://honeyguide:secret@db/honeyguide"</span><span class="p">)</span>
+<a id="__codelineno-15-11" name="__codelineno-15-11" href="#__codelineno-15-11"></a>    <span class="k">await</span> <span class="n">runtime</span><span class="o">.</span><span class="n">migrate</span><span class="p">()</span>
+<a id="__codelineno-15-12" name="__codelineno-15-12" href="#__codelineno-15-12"></a>    <span class="n">runtime</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">build_graph</span><span class="p">())</span>
+<a id="__codelineno-15-13" name="__codelineno-15-13" href="#__codelineno-15-13"></a>
+<a id="__codelineno-15-14" name="__codelineno-15-14" href="#__codelineno-15-14"></a>    <span class="n">worker</span> <span class="o">=</span> <span class="n">runtime</span><span class="o">.</span><span class="n">worker</span><span class="p">(</span><span class="n">concurrency</span><span class="o">=</span><span class="mi">8</span><span class="p">)</span>
+<a id="__codelineno-15-15" name="__codelineno-15-15" href="#__codelineno-15-15"></a>    <span class="n">asyncio</span><span class="o">.</span><span class="n">get_running_loop</span><span class="p">()</span><span class="o">.</span><span class="n">add_signal_handler</span><span class="p">(</span><span class="n">signal</span><span class="o">.</span><span class="n">SIGTERM</span><span class="p">,</span> <span class="n">worker</span><span class="o">.</span><span class="n">request_stop</span><span class="p">)</span>
+<a id="__codelineno-15-16" name="__codelineno-15-16" href="#__codelineno-15-16"></a>    <span class="k">await</span> <span class="n">worker</span><span class="o">.</span><span class="n">run</span><span class="p">()</span>
+<a id="__codelineno-15-17" name="__codelineno-15-17" href="#__codelineno-15-17"></a>    <span class="k">await</span> <span class="n">runtime</span><span class="o">.</span><span class="n">close</span><span class="p">()</span>
+<a id="__codelineno-15-18" name="__codelineno-15-18" href="#__codelineno-15-18"></a>
+<a id="__codelineno-15-19" name="__codelineno-15-19" href="#__codelineno-15-19"></a>
+<a id="__codelineno-15-20" name="__codelineno-15-20" href="#__codelineno-15-20"></a><span class="n">asyncio</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="n">main</span><span class="p">())</span>
 </code></pre></div>
 <p>Any number of workers can share one database. Each worker holds a <em>lease</em> on every run it
 executes and renews it with a heartbeat. If a worker dies, its leases expire (after 30
@@ -4319,9 +4379,9 @@ many runs of a tenant execute at once, or pauses a tenant.</p>
 <h2 id="budgets">Budgets<a class="headerlink" href="#budgets" title="Permanent link">&para;</a></h2>
 <p>Every run and every agent loop carries a budget. When a limit is reached the run ends in
 the <code>stopped</code> state with the reason recorded. Nothing loops without a bound.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">honeyguide.core</span><span class="w"> </span><span class="kn">import</span> <span class="n">Budget</span>
-<a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a>
-<a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a><span class="n">graph</span> <span class="o">=</span> <span class="n">Graph</span><span class="p">(</span><span class="s2">"lead_assignment"</span><span class="p">,</span> <span class="n">LeadState</span><span class="p">,</span> <span class="n">budget</span><span class="o">=</span><span class="n">Budget</span><span class="p">(</span><span class="n">max_cost_usd</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">max_seconds</span><span class="o">=</span><span class="mi">300</span><span class="p">))</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">honeyguide.core</span><span class="w"> </span><span class="kn">import</span> <span class="n">Budget</span>
+<a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a>
+<a id="__codelineno-16-3" name="__codelineno-16-3" href="#__codelineno-16-3"></a><span class="n">graph</span> <span class="o">=</span> <span class="n">Graph</span><span class="p">(</span><span class="s2">"lead_assignment"</span><span class="p">,</span> <span class="n">LeadState</span><span class="p">,</span> <span class="n">budget</span><span class="o">=</span><span class="n">Budget</span><span class="p">(</span><span class="n">max_cost_usd</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">max_seconds</span><span class="o">=</span><span class="mi">300</span><span class="p">))</span>
 </code></pre></div>
 <table>
 <thead>
@@ -4369,43 +4429,43 @@ the other limits apply. <a href="../real-models/#costs">Costs</a> shows a catalo
 </div>
 <h2 id="triggers">Triggers<a class="headerlink" href="#triggers" title="Permanent link">&para;</a></h2>
 <p>A workflow can be started by an application event or on a schedule.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="n">runtime</span><span class="o">.</span><span class="n">on_event</span><span class="p">(</span>
-<a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a>    <span class="s2">"lead.created"</span><span class="p">,</span>
-<a id="__codelineno-16-3" name="__codelineno-16-3" href="#__codelineno-16-3"></a>    <span class="s2">"lead_assignment"</span><span class="p">,</span>
-<a id="__codelineno-16-4" name="__codelineno-16-4" href="#__codelineno-16-4"></a>    <span class="nb">input</span><span class="o">=</span><span class="k">lambda</span> <span class="n">event</span><span class="p">:</span> <span class="p">{</span><span class="s2">"lead_id"</span><span class="p">:</span> <span class="n">event</span><span class="p">[</span><span class="s2">"id"</span><span class="p">]},</span>
-<a id="__codelineno-16-5" name="__codelineno-16-5" href="#__codelineno-16-5"></a>    <span class="n">when</span><span class="o">=</span><span class="k">lambda</span> <span class="n">event</span><span class="p">:</span> <span class="n">event</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"source"</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"web_form"</span><span class="p">,</span>
-<a id="__codelineno-16-6" name="__codelineno-16-6" href="#__codelineno-16-6"></a><span class="p">)</span>
-<a id="__codelineno-16-7" name="__codelineno-16-7" href="#__codelineno-16-7"></a>
-<a id="__codelineno-16-8" name="__codelineno-16-8" href="#__codelineno-16-8"></a><span class="k">await</span> <span class="n">runtime</span><span class="o">.</span><span class="n">publish</span><span class="p">(</span><span class="s2">"lead.created"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"id"</span><span class="p">:</span> <span class="s2">"L-1"</span><span class="p">,</span> <span class="s2">"source"</span><span class="p">:</span> <span class="s2">"web_form"</span><span class="p">},</span> <span class="n">scope</span><span class="o">=</span><span class="n">scope</span><span class="p">,</span> <span class="n">dedupe_key</span><span class="o">=</span><span class="s2">"evt-551"</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="n">runtime</span><span class="o">.</span><span class="n">on_event</span><span class="p">(</span>
+<a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a>    <span class="s2">"lead.created"</span><span class="p">,</span>
+<a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a>    <span class="s2">"lead_assignment"</span><span class="p">,</span>
+<a id="__codelineno-17-4" name="__codelineno-17-4" href="#__codelineno-17-4"></a>    <span class="nb">input</span><span class="o">=</span><span class="k">lambda</span> <span class="n">event</span><span class="p">:</span> <span class="p">{</span><span class="s2">"lead_id"</span><span class="p">:</span> <span class="n">event</span><span class="p">[</span><span class="s2">"id"</span><span class="p">]},</span>
+<a id="__codelineno-17-5" name="__codelineno-17-5" href="#__codelineno-17-5"></a>    <span class="n">when</span><span class="o">=</span><span class="k">lambda</span> <span class="n">event</span><span class="p">:</span> <span class="n">event</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"source"</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"web_form"</span><span class="p">,</span>
+<a id="__codelineno-17-6" name="__codelineno-17-6" href="#__codelineno-17-6"></a><span class="p">)</span>
+<a id="__codelineno-17-7" name="__codelineno-17-7" href="#__codelineno-17-7"></a>
+<a id="__codelineno-17-8" name="__codelineno-17-8" href="#__codelineno-17-8"></a><span class="k">await</span> <span class="n">runtime</span><span class="o">.</span><span class="n">publish</span><span class="p">(</span><span class="s2">"lead.created"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"id"</span><span class="p">:</span> <span class="s2">"L-1"</span><span class="p">,</span> <span class="s2">"source"</span><span class="p">:</span> <span class="s2">"web_form"</span><span class="p">},</span> <span class="n">scope</span><span class="o">=</span><span class="n">scope</span><span class="p">,</span> <span class="n">dedupe_key</span><span class="o">=</span><span class="s2">"evt-551"</span><span class="p">)</span>
 </code></pre></div>
 <p>With a <code>dedupe_key</code>, publishing the same event twice starts each workflow once. Webhooks
 are often delivered more than once, so pass the event id of the sender.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="k">await</span> <span class="n">runtime</span><span class="o">.</span><span class="n">schedule</span><span class="p">(</span><span class="s2">"nightly-refresh"</span><span class="p">,</span> <span class="s2">"refresh"</span><span class="p">,</span> <span class="n">scope</span><span class="o">=</span><span class="n">scope</span><span class="p">,</span> <span class="n">cron</span><span class="o">=</span><span class="s2">"0 2 * * *"</span><span class="p">)</span>
-<a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a><span class="k">await</span> <span class="n">runtime</span><span class="o">.</span><span class="n">schedule</span><span class="p">(</span><span class="s2">"poll"</span><span class="p">,</span> <span class="s2">"refresh"</span><span class="p">,</span> <span class="n">scope</span><span class="o">=</span><span class="n">scope</span><span class="p">,</span> <span class="n">every</span><span class="o">=</span><span class="mi">900</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="k">await</span> <span class="n">runtime</span><span class="o">.</span><span class="n">schedule</span><span class="p">(</span><span class="s2">"nightly-refresh"</span><span class="p">,</span> <span class="s2">"refresh"</span><span class="p">,</span> <span class="n">scope</span><span class="o">=</span><span class="n">scope</span><span class="p">,</span> <span class="n">cron</span><span class="o">=</span><span class="s2">"0 2 * * *"</span><span class="p">)</span>
+<a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a><span class="k">await</span> <span class="n">runtime</span><span class="o">.</span><span class="n">schedule</span><span class="p">(</span><span class="s2">"poll"</span><span class="p">,</span> <span class="s2">"refresh"</span><span class="p">,</span> <span class="n">scope</span><span class="o">=</span><span class="n">scope</span><span class="p">,</span> <span class="n">every</span><span class="o">=</span><span class="mi">900</span><span class="p">)</span>
 </code></pre></div>
 <p>Cron expressions are evaluated in UTC. Workers fire schedules. When several workers run,
 each fire time is taken by exactly one of them, and a schedule that was due several
 times while no worker was running fires once.</p>
 <h2 id="versions">Versions<a class="headerlink" href="#versions" title="Permanent link">&para;</a></h2>
 <p>A run is pinned to the version of the workflow it started with.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="n">graph</span> <span class="o">=</span> <span class="n">Graph</span><span class="p">(</span><span class="s2">"lead_assignment"</span><span class="p">,</span> <span class="n">LeadState</span><span class="p">,</span> <span class="n">version</span><span class="o">=</span><span class="s2">"2"</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a><span class="n">graph</span> <span class="o">=</span> <span class="n">Graph</span><span class="p">(</span><span class="s2">"lead_assignment"</span><span class="p">,</span> <span class="n">LeadState</span><span class="p">,</span> <span class="n">version</span><span class="o">=</span><span class="s2">"2"</span><span class="p">)</span>
 </code></pre></div>
 <p>New runs start on the highest registered version. A run that is in flight finishes on
 its own version, so deploying new code never changes the path of a run that has already
 begun. Keep the old version registered until its runs have drained:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a><span class="n">runtime</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">build_v1</span><span class="p">())</span>
-<a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a><span class="n">runtime</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">build_v2</span><span class="p">())</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a><span class="n">runtime</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">build_v1</span><span class="p">())</span>
+<a id="__codelineno-20-2" name="__codelineno-20-2" href="#__codelineno-20-2"></a><span class="n">runtime</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">build_v2</span><span class="p">())</span>
 </code></pre></div>
 <p>A worker that does not have a run's version gives the run back to the queue for a worker
 that does.</p>
 <p>To move a paused run to a new version on purpose, use <code>migrate_run</code>. It converts the
 state and renames the node the run is waiting at:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a><span class="k">await</span> <span class="n">runtime</span><span class="o">.</span><span class="n">migrate_run</span><span class="p">(</span>
-<a id="__codelineno-20-2" name="__codelineno-20-2" href="#__codelineno-20-2"></a>    <span class="n">run_id</span><span class="p">,</span>
-<a id="__codelineno-20-3" name="__codelineno-20-3" href="#__codelineno-20-3"></a>    <span class="s2">"2"</span><span class="p">,</span>
-<a id="__codelineno-20-4" name="__codelineno-20-4" href="#__codelineno-20-4"></a>    <span class="n">transform</span><span class="o">=</span><span class="k">lambda</span> <span class="n">state</span><span class="p">:</span> <span class="p">{</span><span class="s2">"lead_id"</span><span class="p">:</span> <span class="n">state</span><span class="p">[</span><span class="s2">"lead"</span><span class="p">],</span> <span class="s2">"log"</span><span class="p">:</span> <span class="n">state</span><span class="p">[</span><span class="s2">"log"</span><span class="p">]},</span>
-<a id="__codelineno-20-5" name="__codelineno-20-5" href="#__codelineno-20-5"></a>    <span class="n">node_map</span><span class="o">=</span><span class="p">{</span><span class="s2">"wait"</span><span class="p">:</span> <span class="s2">"hold"</span><span class="p">},</span>
-<a id="__codelineno-20-6" name="__codelineno-20-6" href="#__codelineno-20-6"></a><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a><span class="k">await</span> <span class="n">runtime</span><span class="o">.</span><span class="n">migrate_run</span><span class="p">(</span>
+<a id="__codelineno-21-2" name="__codelineno-21-2" href="#__codelineno-21-2"></a>    <span class="n">run_id</span><span class="p">,</span>
+<a id="__codelineno-21-3" name="__codelineno-21-3" href="#__codelineno-21-3"></a>    <span class="s2">"2"</span><span class="p">,</span>
+<a id="__codelineno-21-4" name="__codelineno-21-4" href="#__codelineno-21-4"></a>    <span class="n">transform</span><span class="o">=</span><span class="k">lambda</span> <span class="n">state</span><span class="p">:</span> <span class="p">{</span><span class="s2">"lead_id"</span><span class="p">:</span> <span class="n">state</span><span class="p">[</span><span class="s2">"lead"</span><span class="p">],</span> <span class="s2">"log"</span><span class="p">:</span> <span class="n">state</span><span class="p">[</span><span class="s2">"log"</span><span class="p">]},</span>
+<a id="__codelineno-21-5" name="__codelineno-21-5" href="#__codelineno-21-5"></a>    <span class="n">node_map</span><span class="o">=</span><span class="p">{</span><span class="s2">"wait"</span><span class="p">:</span> <span class="s2">"hold"</span><span class="p">},</span>
+<a id="__codelineno-21-6" name="__codelineno-21-6" href="#__codelineno-21-6"></a><span class="p">)</span>
 </code></pre></div>
 <p>A node that is renamed runs again from its first call when the run wakes, because its
 calls are filed under the node's name. Keep the name of a node in which a run waits for
@@ -4484,36 +4544,36 @@ update of a journal row.</p>
 <h2 id="replay">Replay<a class="headerlink" href="#replay" title="Permanent link">&para;</a></h2>
 <p>A trace holds the result of every call, so a run can be executed again with those calls
 served from the trace instead of being made. Nothing reaches a model or a tool.</p>
-<div class="highlight"><span class="filename">examples/quickstart/replay_a_run.py</span><pre><span></span><code><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a><span class="c1"># 1. A normal run. Its trace is the recording.</span>
-<a id="__codelineno-21-2" name="__codelineno-21-2" href="#__codelineno-21-2"></a><span class="n">original</span> <span class="o">=</span> <span class="k">await</span> <span class="n">runtime</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="s2">"support"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"ticket"</span><span class="p">:</span> <span class="s2">"I was charged twice for order A-100."</span><span class="p">})</span>
-<a id="__codelineno-21-3" name="__codelineno-21-3" href="#__codelineno-21-3"></a><span class="n">recording</span> <span class="o">=</span> <span class="k">await</span> <span class="n">runtime</span><span class="o">.</span><span class="n">trace</span><span class="p">(</span><span class="n">original</span><span class="o">.</span><span class="n">run_id</span><span class="p">)</span>
-<a id="__codelineno-21-4" name="__codelineno-21-4" href="#__codelineno-21-4"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"recorded: </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">recording</span><span class="o">.</span><span class="n">calls</span><span class="p">())</span><span class="si">}</span><span class="s2"> calls, of which </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">calls</span><span class="p">)</span><span class="si">}</span><span class="s2"> reached the model"</span><span class="p">)</span>
-<a id="__codelineno-21-5" name="__codelineno-21-5" href="#__codelineno-21-5"></a>
-<a id="__codelineno-21-6" name="__codelineno-21-6" href="#__codelineno-21-6"></a><span class="c1"># 2. Replay it. Every call is served from the recording, so the model is not asked again.</span>
-<a id="__codelineno-21-7" name="__codelineno-21-7" href="#__codelineno-21-7"></a><span class="n">replay</span> <span class="o">=</span> <span class="n">RecordedReplay</span><span class="p">(</span><span class="n">recording</span><span class="p">)</span>
-<a id="__codelineno-21-8" name="__codelineno-21-8" href="#__codelineno-21-8"></a><span class="n">replayed</span> <span class="o">=</span> <span class="k">await</span> <span class="n">runtime</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="s2">"support"</span><span class="p">,</span> <span class="n">recording</span><span class="o">.</span><span class="n">run</span><span class="o">.</span><span class="n">input</span><span class="p">,</span> <span class="n">mode</span><span class="o">=</span><span class="s2">"replay"</span><span class="p">,</span> <span class="n">replay</span><span class="o">=</span><span class="n">replay</span><span class="p">)</span>
-<a id="__codelineno-21-9" name="__codelineno-21-9" href="#__codelineno-21-9"></a><span class="n">replayed_trace</span> <span class="o">=</span> <span class="k">await</span> <span class="n">runtime</span><span class="o">.</span><span class="n">trace</span><span class="p">(</span><span class="n">replayed</span><span class="o">.</span><span class="n">run_id</span><span class="p">)</span>
-<a id="__codelineno-21-10" name="__codelineno-21-10" href="#__codelineno-21-10"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"replay:   </span><span class="si">{</span><span class="n">replayed</span><span class="o">.</span><span class="n">status</span><span class="o">.</span><span class="n">value</span><span class="si">}</span><span class="s2">, </span><span class="si">{</span><span class="n">replay</span><span class="o">.</span><span class="n">stats</span><span class="o">.</span><span class="n">served</span><span class="si">}</span><span class="s2"> calls served from the recording"</span><span class="p">)</span>
-<a id="__codelineno-21-11" name="__codelineno-21-11" href="#__codelineno-21-11"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"          same path and results: </span><span class="si">{</span><span class="n">recording</span><span class="o">.</span><span class="n">first_divergence</span><span class="p">(</span><span class="n">replayed_trace</span><span class="p">)</span><span class="w"> </span><span class="ow">is</span><span class="w"> </span><span class="kc">None</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-<a id="__codelineno-21-12" name="__codelineno-21-12" href="#__codelineno-21-12"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"          model calls made so far: </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">calls</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-<a id="__codelineno-21-13" name="__codelineno-21-13" href="#__codelineno-21-13"></a>
-<a id="__codelineno-21-14" name="__codelineno-21-14" href="#__codelineno-21-14"></a><span class="c1"># 3. Fork it. Replace the result of the first call (position 0) and continue from there.</span>
-<a id="__codelineno-21-15" name="__codelineno-21-15" href="#__codelineno-21-15"></a><span class="n">direct_answer</span> <span class="o">=</span> <span class="n">ModelResponse</span><span class="p">(</span>
-<a id="__codelineno-21-16" name="__codelineno-21-16" href="#__codelineno-21-16"></a>    <span class="n">content</span><span class="o">=</span><span class="s1">'{"category": "question", "priority": "low", "reply": "Which order do you mean?"}'</span>
-<a id="__codelineno-21-17" name="__codelineno-21-17" href="#__codelineno-21-17"></a><span class="p">)</span>
-<a id="__codelineno-21-18" name="__codelineno-21-18" href="#__codelineno-21-18"></a><span class="n">fork</span> <span class="o">=</span> <span class="n">RecordedReplay</span><span class="p">(</span><span class="n">recording</span><span class="p">,</span> <span class="n">overrides</span><span class="o">=</span><span class="p">{</span><span class="mi">0</span><span class="p">:</span> <span class="n">direct_answer</span><span class="p">})</span>
-<a id="__codelineno-21-19" name="__codelineno-21-19" href="#__codelineno-21-19"></a><span class="n">forked</span> <span class="o">=</span> <span class="k">await</span> <span class="n">runtime</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="s2">"support"</span><span class="p">,</span> <span class="n">recording</span><span class="o">.</span><span class="n">run</span><span class="o">.</span><span class="n">input</span><span class="p">,</span> <span class="n">mode</span><span class="o">=</span><span class="s2">"replay"</span><span class="p">,</span> <span class="n">replay</span><span class="o">=</span><span class="n">fork</span><span class="p">)</span>
-<a id="__codelineno-21-20" name="__codelineno-21-20" href="#__codelineno-21-20"></a><span class="n">forked_trace</span> <span class="o">=</span> <span class="k">await</span> <span class="n">runtime</span><span class="o">.</span><span class="n">trace</span><span class="p">(</span><span class="n">forked</span><span class="o">.</span><span class="n">run_id</span><span class="p">)</span>
-<a id="__codelineno-21-21" name="__codelineno-21-21" href="#__codelineno-21-21"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"fork:     </span><span class="si">{</span><span class="n">forked</span><span class="o">.</span><span class="n">status</span><span class="o">.</span><span class="n">value</span><span class="si">}</span><span class="s2">, triage </span><span class="si">{</span><span class="p">(</span><span class="n">forked</span><span class="o">.</span><span class="n">result</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'triage'</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-<a id="__codelineno-21-22" name="__codelineno-21-22" href="#__codelineno-21-22"></a><span class="n">divergence</span> <span class="o">=</span> <span class="n">recording</span><span class="o">.</span><span class="n">first_divergence</span><span class="p">(</span><span class="n">forked_trace</span><span class="p">)</span>
-<a id="__codelineno-21-23" name="__codelineno-21-23" href="#__codelineno-21-23"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"          differs from the recording at: </span><span class="si">{</span><span class="n">divergence</span><span class="o">.</span><span class="n">describe</span><span class="p">()</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">divergence</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">'nowhere'</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+<div class="highlight"><span class="filename">examples/quickstart/replay_a_run.py</span><pre><span></span><code><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a><span class="c1"># 1. A normal run. Its trace is the recording.</span>
+<a id="__codelineno-22-2" name="__codelineno-22-2" href="#__codelineno-22-2"></a><span class="n">original</span> <span class="o">=</span> <span class="k">await</span> <span class="n">runtime</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="s2">"support"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"ticket"</span><span class="p">:</span> <span class="s2">"I was charged twice for order A-100."</span><span class="p">})</span>
+<a id="__codelineno-22-3" name="__codelineno-22-3" href="#__codelineno-22-3"></a><span class="n">recording</span> <span class="o">=</span> <span class="k">await</span> <span class="n">runtime</span><span class="o">.</span><span class="n">trace</span><span class="p">(</span><span class="n">original</span><span class="o">.</span><span class="n">run_id</span><span class="p">)</span>
+<a id="__codelineno-22-4" name="__codelineno-22-4" href="#__codelineno-22-4"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"recorded: </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">recording</span><span class="o">.</span><span class="n">calls</span><span class="p">())</span><span class="si">}</span><span class="s2"> calls, of which </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">calls</span><span class="p">)</span><span class="si">}</span><span class="s2"> reached the model"</span><span class="p">)</span>
+<a id="__codelineno-22-5" name="__codelineno-22-5" href="#__codelineno-22-5"></a>
+<a id="__codelineno-22-6" name="__codelineno-22-6" href="#__codelineno-22-6"></a><span class="c1"># 2. Replay it. Every call is served from the recording, so the model is not asked again.</span>
+<a id="__codelineno-22-7" name="__codelineno-22-7" href="#__codelineno-22-7"></a><span class="n">replay</span> <span class="o">=</span> <span class="n">RecordedReplay</span><span class="p">(</span><span class="n">recording</span><span class="p">)</span>
+<a id="__codelineno-22-8" name="__codelineno-22-8" href="#__codelineno-22-8"></a><span class="n">replayed</span> <span class="o">=</span> <span class="k">await</span> <span class="n">runtime</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="s2">"support"</span><span class="p">,</span> <span class="n">recording</span><span class="o">.</span><span class="n">run</span><span class="o">.</span><span class="n">input</span><span class="p">,</span> <span class="n">mode</span><span class="o">=</span><span class="s2">"replay"</span><span class="p">,</span> <span class="n">replay</span><span class="o">=</span><span class="n">replay</span><span class="p">)</span>
+<a id="__codelineno-22-9" name="__codelineno-22-9" href="#__codelineno-22-9"></a><span class="n">replayed_trace</span> <span class="o">=</span> <span class="k">await</span> <span class="n">runtime</span><span class="o">.</span><span class="n">trace</span><span class="p">(</span><span class="n">replayed</span><span class="o">.</span><span class="n">run_id</span><span class="p">)</span>
+<a id="__codelineno-22-10" name="__codelineno-22-10" href="#__codelineno-22-10"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"replay:   </span><span class="si">{</span><span class="n">replayed</span><span class="o">.</span><span class="n">status</span><span class="o">.</span><span class="n">value</span><span class="si">}</span><span class="s2">, </span><span class="si">{</span><span class="n">replay</span><span class="o">.</span><span class="n">stats</span><span class="o">.</span><span class="n">served</span><span class="si">}</span><span class="s2"> calls served from the recording"</span><span class="p">)</span>
+<a id="__codelineno-22-11" name="__codelineno-22-11" href="#__codelineno-22-11"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"          same path and results: </span><span class="si">{</span><span class="n">recording</span><span class="o">.</span><span class="n">first_divergence</span><span class="p">(</span><span class="n">replayed_trace</span><span class="p">)</span><span class="w"> </span><span class="ow">is</span><span class="w"> </span><span class="kc">None</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+<a id="__codelineno-22-12" name="__codelineno-22-12" href="#__codelineno-22-12"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"          model calls made so far: </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">calls</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+<a id="__codelineno-22-13" name="__codelineno-22-13" href="#__codelineno-22-13"></a>
+<a id="__codelineno-22-14" name="__codelineno-22-14" href="#__codelineno-22-14"></a><span class="c1"># 3. Fork it. Replace the result of the first call (position 0) and continue from there.</span>
+<a id="__codelineno-22-15" name="__codelineno-22-15" href="#__codelineno-22-15"></a><span class="n">direct_answer</span> <span class="o">=</span> <span class="n">ModelResponse</span><span class="p">(</span>
+<a id="__codelineno-22-16" name="__codelineno-22-16" href="#__codelineno-22-16"></a>    <span class="n">content</span><span class="o">=</span><span class="s1">'{"category": "question", "priority": "low", "reply": "Which order do you mean?"}'</span>
+<a id="__codelineno-22-17" name="__codelineno-22-17" href="#__codelineno-22-17"></a><span class="p">)</span>
+<a id="__codelineno-22-18" name="__codelineno-22-18" href="#__codelineno-22-18"></a><span class="n">fork</span> <span class="o">=</span> <span class="n">RecordedReplay</span><span class="p">(</span><span class="n">recording</span><span class="p">,</span> <span class="n">overrides</span><span class="o">=</span><span class="p">{</span><span class="mi">0</span><span class="p">:</span> <span class="n">direct_answer</span><span class="p">})</span>
+<a id="__codelineno-22-19" name="__codelineno-22-19" href="#__codelineno-22-19"></a><span class="n">forked</span> <span class="o">=</span> <span class="k">await</span> <span class="n">runtime</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="s2">"support"</span><span class="p">,</span> <span class="n">recording</span><span class="o">.</span><span class="n">run</span><span class="o">.</span><span class="n">input</span><span class="p">,</span> <span class="n">mode</span><span class="o">=</span><span class="s2">"replay"</span><span class="p">,</span> <span class="n">replay</span><span class="o">=</span><span class="n">fork</span><span class="p">)</span>
+<a id="__codelineno-22-20" name="__codelineno-22-20" href="#__codelineno-22-20"></a><span class="n">forked_trace</span> <span class="o">=</span> <span class="k">await</span> <span class="n">runtime</span><span class="o">.</span><span class="n">trace</span><span class="p">(</span><span class="n">forked</span><span class="o">.</span><span class="n">run_id</span><span class="p">)</span>
+<a id="__codelineno-22-21" name="__codelineno-22-21" href="#__codelineno-22-21"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"fork:     </span><span class="si">{</span><span class="n">forked</span><span class="o">.</span><span class="n">status</span><span class="o">.</span><span class="n">value</span><span class="si">}</span><span class="s2">, triage </span><span class="si">{</span><span class="p">(</span><span class="n">forked</span><span class="o">.</span><span class="n">result</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'triage'</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+<a id="__codelineno-22-22" name="__codelineno-22-22" href="#__codelineno-22-22"></a><span class="n">divergence</span> <span class="o">=</span> <span class="n">recording</span><span class="o">.</span><span class="n">first_divergence</span><span class="p">(</span><span class="n">forked_trace</span><span class="p">)</span>
+<a id="__codelineno-22-23" name="__codelineno-22-23" href="#__codelineno-22-23"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"          differs from the recording at: </span><span class="si">{</span><span class="n">divergence</span><span class="o">.</span><span class="n">describe</span><span class="p">()</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">divergence</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">'nowhere'</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 </code></pre></div>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a>recorded: 3 calls, of which 2 reached the model
-<a id="__codelineno-22-2" name="__codelineno-22-2" href="#__codelineno-22-2"></a>replay:   completed, 3 calls served from the recording
-<a id="__codelineno-22-3" name="__codelineno-22-3" href="#__codelineno-22-3"></a>          same path and results: True
-<a id="__codelineno-22-4" name="__codelineno-22-4" href="#__codelineno-22-4"></a>          model calls made so far: 2
-<a id="__codelineno-22-5" name="__codelineno-22-5" href="#__codelineno-22-5"></a>fork:     completed, triage {'category': 'question', 'priority': 'low', 'reply': 'Which order do you mean?'}
-<a id="__codelineno-22-6" name="__codelineno-22-6" href="#__codelineno-22-6"></a>          differs from the recording at: call 0: triage/model:default returned a different result
+<div class="highlight"><pre><span></span><code><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a>recorded: 3 calls, of which 2 reached the model
+<a id="__codelineno-23-2" name="__codelineno-23-2" href="#__codelineno-23-2"></a>replay:   completed, 3 calls served from the recording
+<a id="__codelineno-23-3" name="__codelineno-23-3" href="#__codelineno-23-3"></a>          same path and results: True
+<a id="__codelineno-23-4" name="__codelineno-23-4" href="#__codelineno-23-4"></a>          model calls made so far: 2
+<a id="__codelineno-23-5" name="__codelineno-23-5" href="#__codelineno-23-5"></a>fork:     completed, triage {'category': 'question', 'priority': 'low', 'reply': 'Which order do you mean?'}
+<a id="__codelineno-23-6" name="__codelineno-23-6" href="#__codelineno-23-6"></a>          differs from the recording at: call 0: triage/model:default returned a different result
 </code></pre></div>
 <p><code>RecordedReplay</code> has four uses:</p>
 <table>
@@ -4548,11 +4608,11 @@ recording cannot serve it.</p>
 <h2 id="databases">Databases<a class="headerlink" href="#databases" title="Permanent link">&para;</a></h2>
 <p>SQLite is built in and needs no server. Postgres is the database for a service with
 many workers or many tenants.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a><span class="n">runtime</span> <span class="o">=</span> <span class="k">await</span> <span class="n">Runtime</span><span class="o">.</span><span class="n">open</span><span class="p">()</span>  <span class="c1"># HONEYGUIDE_DATABASE_URL, or the file honeyguide.db</span>
-<a id="__codelineno-23-2" name="__codelineno-23-2" href="#__codelineno-23-2"></a><span class="n">runtime</span> <span class="o">=</span> <span class="k">await</span> <span class="n">Runtime</span><span class="o">.</span><span class="n">open</span><span class="p">(</span><span class="s2">"sqlite:///runs.db"</span><span class="p">)</span>
-<a id="__codelineno-23-3" name="__codelineno-23-3" href="#__codelineno-23-3"></a><span class="n">runtime</span> <span class="o">=</span> <span class="k">await</span> <span class="n">Runtime</span><span class="o">.</span><span class="n">open</span><span class="p">(</span><span class="s2">"sqlite://"</span><span class="p">)</span>  <span class="c1"># in memory</span>
-<a id="__codelineno-23-4" name="__codelineno-23-4" href="#__codelineno-23-4"></a><span class="n">runtime</span> <span class="o">=</span> <span class="k">await</span> <span class="n">Runtime</span><span class="o">.</span><span class="n">open</span><span class="p">(</span><span class="s2">"postgresql://honeyguide:secret@localhost:5432/honeyguide"</span><span class="p">)</span>
-<a id="__codelineno-23-5" name="__codelineno-23-5" href="#__codelineno-23-5"></a><span class="k">await</span> <span class="n">runtime</span><span class="o">.</span><span class="n">migrate</span><span class="p">()</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a><span class="n">runtime</span> <span class="o">=</span> <span class="k">await</span> <span class="n">Runtime</span><span class="o">.</span><span class="n">open</span><span class="p">()</span>  <span class="c1"># HONEYGUIDE_DATABASE_URL, or the file honeyguide.db</span>
+<a id="__codelineno-24-2" name="__codelineno-24-2" href="#__codelineno-24-2"></a><span class="n">runtime</span> <span class="o">=</span> <span class="k">await</span> <span class="n">Runtime</span><span class="o">.</span><span class="n">open</span><span class="p">(</span><span class="s2">"sqlite:///runs.db"</span><span class="p">)</span>
+<a id="__codelineno-24-3" name="__codelineno-24-3" href="#__codelineno-24-3"></a><span class="n">runtime</span> <span class="o">=</span> <span class="k">await</span> <span class="n">Runtime</span><span class="o">.</span><span class="n">open</span><span class="p">(</span><span class="s2">"sqlite://"</span><span class="p">)</span>  <span class="c1"># in memory</span>
+<a id="__codelineno-24-4" name="__codelineno-24-4" href="#__codelineno-24-4"></a><span class="n">runtime</span> <span class="o">=</span> <span class="k">await</span> <span class="n">Runtime</span><span class="o">.</span><span class="n">open</span><span class="p">(</span><span class="s2">"postgresql://honeyguide:secret@localhost:5432/honeyguide"</span><span class="p">)</span>
+<a id="__codelineno-24-5" name="__codelineno-24-5" href="#__codelineno-24-5"></a><span class="k">await</span> <span class="n">runtime</span><span class="o">.</span><span class="n">migrate</span><span class="p">()</span>
 </code></pre></div>
 <p>Given no URL, <code>Runtime.open()</code> uses the database that <code>HONEYGUIDE_DATABASE_URL</code> names,
 and when that is not set, the SQLite file <code>honeyguide.db</code> in the current folder, which
@@ -4564,14 +4624,14 @@ Postgres, whose tables are usually created once per deploy by <code>honeyguide d
 <code>Runtime.open(url, migrate=True)</code> does it anyway, and <code>migrate=False</code> leaves SQLite
 alone. A database that was never migrated says so on its first query, with the command
 to run. The repository's <code>docker-compose.yml</code> starts a local Postgres:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a>docker<span class="w"> </span>compose<span class="w"> </span>up<span class="w"> </span>-d<span class="w"> </span>postgres
+<div class="highlight"><pre><span></span><code><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a>docker<span class="w"> </span>compose<span class="w"> </span>up<span class="w"> </span>-d<span class="w"> </span>postgres
 </code></pre></div>
 <h2 id="settings">Settings<a class="headerlink" href="#settings" title="Permanent link">&para;</a></h2>
 <p><code>RuntimeSettings</code> holds the tunable behaviour of the runtime. The defaults suit
 production.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">honeyguide.runtime</span><span class="w"> </span><span class="kn">import</span> <span class="n">Runtime</span><span class="p">,</span> <span class="n">RuntimeSettings</span>
-<a id="__codelineno-25-2" name="__codelineno-25-2" href="#__codelineno-25-2"></a>
-<a id="__codelineno-25-3" name="__codelineno-25-3" href="#__codelineno-25-3"></a><span class="n">runtime</span> <span class="o">=</span> <span class="k">await</span> <span class="n">Runtime</span><span class="o">.</span><span class="n">open</span><span class="p">(</span><span class="n">url</span><span class="p">,</span> <span class="n">settings</span><span class="o">=</span><span class="n">RuntimeSettings</span><span class="p">(</span><span class="n">lease_seconds</span><span class="o">=</span><span class="mi">60</span><span class="p">,</span> <span class="n">heartbeat_seconds</span><span class="o">=</span><span class="mi">20</span><span class="p">))</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-26-1" name="__codelineno-26-1" href="#__codelineno-26-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">honeyguide.runtime</span><span class="w"> </span><span class="kn">import</span> <span class="n">Runtime</span><span class="p">,</span> <span class="n">RuntimeSettings</span>
+<a id="__codelineno-26-2" name="__codelineno-26-2" href="#__codelineno-26-2"></a>
+<a id="__codelineno-26-3" name="__codelineno-26-3" href="#__codelineno-26-3"></a><span class="n">runtime</span> <span class="o">=</span> <span class="k">await</span> <span class="n">Runtime</span><span class="o">.</span><span class="n">open</span><span class="p">(</span><span class="n">url</span><span class="p">,</span> <span class="n">settings</span><span class="o">=</span><span class="n">RuntimeSettings</span><span class="p">(</span><span class="n">lease_seconds</span><span class="o">=</span><span class="mi">60</span><span class="p">,</span> <span class="n">heartbeat_seconds</span><span class="o">=</span><span class="mi">20</span><span class="p">))</span>
 </code></pre></div>
 <table>
 <thead>

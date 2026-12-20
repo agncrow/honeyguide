@@ -1,0 +1,29 @@
+suite: ticket-kinds
+description: Does the model name the right kind of support ticket?
+target: support_desk.evals:target
+scope: acme
+runs: 2
+pass_mark: 0.75
+checks:
+  - status: completed
+  - output: {one_of: [billing, technical, other]}
+    name: a-known-kind
+    hard: true
+defaults:
+  tags: [tickets]
+  expect:
+    - max_tokens: 200
+cases:
+  - id: double-charge
+    description: A billing question.
+    input: I was charged twice for March.
+    expect:
+      - output: {equals: billing}
+        weight: 3
+  - id: invoice-download
+    description: Mentions an invoice, and is about a download that fails.
+    input: I get an error when I download my invoice.
+    tags: [ambiguous]
+    expect:
+      - output: {equals: technical}
+        weight: 3

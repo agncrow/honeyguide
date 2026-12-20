@@ -10,7 +10,7 @@
       
       
       
-        <link rel="canonical" href="https://agncrow.github.io/honeyguide/0.2/reference/evals/">
+        <link rel="canonical" href="https://agncrow.github.io/honeyguide/0.3/reference/evals/">
       
       
         <link rel="prev" href="../routing/">
@@ -6815,6 +6815,553 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#live-evals" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Live evals
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveEvals" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        LiveEvals
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="LiveEvals">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveEvals.id" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        id
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveEvals.migrate" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        migrate
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveEvals.wants" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        wants
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveEvals.deliver" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        deliver
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveEvals.sampled" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        sampled
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveEvals.selects" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        selects
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveEvals.score_run" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        score_run
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveScore" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        LiveScore
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="LiveScore">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveScore.evaluator" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        evaluator
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveScore.run_id" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        run_id
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveScore.tenant_id" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        tenant_id
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveScore.workflow" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        workflow
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveScore.workflow_version" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        workflow_version
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveScore.run_status" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        run_status
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveScore.passed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        passed
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveScore.score" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        score
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveScore.failed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        failed
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveScore.scores" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        scores
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveScore.ended_at" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ended_at
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveScore.scored_at" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        scored_at
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.live_summary" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        live_summary
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveSummary" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        LiveSummary
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="LiveSummary">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveSummary.since" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        since
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveSummary.until" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        until
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveSummary.groups" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        groups
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveGroup" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        LiveGroup
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="LiveGroup">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveGroup.evaluator" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        evaluator
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveGroup.workflow" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        workflow
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveGroup.workflow_version" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        workflow_version
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveGroup.runs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        runs
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveGroup.passed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        passed
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveGroup.failed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        failed
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveGroup.pending" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        pending
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveGroup.checks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        checks
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveGroup.failures" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        failures
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveGroup.first_ended_at" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        first_ended_at
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveGroup.last_ended_at" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        last_ended_at
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveGroup.pass_rate" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        pass_rate
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveGroup.interval" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        interval
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.CheckRate" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        CheckRate
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="CheckRate">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.CheckRate.name" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        name
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.CheckRate.runs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        runs
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.CheckRate.passed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        passed
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.CheckRate.pass_rate" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        pass_rate
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LIVE_SKIP_TAG" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        LIVE_SKIP_TAG
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#pages-to-look-at" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -11601,6 +12148,553 @@
         
       </ul>
     </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#live-evals" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Live evals
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveEvals" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        LiveEvals
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="LiveEvals">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveEvals.id" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        id
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveEvals.migrate" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        migrate
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveEvals.wants" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        wants
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveEvals.deliver" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        deliver
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveEvals.sampled" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        sampled
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveEvals.selects" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        selects
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveEvals.score_run" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        score_run
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveScore" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        LiveScore
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="LiveScore">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveScore.evaluator" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        evaluator
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveScore.run_id" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        run_id
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveScore.tenant_id" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        tenant_id
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveScore.workflow" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        workflow
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveScore.workflow_version" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        workflow_version
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveScore.run_status" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        run_status
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveScore.passed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        passed
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveScore.score" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        score
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveScore.failed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        failed
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveScore.scores" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        scores
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveScore.ended_at" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ended_at
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveScore.scored_at" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        scored_at
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.live_summary" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        live_summary
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveSummary" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        LiveSummary
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="LiveSummary">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveSummary.since" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        since
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveSummary.until" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        until
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveSummary.groups" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        groups
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveGroup" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        LiveGroup
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="LiveGroup">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveGroup.evaluator" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        evaluator
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveGroup.workflow" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        workflow
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveGroup.workflow_version" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        workflow_version
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveGroup.runs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        runs
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveGroup.passed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        passed
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveGroup.failed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        failed
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveGroup.pending" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        pending
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveGroup.checks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        checks
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveGroup.failures" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        failures
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveGroup.first_ended_at" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        first_ended_at
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveGroup.last_ended_at" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        last_ended_at
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveGroup.pass_rate" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        pass_rate
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LiveGroup.interval" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        interval
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.CheckRate" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        CheckRate
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="CheckRate">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.CheckRate.name" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        name
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.CheckRate.runs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        runs
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.CheckRate.passed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        passed
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.CheckRate.pass_rate" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        pass_rate
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#honeyguide.evals.live.LIVE_SKIP_TAG" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        LIVE_SKIP_TAG
+      
+    </span>
+  </a>
   
 </li>
       
@@ -21828,6 +22922,1292 @@ as <code>record_quality()</code> does, so the router can use the measurements at
 
 
   </div>
+
+    </div>
+
+</div><h2 id="live-evals">Live evals<a class="headerlink" href="#live-evals" title="Permanent link">&para;</a></h2>
+<p>Scores of a sample of the runs that end in production. The
+<a href="../../guides/evals/#evals-on-live-traffic">evaluation guide</a> shows them at work.</p>
+
+
+<div class="doc doc-object doc-class">
+
+
+
+<h2 id="honeyguide.evals.live.LiveEvals" class="doc doc-heading">
+            <span class="doc doc-object-name doc-class-name">LiveEvals</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-dataclass"><code>dataclass</code></small>
+  </span>
+
+<a href="#honeyguide.evals.live.LiveEvals" class="headerlink" title="Permanent link">&para;</a></h2>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">LiveEvals</span><span class="p">(</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    <span class="n">checks</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="n">Scorer</span> <span class="o">|</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">|</span> <span class="nb">str</span><span class="p">],</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>    <span class="n">workflows</span><span class="p">:</span> <span class="n">Collection</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    <span class="n">sample</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.1</span><span class="p">,</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    <span class="n">statuses</span><span class="p">:</span> <span class="n">Collection</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"completed"</span><span class="p">,),</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>    <span class="n">tenants</span><span class="p">:</span> <span class="n">Collection</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>    <span class="n">exclude_tenants</span><span class="p">:</span> <span class="n">Collection</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">(),</span>
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>    <span class="n">skip_tag</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">LIVE_SKIP_TAG</span><span class="p">,</span>
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>    <span class="n">redact</span><span class="p">:</span> <span class="n">Redactor</span> <span class="o">=</span> <span class="n">Redactor</span><span class="o">.</span><span class="n">with_pii</span><span class="p">(),</span>
+<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>    <span class="n">judge</span><span class="p">:</span> <span class="n">ModelGateway</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>    <span class="n">pass_mark</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">1.0</span><span class="p">,</span>
+<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>    <span class="n">max_per_hour</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>    <span class="n">timeout</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">120.0</span><span class="p">,</span>
+<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents first">
+
+
+
+        <p>Score a sample of the runs that end, with the checks of an eval suite.</p>
+<ul>
+<li><code>name</code>: what the scores are kept under. Letters, digits, <code>.</code>, <code>_</code>, <code>:</code> and
+  <code>-</code>. Rename it and the scores start again from nothing.</li>
+<li><code>checks</code>: the checks, as in an <code>EvalCase</code>: scorers, or
+  entries of a suite file such as <code>{"status": "completed"}</code>. Checks that ask a person
+  are not supported yet.</li>
+<li><code>workflows</code>: only runs of these workflows. All of them when not given.</li>
+<li><code>sample</code>: the share of the runs to score, above 0 and at most 1.</li>
+<li><code>statuses</code>: how a run must have ended to be scored. Completed runs by default.</li>
+<li><code>tenants</code> and <code>exclude_tenants</code>: only runs of these tenants, and never runs of
+  those.</li>
+<li><code>skip_tag</code>: runs that carry this tag are never scored. <code>no-eval</code> by default.</li>
+<li><code>redact</code>: masks what checks see. <code>Redactor.disabled()</code> shows them the runs as they are.</li>
+<li><code>judge</code>: the model gateway of judges that were given none of their own.</li>
+<li><code>pass_mark</code>: as in a suite: with the default 1.0, every check must be satisfied.</li>
+<li><code>max_per_hour</code>: score at most this many runs an hour, to cap what judges cost.
+  Runs over the cap are not scored.</li>
+<li><code>timeout</code>: seconds scoring one run may take.</li>
+</ul>
+<p>A check that cannot give a verdict, such as a judge whose model does not answer, is
+tried again when the dispatcher tries again, a few seconds and half a minute later
+with its default schedule. After the third try it counts as failed, with the error as
+its reason.</p>
+
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="honeyguide.evals.live.LiveEvals.id" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">id</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-property"><code>property</code></small>
+  </span>
+
+<a href="#honeyguide.evals.live.LiveEvals.id" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nb">id</span><span class="p">:</span> <span class="nb">str</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The name the dispatcher records deliveries under.</p>
+
+    </div>
+
+</div>
+
+
+
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="honeyguide.evals.live.LiveEvals.migrate" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">migrate</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-async"><code>async</code></small>
+      <small class="doc doc-label doc-label-staticmethod"><code>staticmethod</code></small>
+  </span>
+
+<a href="#honeyguide.evals.live.LiveEvals.migrate" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">migrate</span><span class="p">(</span><span class="n">db</span><span class="p">:</span> <span class="n">Database</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Create the table the scores are kept in (the evals package's migrations).</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="honeyguide.evals.live.LiveEvals.wants" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">wants</span>
+
+
+<a href="#honeyguide.evals.live.LiveEvals.wants" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">wants</span><span class="p">(</span><span class="n">event_type</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">tenant_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Whether the dispatcher should hand over events of this type and tenant.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="honeyguide.evals.live.LiveEvals.deliver" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">deliver</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-async"><code>async</code></small>
+  </span>
+
+<a href="#honeyguide.evals.live.LiveEvals.deliver" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">deliver</span><span class="p">(</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">delivery</span><span class="p">:</span> <span class="n">_Delivery</span><span class="p">,</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">]</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Score the run that ended, if it is in the sample. Called by the dispatcher.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="honeyguide.evals.live.LiveEvals.sampled" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">sampled</span>
+
+
+<a href="#honeyguide.evals.live.LiveEvals.sampled" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">sampled</span><span class="p">(</span><span class="n">run_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Whether the run is in the sample. The same run is always decided the same way.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="honeyguide.evals.live.LiveEvals.selects" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">selects</span>
+
+
+<a href="#honeyguide.evals.live.LiveEvals.selects" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">selects</span><span class="p">(</span><span class="n">run</span><span class="p">:</span> <span class="n">RunRecord</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Whether these live evals score the run: how it ended, its mode, tenant, workflow,
+tags and the sample.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="honeyguide.evals.live.LiveEvals.score_run" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">score_run</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-async"><code>async</code></small>
+  </span>
+
+<a href="#honeyguide.evals.live.LiveEvals.score_run" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">score_run</span><span class="p">(</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">db</span><span class="p">:</span> <span class="n">Database</span><span class="p">,</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    <span class="n">run_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>    <span class="o">*</span><span class="p">,</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    <span class="n">clock</span><span class="p">:</span> <span class="n">Clock</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    <span class="n">retry</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">LiveScore</span> <span class="o">|</span> <span class="kc">None</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Score one run now, whether it is in the sample or not, and keep the scores.</p>
+<p>A run that was scored before is not scored again: its scores are returned. Returns
+<code>None</code> for a run that does not exist. With <code>retry</code>, a check that cannot give a
+verdict raises instead of counting as failed, so that the run can be tried again.</p>
+
+
+    </div>
+
+</div>
+
+
+
+  </div>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-class">
+
+
+
+<h2 id="honeyguide.evals.live.LiveScore" class="doc doc-heading">
+            <span class="doc doc-object-name doc-class-name">LiveScore</span>
+
+
+<a href="#honeyguide.evals.live.LiveScore" class="headerlink" title="Permanent link">&para;</a></h2>
+
+
+    <div class="doc doc-contents first">
+            <p class="doc doc-class-bases">
+              Bases: <code><span title="pydantic.BaseModel">BaseModel</span></code></p>
+
+
+
+        <p>How one run did, as kept in <code>hg_eval_live_scores</code>.</p>
+
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="honeyguide.evals.live.LiveScore.evaluator" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">evaluator</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
+  </span>
+
+<a href="#honeyguide.evals.live.LiveScore.evaluator" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">evaluator</span><span class="p">:</span> <span class="nb">str</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The name of the live evals that scored the run.</p>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="honeyguide.evals.live.LiveScore.run_id" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">run_id</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
+  </span>
+
+<a href="#honeyguide.evals.live.LiveScore.run_id" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">run_id</span><span class="p">:</span> <span class="nb">str</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The run.</p>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="honeyguide.evals.live.LiveScore.tenant_id" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">tenant_id</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
+  </span>
+
+<a href="#honeyguide.evals.live.LiveScore.tenant_id" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">tenant_id</span><span class="p">:</span> <span class="nb">str</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The run's tenant.</p>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="honeyguide.evals.live.LiveScore.workflow" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">workflow</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
+  </span>
+
+<a href="#honeyguide.evals.live.LiveScore.workflow" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">workflow</span><span class="p">:</span> <span class="nb">str</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The run's workflow.</p>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="honeyguide.evals.live.LiveScore.workflow_version" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">workflow_version</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
+  </span>
+
+<a href="#honeyguide.evals.live.LiveScore.workflow_version" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">workflow_version</span><span class="p">:</span> <span class="nb">str</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The version of the workflow that ran.</p>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="honeyguide.evals.live.LiveScore.run_status" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">run_status</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
+  </span>
+
+<a href="#honeyguide.evals.live.LiveScore.run_status" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">run_status</span><span class="p">:</span> <span class="nb">str</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>How the run ended.</p>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="honeyguide.evals.live.LiveScore.passed" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">passed</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
+  </span>
+
+<a href="#honeyguide.evals.live.LiveScore.passed" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">passed</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">|</span> <span class="kc">None</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Whether the run passed. <code>None</code> while a check waits for a person.</p>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="honeyguide.evals.live.LiveScore.score" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">score</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
+  </span>
+
+<a href="#honeyguide.evals.live.LiveScore.score" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">score</span><span class="p">:</span> <span class="nb">float</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The weighted mean of the scores, as the rubric of <code>grade()</code> has it.</p>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="honeyguide.evals.live.LiveScore.failed" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">failed</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-class-attribute"><code>class-attribute</code></small>
+      <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
+  </span>
+
+<a href="#honeyguide.evals.live.LiveScore.failed" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">failed</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The names of the checks that were not satisfied.</p>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="honeyguide.evals.live.LiveScore.scores" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">scores</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-class-attribute"><code>class-attribute</code></small>
+      <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
+  </span>
+
+<a href="#honeyguide.evals.live.LiveScore.scores" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">scores</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Score</span><span class="p">]</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>What each check said.</p>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="honeyguide.evals.live.LiveScore.ended_at" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">ended_at</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
+  </span>
+
+<a href="#honeyguide.evals.live.LiveScore.ended_at" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">ended_at</span><span class="p">:</span> <span class="nb">float</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>When the run ended, in seconds since 1970.</p>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="honeyguide.evals.live.LiveScore.scored_at" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">scored_at</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
+  </span>
+
+<a href="#honeyguide.evals.live.LiveScore.scored_at" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">scored_at</span><span class="p">:</span> <span class="nb">float</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>When it was scored.</p>
+
+    </div>
+
+</div>
+
+
+
+
+
+
+  </div>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h2 id="honeyguide.evals.live.live_summary" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">live_summary</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-async"><code>async</code></small>
+  </span>
+
+<a href="#honeyguide.evals.live.live_summary" class="headerlink" title="Permanent link">&para;</a></h2>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">live_summary</span><span class="p">(</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">db</span><span class="p">:</span> <span class="n">Database</span><span class="p">,</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    <span class="o">*</span><span class="p">,</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>    <span class="n">since</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="n">timedelta</span> <span class="o">=</span> <span class="n">dt</span><span class="o">.</span><span class="n">timedelta</span><span class="p">(</span><span class="n">days</span><span class="o">=</span><span class="mi">7</span><span class="p">),</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    <span class="n">evaluator</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    <span class="n">workflow</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>    <span class="n">tenant</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>    <span class="n">failures</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">5</span><span class="p">,</span>
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>    <span class="n">clock</span><span class="p">:</span> <span class="n">Clock</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">LiveSummary</span>
+</code></pre></div>
+
+    <div class="doc doc-contents first">
+
+        <p>How the runs that live evals scored did: one group per live evals and workflow version.</p>
+<p><code>since</code> counts the runs that ended in this last stretch of time (a
+<code>timedelta</code> or seconds), seven days by default. <code>evaluator</code>,
+<code>workflow</code> and <code>tenant</code> narrow it down. Each group lists the ids of up to
+<code>failures</code> runs that failed, the latest first.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-class">
+
+
+
+<h2 id="honeyguide.evals.live.LiveSummary" class="doc doc-heading">
+            <span class="doc doc-object-name doc-class-name">LiveSummary</span>
+
+
+<a href="#honeyguide.evals.live.LiveSummary" class="headerlink" title="Permanent link">&para;</a></h2>
+
+
+    <div class="doc doc-contents first">
+            <p class="doc doc-class-bases">
+              Bases: <code><span title="pydantic.BaseModel">BaseModel</span></code></p>
+
+
+
+        <p>What <code>live_summary()</code> found.</p>
+
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="honeyguide.evals.live.LiveSummary.since" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">since</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
+  </span>
+
+<a href="#honeyguide.evals.live.LiveSummary.since" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">since</span><span class="p">:</span> <span class="nb">float</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Runs that ended from this moment on are counted, in seconds since 1970.</p>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="honeyguide.evals.live.LiveSummary.until" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">until</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
+  </span>
+
+<a href="#honeyguide.evals.live.LiveSummary.until" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">until</span><span class="p">:</span> <span class="nb">float</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>When the summary was made.</p>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="honeyguide.evals.live.LiveSummary.groups" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">groups</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-class-attribute"><code>class-attribute</code></small>
+      <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
+  </span>
+
+<a href="#honeyguide.evals.live.LiveSummary.groups" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">groups</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">LiveGroup</span><span class="p">]</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>One for each live evals and workflow version, by name and version.</p>
+
+    </div>
+
+</div>
+
+
+
+
+
+
+  </div>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-class">
+
+
+
+<h2 id="honeyguide.evals.live.LiveGroup" class="doc doc-heading">
+            <span class="doc doc-object-name doc-class-name">LiveGroup</span>
+
+
+<a href="#honeyguide.evals.live.LiveGroup" class="headerlink" title="Permanent link">&para;</a></h2>
+
+
+    <div class="doc doc-contents first">
+            <p class="doc doc-class-bases">
+              Bases: <code><span title="pydantic.BaseModel">BaseModel</span></code></p>
+
+
+
+        <p>The scored runs of one workflow version, by one live evals.</p>
+
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="honeyguide.evals.live.LiveGroup.evaluator" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">evaluator</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
+  </span>
+
+<a href="#honeyguide.evals.live.LiveGroup.evaluator" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">evaluator</span><span class="p">:</span> <span class="nb">str</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The name of the live evals.</p>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="honeyguide.evals.live.LiveGroup.workflow" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">workflow</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
+  </span>
+
+<a href="#honeyguide.evals.live.LiveGroup.workflow" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">workflow</span><span class="p">:</span> <span class="nb">str</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The workflow.</p>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="honeyguide.evals.live.LiveGroup.workflow_version" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">workflow_version</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
+  </span>
+
+<a href="#honeyguide.evals.live.LiveGroup.workflow_version" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">workflow_version</span><span class="p">:</span> <span class="nb">str</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The version of the workflow.</p>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="honeyguide.evals.live.LiveGroup.runs" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">runs</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
+  </span>
+
+<a href="#honeyguide.evals.live.LiveGroup.runs" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">runs</span><span class="p">:</span> <span class="nb">int</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Runs scored.</p>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="honeyguide.evals.live.LiveGroup.passed" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">passed</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
+  </span>
+
+<a href="#honeyguide.evals.live.LiveGroup.passed" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">passed</span><span class="p">:</span> <span class="nb">int</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Runs that passed.</p>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="honeyguide.evals.live.LiveGroup.failed" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">failed</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
+  </span>
+
+<a href="#honeyguide.evals.live.LiveGroup.failed" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">failed</span><span class="p">:</span> <span class="nb">int</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Runs that failed.</p>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="honeyguide.evals.live.LiveGroup.pending" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">pending</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
+  </span>
+
+<a href="#honeyguide.evals.live.LiveGroup.pending" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">pending</span><span class="p">:</span> <span class="nb">int</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Runs with a check that waits for a person.</p>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="honeyguide.evals.live.LiveGroup.checks" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">checks</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-class-attribute"><code>class-attribute</code></small>
+      <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
+  </span>
+
+<a href="#honeyguide.evals.live.LiveGroup.checks" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">checks</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">CheckRate</span><span class="p">]</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Each check, in the order the checks are listed.</p>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="honeyguide.evals.live.LiveGroup.failures" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">failures</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-class-attribute"><code>class-attribute</code></small>
+      <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
+  </span>
+
+<a href="#honeyguide.evals.live.LiveGroup.failures" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">failures</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The ids of the latest runs that failed, the last one first.</p>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="honeyguide.evals.live.LiveGroup.first_ended_at" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">first_ended_at</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
+  </span>
+
+<a href="#honeyguide.evals.live.LiveGroup.first_ended_at" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">first_ended_at</span><span class="p">:</span> <span class="nb">float</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>When the first of the runs ended, in seconds since 1970.</p>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="honeyguide.evals.live.LiveGroup.last_ended_at" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">last_ended_at</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
+  </span>
+
+<a href="#honeyguide.evals.live.LiveGroup.last_ended_at" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">last_ended_at</span><span class="p">:</span> <span class="nb">float</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>When the last of them ended.</p>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="honeyguide.evals.live.LiveGroup.pass_rate" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">pass_rate</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-property"><code>property</code></small>
+  </span>
+
+<a href="#honeyguide.evals.live.LiveGroup.pass_rate" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">pass_rate</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The share of the decided runs that passed. <code>None</code> when none is decided.</p>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="honeyguide.evals.live.LiveGroup.interval" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">interval</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-property"><code>property</code></small>
+  </span>
+
+<a href="#honeyguide.evals.live.LiveGroup.interval" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">interval</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">]</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The 95% confidence interval of the pass rate (Wilson).</p>
+
+    </div>
+
+</div>
+
+
+
+
+
+
+  </div>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-class">
+
+
+
+<h2 id="honeyguide.evals.live.CheckRate" class="doc doc-heading">
+            <span class="doc doc-object-name doc-class-name">CheckRate</span>
+
+
+<a href="#honeyguide.evals.live.CheckRate" class="headerlink" title="Permanent link">&para;</a></h2>
+
+
+    <div class="doc doc-contents first">
+            <p class="doc doc-class-bases">
+              Bases: <code><span title="pydantic.BaseModel">BaseModel</span></code></p>
+
+
+
+        <p>How often one check was satisfied.</p>
+
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="honeyguide.evals.live.CheckRate.name" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">name</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
+  </span>
+
+<a href="#honeyguide.evals.live.CheckRate.name" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">name</span><span class="p">:</span> <span class="nb">str</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The check's name.</p>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="honeyguide.evals.live.CheckRate.runs" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">runs</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
+  </span>
+
+<a href="#honeyguide.evals.live.CheckRate.runs" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">runs</span><span class="p">:</span> <span class="nb">int</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Runs the check gave a verdict on.</p>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="honeyguide.evals.live.CheckRate.passed" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">passed</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
+  </span>
+
+<a href="#honeyguide.evals.live.CheckRate.passed" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">passed</span><span class="p">:</span> <span class="nb">int</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Runs it was satisfied with.</p>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="honeyguide.evals.live.CheckRate.pass_rate" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">pass_rate</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-property"><code>property</code></small>
+  </span>
+
+<a href="#honeyguide.evals.live.CheckRate.pass_rate" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">pass_rate</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p><code>passed</code> divided by <code>runs</code>. <code>None</code> without runs.</p>
+
+    </div>
+
+</div>
+
+
+
+
+
+
+  </div>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h2 id="honeyguide.evals.live.LIVE_SKIP_TAG" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">LIVE_SKIP_TAG</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-module-attribute"><code>module-attribute</code></small>
+  </span>
+
+<a href="#honeyguide.evals.live.LIVE_SKIP_TAG" class="headerlink" title="Permanent link">&para;</a></h2>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">LIVE_SKIP_TAG</span> <span class="o">=</span> <span class="s1">'no-eval'</span>
+</code></pre></div>
+
+    <div class="doc doc-contents first">
+
+        <p>Runs that carry this tag are never scored by live evals.</p>
 
     </div>
 

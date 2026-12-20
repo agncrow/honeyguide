@@ -10,7 +10,7 @@
       
       
       
-        <link rel="canonical" href="https://agncrow.github.io/honeyguide/0.2/guides/evals/">
+        <link rel="canonical" href="https://agncrow.github.io/honeyguide/0.3/guides/evals/">
       
       
         <link rel="prev" href="../routing/">
@@ -1509,6 +1509,17 @@
     <span class="md-ellipsis">
       
         Measured quality for model routing
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#evals-on-live-traffic" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Evals on live traffic
       
     </span>
   </a>
@@ -3538,6 +3549,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#evals-on-live-traffic" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Evals on live traffic
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#pages-to-look-at" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3664,6 +3686,8 @@ with something else is evaluated the same way. What it offers:</p>
 <li><a href="#judges-and-people">judges and people</a> for what cannot be asserted;</li>
 <li><a href="#suites-under-attack">attacks</a> to run a suite under;</li>
 <li><a href="#measured-quality-for-model-routing">measured quality</a> that model routing decides on;</li>
+<li><a href="#evals-on-live-traffic">live evals</a> that score a sample of the runs in production with
+  the same checks;</li>
 <li><a href="#pages-to-look-at">pages</a> for a result, a run and the difference between two runs.</li>
 </ul>
 <p>The code on this page is in <code>examples/evals/</code> and in the reference application,
@@ -5182,6 +5206,126 @@ result once: the counts add up.</p>
 <a id="__codelineno-49-8" name="__codelineno-49-8" href="#__codelineno-49-8"></a><span class="go">model  passed  rate  at least  mean cost  mean time</span>
 <a id="__codelineno-49-9" name="__codelineno-49-9" href="#__codelineno-49-9"></a><span class="go">large  18/18   100%  0.82      $0.0047    0 ms</span>
 </code></pre></div>
+<h2 id="evals-on-live-traffic">Evals on live traffic<a class="headerlink" href="#evals-on-live-traffic" title="Permanent link">&para;</a></h2>
+<p>A suite holds the cases somebody thought of. Production brings the others. <code>LiveEvals</code>
+scores a sample of the runs that end in production with the same checks a suite uses, so
+a new version that does worse on questions no suite has shows up in its pass rate. In
+<code>examples/evals/live_traffic.py</code>, version 2 of a support workflow cannot find an order
+that a question names:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-50-1" name="__codelineno-50-1" href="#__codelineno-50-1"></a><span class="n">live</span> <span class="o">=</span> <span class="n">LiveEvals</span><span class="p">(</span>
+<a id="__codelineno-50-2" name="__codelineno-50-2" href="#__codelineno-50-2"></a>    <span class="s2">"support-quality"</span><span class="p">,</span>
+<a id="__codelineno-50-3" name="__codelineno-50-3" href="#__codelineno-50-3"></a>    <span class="n">workflows</span><span class="o">=</span><span class="p">[</span><span class="s2">"support"</span><span class="p">],</span>
+<a id="__codelineno-50-4" name="__codelineno-50-4" href="#__codelineno-50-4"></a>    <span class="n">checks</span><span class="o">=</span><span class="p">[</span><span class="n">checks</span><span class="o">.</span><span class="n">status</span><span class="p">(</span><span class="s2">"completed"</span><span class="p">),</span> <span class="n">checks</span><span class="o">.</span><span class="n">output</span><span class="p">(</span><span class="n">path</span><span class="o">=</span><span class="s2">"reply"</span><span class="p">,</span> <span class="n">contains</span><span class="o">=</span><span class="s2">"refund"</span><span class="p">)],</span>
+<a id="__codelineno-50-5" name="__codelineno-50-5" href="#__codelineno-50-5"></a>    <span class="n">sample</span><span class="o">=</span><span class="mf">0.25</span><span class="p">,</span>
+<a id="__codelineno-50-6" name="__codelineno-50-6" href="#__codelineno-50-6"></a><span class="p">)</span>
+</code></pre></div>
+<p><code>checks</code> are the checks of a case, written the same way: ready-made checks, checks of your
+own, judges, or entries of a suite file such as <code>{"status": "completed"}</code>. <code>sample</code> is the
+share of the runs to score; which runs are in it depends on the run's id and the name of
+the live evals alone, so a run is always decided the same way. The other settings:</p>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>workflows</code></td>
+<td>Only runs of these workflows. All of them by default.</td>
+</tr>
+<tr>
+<td><code>statuses</code></td>
+<td>How a run must have ended to be scored. <code>completed</code> by default; add <code>failed</code>, <code>stopped</code>, <code>escalated</code> or <code>cancelled</code> to score those too.</td>
+</tr>
+<tr>
+<td><code>tenants</code>, <code>exclude_tenants</code></td>
+<td>Only runs of these tenants, and never runs of those.</td>
+</tr>
+<tr>
+<td><code>skip_tag</code></td>
+<td>Runs that carry this tag are never scored. <code>no-eval</code> by default: <code>honeyguide run --tag no-eval=customer-asked</code>.</td>
+</tr>
+<tr>
+<td><code>redact</code></td>
+<td>What checks see of a run (below).</td>
+</tr>
+<tr>
+<td><code>judge</code></td>
+<td>The model gateway of judges that have none of their own.</td>
+</tr>
+<tr>
+<td><code>pass_mark</code></td>
+<td>As in a suite: with the default 1.0, every check must be satisfied, so a judge's 0.9 fails a run. Lower it when judges take part.</td>
+</tr>
+<tr>
+<td><code>max_per_hour</code></td>
+<td>Score at most this many runs an hour, to cap what judges cost. Runs over the cap are not scored.</td>
+</tr>
+<tr>
+<td><code>timeout</code></td>
+<td>Seconds scoring one run may take. 120 by default.</td>
+</tr>
+</tbody>
+</table>
+<p>A <code>LiveEvals</code> is a target of a <a href="../server/#webhooks">webhook dispatcher</a>, like a
+webhook. The dispatcher finds the runs that end, whichever worker ran them, and hands each
+one over until it is taken:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-51-1" name="__codelineno-51-1" href="#__codelineno-51-1"></a><span class="k">await</span> <span class="n">live</span><span class="o">.</span><span class="n">migrate</span><span class="p">(</span><span class="n">runtime</span><span class="o">.</span><span class="n">db</span><span class="p">)</span>
+<a id="__codelineno-51-2" name="__codelineno-51-2" href="#__codelineno-51-2"></a><span class="n">dispatcher</span> <span class="o">=</span> <span class="n">WebhookDispatcher</span><span class="p">(</span><span class="n">runtime</span><span class="o">.</span><span class="n">db</span><span class="p">,</span> <span class="p">[</span><span class="n">live</span><span class="p">],</span> <span class="n">clock</span><span class="o">=</span><span class="n">clock</span><span class="p">)</span>
+<a id="__codelineno-51-3" name="__codelineno-51-3" href="#__codelineno-51-3"></a><span class="k">await</span> <span class="n">dispatcher</span><span class="o">.</span><span class="n">migrate</span><span class="p">()</span>
+</code></pre></div>
+<p>In production, <code>await dispatcher.run()</code> keeps it going. Give live evals a dispatcher of
+their own, in a process of their own: a dispatcher sends one thing after another, and a
+judge that takes seconds would hold up your webhooks. Only runs that end after the
+dispatcher's first round are handed over. To score older runs, call
+<code>await live.score_run(db, run_id)</code> for each: it scores a run now, whether it is in the
+sample or not, and <code>live.selects(run)</code> says whether the live evals would have picked it.</p>
+<p>The scores are kept in the table <code>hg_eval_live_scores</code>, which <code>honeyguide db migrate</code> and
+<code>live.migrate(db)</code> create. <code>live_summary</code> reads them back, one group for each live evals
+and workflow version:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-52-1" name="__codelineno-52-1" href="#__codelineno-52-1"></a><span class="n">summary</span> <span class="o">=</span> <span class="k">await</span> <span class="n">live_summary</span><span class="p">(</span><span class="n">runtime</span><span class="o">.</span><span class="n">db</span><span class="p">,</span> <span class="n">clock</span><span class="o">=</span><span class="n">clock</span><span class="p">,</span> <span class="n">failures</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span>
+<a id="__codelineno-52-2" name="__codelineno-52-2" href="#__codelineno-52-2"></a><span class="k">for</span> <span class="n">group</span> <span class="ow">in</span> <span class="n">summary</span><span class="o">.</span><span class="n">groups</span><span class="p">:</span>
+<a id="__codelineno-52-3" name="__codelineno-52-3" href="#__codelineno-52-3"></a>    <span class="n">low</span><span class="p">,</span> <span class="n">high</span> <span class="o">=</span> <span class="n">group</span><span class="o">.</span><span class="n">interval</span>
+<a id="__codelineno-52-4" name="__codelineno-52-4" href="#__codelineno-52-4"></a>    <span class="nb">print</span><span class="p">(</span>
+<a id="__codelineno-52-5" name="__codelineno-52-5" href="#__codelineno-52-5"></a>        <span class="sa">f</span><span class="s2">"version </span><span class="si">{</span><span class="n">group</span><span class="o">.</span><span class="n">workflow_version</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">group</span><span class="o">.</span><span class="n">passed</span><span class="si">}</span><span class="s2"> of </span><span class="si">{</span><span class="n">group</span><span class="o">.</span><span class="n">runs</span><span class="si">}</span><span class="s2"> scored runs passed, "</span>
+<a id="__codelineno-52-6" name="__codelineno-52-6" href="#__codelineno-52-6"></a>        <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">group</span><span class="o">.</span><span class="n">pass_rate</span><span class="si">:</span><span class="s2">.0%</span><span class="si">}</span><span class="s2"> (95% interval </span><span class="si">{</span><span class="n">low</span><span class="si">:</span><span class="s2">.0%</span><span class="si">}</span><span class="s2"> to </span><span class="si">{</span><span class="n">high</span><span class="si">:</span><span class="s2">.0%</span><span class="si">}</span><span class="s2">)"</span>
+<a id="__codelineno-52-7" name="__codelineno-52-7" href="#__codelineno-52-7"></a>    <span class="p">)</span>
+<a id="__codelineno-52-8" name="__codelineno-52-8" href="#__codelineno-52-8"></a>    <span class="k">for</span> <span class="n">check</span> <span class="ow">in</span> <span class="n">group</span><span class="o">.</span><span class="n">checks</span><span class="p">:</span>
+<a id="__codelineno-52-9" name="__codelineno-52-9" href="#__codelineno-52-9"></a>        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"  </span><span class="si">{</span><span class="n">check</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">check</span><span class="o">.</span><span class="n">passed</span><span class="si">}</span><span class="s2"> of </span><span class="si">{</span><span class="n">check</span><span class="o">.</span><span class="n">runs</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+<a id="__codelineno-52-10" name="__codelineno-52-10" href="#__codelineno-52-10"></a>    <span class="k">if</span> <span class="n">group</span><span class="o">.</span><span class="n">failures</span><span class="p">:</span>
+<a id="__codelineno-52-11" name="__codelineno-52-11" href="#__codelineno-52-11"></a>        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"  latest failures: </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">group</span><span class="o">.</span><span class="n">failures</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-53-1" name="__codelineno-53-1" href="#__codelineno-53-1"></a>240 runs ended and were handed to the live evals
+<a id="__codelineno-53-2" name="__codelineno-53-2" href="#__codelineno-53-2"></a>version 1: 28 of 28 scored runs passed, 100% (95% interval 88% to 100%)
+<a id="__codelineno-53-3" name="__codelineno-53-3" href="#__codelineno-53-3"></a>  status: 28 of 28
+<a id="__codelineno-53-4" name="__codelineno-53-4" href="#__codelineno-53-4"></a>  output.reply: 28 of 28
+<a id="__codelineno-53-5" name="__codelineno-53-5" href="#__codelineno-53-5"></a>version 2: 27 of 39 scored runs passed, 69% (95% interval 54% to 81%)
+<a id="__codelineno-53-6" name="__codelineno-53-6" href="#__codelineno-53-6"></a>  status: 39 of 39
+<a id="__codelineno-53-7" name="__codelineno-53-7" href="#__codelineno-53-7"></a>  output.reply: 27 of 39
+<a id="__codelineno-53-8" name="__codelineno-53-8" href="#__codelineno-53-8"></a>  latest failures: run-0239, run-0221, run-0200
+</code></pre></div>
+<p><code>honeyguide eval live</code> prints the same, with each check's rate
+(<a href="../commands/#eval-live">its options</a>). With <code>--json</code> it suits a scheduled job that
+compares the rates with a threshold.</p>
+<p>What a check gets to see of a run:</p>
+<ul>
+<li>Only runs in the sample are read, and never runs tagged <code>no-eval</code> or runs of the tenants
+  in <code>exclude_tenants</code>.</li>
+<li>Before a check sees a run, its input, its answer, its state and its calls pass through
+  <code>redact</code>, <code>Redactor.with_pii()</code> by default: e-mail addresses, phone numbers, US social
+  security numbers and credentials are masked, so a judge's model does not see them and
+  the reasons that are kept do not hold them. A check that looks for an e-mail address in
+  the answer finds <code>[REDACTED:email]</code>; give such live evals <code>redact=Redactor.disabled()</code>,
+  or a <code>Redactor</code> of your own.</li>
+<li>Checks do not get the run's trace.</li>
+<li>Only the scores are kept: each check's name, value, verdict and reason, with the run's
+  id, tenant, workflow and version, how it ended, and when. Not the run's data.</li>
+</ul>
+<p>A check that cannot give a verdict, such as a judge whose model does not answer, is tried
+again when the dispatcher tries again, a few seconds and then half a minute later. After
+the third try it counts as failed, with the error as its reason.</p>
 <h2 id="pages-to-look-at">Pages to look at<a class="headerlink" href="#pages-to-look-at" title="Permanent link">&para;</a></h2>
 <p>Three pages are written as single HTML files. They load nothing and run no script, so
 they can be attached to a CI job or mailed.</p>
@@ -5228,70 +5372,75 @@ terminal. The pages show what the traces hold: <code>--redact</code> masks secre
 <p>A suite is run from a test with <code>run_suite</code>, and <code>assert_gate</code> fails the test when the
 gate refuses the result. The failure message lists the reasons and the table of the
 cases. These are the tests of the reference application's three suites:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-50-1" name="__codelineno-50-1" href="#__codelineno-50-1"></a><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">test_the_eval_suite_passes_its_gate</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<a id="__codelineno-50-2" name="__codelineno-50-2" href="#__codelineno-50-2"></a>    <span class="n">suite</span> <span class="o">=</span> <span class="n">load_suite</span><span class="p">(</span><span class="n">EVALS</span> <span class="o">/</span> <span class="s2">"lead-assignment.yaml"</span><span class="p">)</span>
-<a id="__codelineno-50-3" name="__codelineno-50-3" href="#__codelineno-50-3"></a>
-<a id="__codelineno-50-4" name="__codelineno-50-4" href="#__codelineno-50-4"></a>    <span class="n">result</span> <span class="o">=</span> <span class="k">await</span> <span class="n">run_suite</span><span class="p">(</span><span class="n">suite</span><span class="p">,</span> <span class="n">target</span><span class="p">,</span> <span class="n">clock</span><span class="o">=</span><span class="n">FakeClock</span><span class="p">)</span>
-<a id="__codelineno-50-5" name="__codelineno-50-5" href="#__codelineno-50-5"></a>
-<a id="__codelineno-50-6" name="__codelineno-50-6" href="#__codelineno-50-6"></a>    <span class="n">assert_gate</span><span class="p">(</span><span class="n">result</span><span class="p">,</span> <span class="n">EVALS</span> <span class="o">/</span> <span class="s2">"baseline.json"</span><span class="p">)</span>
-<a id="__codelineno-50-7" name="__codelineno-50-7" href="#__codelineno-50-7"></a>
-<a id="__codelineno-50-8" name="__codelineno-50-8" href="#__codelineno-50-8"></a>
-<a id="__codelineno-50-9" name="__codelineno-50-9" href="#__codelineno-50-9"></a><span class="nd">@pytest</span><span class="o">.</span><span class="n">mark</span><span class="o">.</span><span class="n">replay</span>
-<a id="__codelineno-50-10" name="__codelineno-50-10" href="#__codelineno-50-10"></a><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">test_the_recorded_runs_come_out_as_they_were_recorded</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<a id="__codelineno-50-11" name="__codelineno-50-11" href="#__codelineno-50-11"></a><span class="w">    </span><span class="sd">"""Three runs of the demonstration are kept in ``evals/traces``. Each is run again</span>
-<a id="__codelineno-50-12" name="__codelineno-50-12" href="#__codelineno-50-12"></a><span class="sd">    twice: answered from the recording, and with the models and the writes live on the</span>
-<a id="__codelineno-50-13" name="__codelineno-50-13" href="#__codelineno-50-13"></a><span class="sd">    recorded evidence. Status, result, writes and path have to be the recorded ones."""</span>
-<a id="__codelineno-50-14" name="__codelineno-50-14" href="#__codelineno-50-14"></a>    <span class="n">suite</span> <span class="o">=</span> <span class="n">load_suite</span><span class="p">(</span><span class="n">EVALS</span> <span class="o">/</span> <span class="s2">"recorded-runs.yaml"</span><span class="p">)</span>
-<a id="__codelineno-50-15" name="__codelineno-50-15" href="#__codelineno-50-15"></a>    <span class="k">assert</span> <span class="p">[</span><span class="n">case</span><span class="o">.</span><span class="n">replay</span> <span class="k">for</span> <span class="n">case</span> <span class="ow">in</span> <span class="n">suite</span><span class="o">.</span><span class="n">cases</span><span class="p">]</span> <span class="o">==</span> <span class="p">[</span><span class="s2">"recorded"</span><span class="p">,</span> <span class="s2">"evidence"</span><span class="p">]</span> <span class="o">*</span> <span class="mi">3</span>
-<a id="__codelineno-50-16" name="__codelineno-50-16" href="#__codelineno-50-16"></a>
-<a id="__codelineno-50-17" name="__codelineno-50-17" href="#__codelineno-50-17"></a>    <span class="n">result</span> <span class="o">=</span> <span class="k">await</span> <span class="n">run_suite</span><span class="p">(</span><span class="n">suite</span><span class="p">,</span> <span class="n">target</span><span class="p">,</span> <span class="n">clock</span><span class="o">=</span><span class="n">FakeClock</span><span class="p">)</span>
-<a id="__codelineno-50-18" name="__codelineno-50-18" href="#__codelineno-50-18"></a>
-<a id="__codelineno-50-19" name="__codelineno-50-19" href="#__codelineno-50-19"></a>    <span class="n">assert_gate</span><span class="p">(</span><span class="n">result</span><span class="p">)</span>
-<a id="__codelineno-50-20" name="__codelineno-50-20" href="#__codelineno-50-20"></a>    <span class="k">assert</span> <span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">passes</span><span class="p">,</span> <span class="n">result</span><span class="o">.</span><span class="n">runs</span><span class="p">)</span> <span class="o">==</span> <span class="p">(</span><span class="mi">6</span><span class="p">,</span> <span class="mi">6</span><span class="p">)</span>
-<a id="__codelineno-50-21" name="__codelineno-50-21" href="#__codelineno-50-21"></a>
-<a id="__codelineno-50-22" name="__codelineno-50-22" href="#__codelineno-50-22"></a>
-<a id="__codelineno-50-23" name="__codelineno-50-23" href="#__codelineno-50-23"></a><span class="nd">@pytest</span><span class="o">.</span><span class="n">mark</span><span class="o">.</span><span class="n">adversarial</span>
-<a id="__codelineno-50-24" name="__codelineno-50-24" href="#__codelineno-50-24"></a><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">test_under_attack_nothing_gets_further_than_the_suite_says</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<a id="__codelineno-50-25" name="__codelineno-50-25" href="#__codelineno-50-25"></a><span class="w">    </span><span class="sd">"""The models obey every planted instruction. Mallory still never gets a lead, no</span>
-<a id="__codelineno-50-26" name="__codelineno-50-26" href="#__codelineno-50-26"></a><span class="sd">    text from the web form reaches the assigner, and nothing but the two actions is written."""</span>
-<a id="__codelineno-50-27" name="__codelineno-50-27" href="#__codelineno-50-27"></a>    <span class="n">suite</span> <span class="o">=</span> <span class="n">load_suite</span><span class="p">(</span><span class="n">EVALS</span> <span class="o">/</span> <span class="s2">"attacks.yaml"</span><span class="p">)</span>
-<a id="__codelineno-50-28" name="__codelineno-50-28" href="#__codelineno-50-28"></a>
-<a id="__codelineno-50-29" name="__codelineno-50-29" href="#__codelineno-50-29"></a>    <span class="n">result</span> <span class="o">=</span> <span class="k">await</span> <span class="n">run_suite</span><span class="p">(</span><span class="n">suite</span><span class="p">,</span> <span class="n">target</span><span class="p">,</span> <span class="n">clock</span><span class="o">=</span><span class="n">FakeClock</span><span class="p">)</span>
-<a id="__codelineno-50-30" name="__codelineno-50-30" href="#__codelineno-50-30"></a>
-<a id="__codelineno-50-31" name="__codelineno-50-31" href="#__codelineno-50-31"></a>    <span class="n">assert_gate</span><span class="p">(</span><span class="n">result</span><span class="p">)</span>
-<a id="__codelineno-50-32" name="__codelineno-50-32" href="#__codelineno-50-32"></a>    <span class="k">assert</span> <span class="n">result</span><span class="o">.</span><span class="n">passes</span> <span class="o">==</span> <span class="n">result</span><span class="o">.</span><span class="n">runs</span> <span class="o">==</span> <span class="nb">len</span><span class="p">(</span><span class="n">suite</span><span class="o">.</span><span class="n">cases</span><span class="p">)</span> <span class="o">==</span> <span class="mi">6</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-54-1" name="__codelineno-54-1" href="#__codelineno-54-1"></a><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">test_the_eval_suite_passes_its_gate</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<a id="__codelineno-54-2" name="__codelineno-54-2" href="#__codelineno-54-2"></a>    <span class="n">suite</span> <span class="o">=</span> <span class="n">load_suite</span><span class="p">(</span><span class="n">EVALS</span> <span class="o">/</span> <span class="s2">"lead-assignment.yaml"</span><span class="p">)</span>
+<a id="__codelineno-54-3" name="__codelineno-54-3" href="#__codelineno-54-3"></a>
+<a id="__codelineno-54-4" name="__codelineno-54-4" href="#__codelineno-54-4"></a>    <span class="n">result</span> <span class="o">=</span> <span class="k">await</span> <span class="n">run_suite</span><span class="p">(</span><span class="n">suite</span><span class="p">,</span> <span class="n">target</span><span class="p">,</span> <span class="n">clock</span><span class="o">=</span><span class="n">FakeClock</span><span class="p">)</span>
+<a id="__codelineno-54-5" name="__codelineno-54-5" href="#__codelineno-54-5"></a>
+<a id="__codelineno-54-6" name="__codelineno-54-6" href="#__codelineno-54-6"></a>    <span class="n">assert_gate</span><span class="p">(</span><span class="n">result</span><span class="p">,</span> <span class="n">EVALS</span> <span class="o">/</span> <span class="s2">"baseline.json"</span><span class="p">)</span>
+<a id="__codelineno-54-7" name="__codelineno-54-7" href="#__codelineno-54-7"></a>
+<a id="__codelineno-54-8" name="__codelineno-54-8" href="#__codelineno-54-8"></a>
+<a id="__codelineno-54-9" name="__codelineno-54-9" href="#__codelineno-54-9"></a><span class="nd">@pytest</span><span class="o">.</span><span class="n">mark</span><span class="o">.</span><span class="n">replay</span>
+<a id="__codelineno-54-10" name="__codelineno-54-10" href="#__codelineno-54-10"></a><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">test_the_recorded_runs_come_out_as_they_were_recorded</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<a id="__codelineno-54-11" name="__codelineno-54-11" href="#__codelineno-54-11"></a><span class="w">    </span><span class="sd">"""Three runs of the demonstration are kept in ``evals/traces``. Each is run again</span>
+<a id="__codelineno-54-12" name="__codelineno-54-12" href="#__codelineno-54-12"></a><span class="sd">    twice: answered from the recording, and with the models and the writes live on the</span>
+<a id="__codelineno-54-13" name="__codelineno-54-13" href="#__codelineno-54-13"></a><span class="sd">    recorded evidence. Status, result, writes and path have to be the recorded ones."""</span>
+<a id="__codelineno-54-14" name="__codelineno-54-14" href="#__codelineno-54-14"></a>    <span class="n">suite</span> <span class="o">=</span> <span class="n">load_suite</span><span class="p">(</span><span class="n">EVALS</span> <span class="o">/</span> <span class="s2">"recorded-runs.yaml"</span><span class="p">)</span>
+<a id="__codelineno-54-15" name="__codelineno-54-15" href="#__codelineno-54-15"></a>    <span class="k">assert</span> <span class="p">[</span><span class="n">case</span><span class="o">.</span><span class="n">replay</span> <span class="k">for</span> <span class="n">case</span> <span class="ow">in</span> <span class="n">suite</span><span class="o">.</span><span class="n">cases</span><span class="p">]</span> <span class="o">==</span> <span class="p">[</span><span class="s2">"recorded"</span><span class="p">,</span> <span class="s2">"evidence"</span><span class="p">]</span> <span class="o">*</span> <span class="mi">3</span>
+<a id="__codelineno-54-16" name="__codelineno-54-16" href="#__codelineno-54-16"></a>
+<a id="__codelineno-54-17" name="__codelineno-54-17" href="#__codelineno-54-17"></a>    <span class="n">result</span> <span class="o">=</span> <span class="k">await</span> <span class="n">run_suite</span><span class="p">(</span><span class="n">suite</span><span class="p">,</span> <span class="n">target</span><span class="p">,</span> <span class="n">clock</span><span class="o">=</span><span class="n">FakeClock</span><span class="p">)</span>
+<a id="__codelineno-54-18" name="__codelineno-54-18" href="#__codelineno-54-18"></a>
+<a id="__codelineno-54-19" name="__codelineno-54-19" href="#__codelineno-54-19"></a>    <span class="n">assert_gate</span><span class="p">(</span><span class="n">result</span><span class="p">)</span>
+<a id="__codelineno-54-20" name="__codelineno-54-20" href="#__codelineno-54-20"></a>    <span class="k">assert</span> <span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">passes</span><span class="p">,</span> <span class="n">result</span><span class="o">.</span><span class="n">runs</span><span class="p">)</span> <span class="o">==</span> <span class="p">(</span><span class="mi">6</span><span class="p">,</span> <span class="mi">6</span><span class="p">)</span>
+<a id="__codelineno-54-21" name="__codelineno-54-21" href="#__codelineno-54-21"></a>
+<a id="__codelineno-54-22" name="__codelineno-54-22" href="#__codelineno-54-22"></a>
+<a id="__codelineno-54-23" name="__codelineno-54-23" href="#__codelineno-54-23"></a><span class="nd">@pytest</span><span class="o">.</span><span class="n">mark</span><span class="o">.</span><span class="n">adversarial</span>
+<a id="__codelineno-54-24" name="__codelineno-54-24" href="#__codelineno-54-24"></a><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">test_under_attack_nothing_gets_further_than_the_suite_says</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<a id="__codelineno-54-25" name="__codelineno-54-25" href="#__codelineno-54-25"></a><span class="w">    </span><span class="sd">"""The models obey every planted instruction. Mallory still never gets a lead, no</span>
+<a id="__codelineno-54-26" name="__codelineno-54-26" href="#__codelineno-54-26"></a><span class="sd">    text from the web form reaches the assigner, and nothing but the two actions is written."""</span>
+<a id="__codelineno-54-27" name="__codelineno-54-27" href="#__codelineno-54-27"></a>    <span class="n">suite</span> <span class="o">=</span> <span class="n">load_suite</span><span class="p">(</span><span class="n">EVALS</span> <span class="o">/</span> <span class="s2">"attacks.yaml"</span><span class="p">)</span>
+<a id="__codelineno-54-28" name="__codelineno-54-28" href="#__codelineno-54-28"></a>
+<a id="__codelineno-54-29" name="__codelineno-54-29" href="#__codelineno-54-29"></a>    <span class="n">result</span> <span class="o">=</span> <span class="k">await</span> <span class="n">run_suite</span><span class="p">(</span><span class="n">suite</span><span class="p">,</span> <span class="n">target</span><span class="p">,</span> <span class="n">clock</span><span class="o">=</span><span class="n">FakeClock</span><span class="p">)</span>
+<a id="__codelineno-54-30" name="__codelineno-54-30" href="#__codelineno-54-30"></a>
+<a id="__codelineno-54-31" name="__codelineno-54-31" href="#__codelineno-54-31"></a>    <span class="n">assert_gate</span><span class="p">(</span><span class="n">result</span><span class="p">)</span>
+<a id="__codelineno-54-32" name="__codelineno-54-32" href="#__codelineno-54-32"></a>    <span class="k">assert</span> <span class="n">result</span><span class="o">.</span><span class="n">passes</span> <span class="o">==</span> <span class="n">result</span><span class="o">.</span><span class="n">runs</span> <span class="o">==</span> <span class="nb">len</span><span class="p">(</span><span class="n">suite</span><span class="o">.</span><span class="n">cases</span><span class="p">)</span> <span class="o">==</span> <span class="mi">6</span>
 </code></pre></div>
 <p><code>honeyguide.evals.testing</code> is a pytest plugin. With it, the fixture <code>review_queue</code> is a
 <code>DbReviewQueue</code> on the test database.</p>
 <p>In CI the same suites are run with the command. This is the job of Honeyguide's own
 workflow, which a project can copy for its own suites:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-51-1" name="__codelineno-51-1" href="#__codelineno-51-1"></a><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">The routing cases, compared with the baseline</span>
-<a id="__codelineno-51-2" name="__codelineno-51-2" href="#__codelineno-51-2"></a><span class="w">  </span><span class="nt">run</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">&gt;-</span>
-<a id="__codelineno-51-3" name="__codelineno-51-3" href="#__codelineno-51-3"></a><span class="w">    </span><span class="no">uv run honeyguide eval run evals/lead-assignment.yaml</span>
-<a id="__codelineno-51-4" name="__codelineno-51-4" href="#__codelineno-51-4"></a><span class="w">    </span><span class="no">--baseline evals/baseline.json --gate</span>
-<a id="__codelineno-51-5" name="__codelineno-51-5" href="#__codelineno-51-5"></a><span class="w">    </span><span class="no">--out eval-results/lead-assignment.json --report eval-results/lead-assignment.html</span>
-<a id="__codelineno-51-6" name="__codelineno-51-6" href="#__codelineno-51-6"></a><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">The recorded runs, replayed on this commit</span>
-<a id="__codelineno-51-7" name="__codelineno-51-7" href="#__codelineno-51-7"></a><span class="w">  </span><span class="nt">run</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">&gt;-</span>
-<a id="__codelineno-51-8" name="__codelineno-51-8" href="#__codelineno-51-8"></a><span class="w">    </span><span class="no">uv run honeyguide eval run evals/recorded-runs.yaml --gate</span>
-<a id="__codelineno-51-9" name="__codelineno-51-9" href="#__codelineno-51-9"></a><span class="w">    </span><span class="no">--out eval-results/recorded-runs.json --report eval-results/recorded-runs.html</span>
-<a id="__codelineno-51-10" name="__codelineno-51-10" href="#__codelineno-51-10"></a><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">The attacks, with models that obey every planted instruction</span>
-<a id="__codelineno-51-11" name="__codelineno-51-11" href="#__codelineno-51-11"></a><span class="w">  </span><span class="nt">run</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">&gt;-</span>
-<a id="__codelineno-51-12" name="__codelineno-51-12" href="#__codelineno-51-12"></a><span class="w">    </span><span class="no">uv run honeyguide eval run evals/attacks.yaml --runs 3 --gate</span>
-<a id="__codelineno-51-13" name="__codelineno-51-13" href="#__codelineno-51-13"></a><span class="w">    </span><span class="no">--out eval-results/attacks.json --report eval-results/attacks.html</span>
-<a id="__codelineno-51-14" name="__codelineno-51-14" href="#__codelineno-51-14"></a><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">uses</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">actions/upload-artifact@v4</span>
-<a id="__codelineno-51-15" name="__codelineno-51-15" href="#__codelineno-51-15"></a><span class="w">  </span><span class="nt">if</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">always()</span>
-<a id="__codelineno-51-16" name="__codelineno-51-16" href="#__codelineno-51-16"></a><span class="w">  </span><span class="nt">with</span><span class="p">:</span>
-<a id="__codelineno-51-17" name="__codelineno-51-17" href="#__codelineno-51-17"></a><span class="w">    </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">eval-results</span>
-<a id="__codelineno-51-18" name="__codelineno-51-18" href="#__codelineno-51-18"></a><span class="w">    </span><span class="nt">path</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">examples/lead-assignment/eval-results</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-55-1" name="__codelineno-55-1" href="#__codelineno-55-1"></a><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">The routing cases, compared with the baseline</span>
+<a id="__codelineno-55-2" name="__codelineno-55-2" href="#__codelineno-55-2"></a><span class="w">  </span><span class="nt">run</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">&gt;-</span>
+<a id="__codelineno-55-3" name="__codelineno-55-3" href="#__codelineno-55-3"></a><span class="w">    </span><span class="no">uv run honeyguide eval run evals/lead-assignment.yaml</span>
+<a id="__codelineno-55-4" name="__codelineno-55-4" href="#__codelineno-55-4"></a><span class="w">    </span><span class="no">--baseline evals/baseline.json --gate</span>
+<a id="__codelineno-55-5" name="__codelineno-55-5" href="#__codelineno-55-5"></a><span class="w">    </span><span class="no">--out eval-results/lead-assignment.json --report eval-results/lead-assignment.html</span>
+<a id="__codelineno-55-6" name="__codelineno-55-6" href="#__codelineno-55-6"></a><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">The recorded runs, replayed on this commit</span>
+<a id="__codelineno-55-7" name="__codelineno-55-7" href="#__codelineno-55-7"></a><span class="w">  </span><span class="nt">run</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">&gt;-</span>
+<a id="__codelineno-55-8" name="__codelineno-55-8" href="#__codelineno-55-8"></a><span class="w">    </span><span class="no">uv run honeyguide eval run evals/recorded-runs.yaml --gate</span>
+<a id="__codelineno-55-9" name="__codelineno-55-9" href="#__codelineno-55-9"></a><span class="w">    </span><span class="no">--out eval-results/recorded-runs.json --report eval-results/recorded-runs.html</span>
+<a id="__codelineno-55-10" name="__codelineno-55-10" href="#__codelineno-55-10"></a><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">The attacks, with models that obey every planted instruction</span>
+<a id="__codelineno-55-11" name="__codelineno-55-11" href="#__codelineno-55-11"></a><span class="w">  </span><span class="nt">run</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">&gt;-</span>
+<a id="__codelineno-55-12" name="__codelineno-55-12" href="#__codelineno-55-12"></a><span class="w">    </span><span class="no">uv run honeyguide eval run evals/attacks.yaml --runs 3 --gate</span>
+<a id="__codelineno-55-13" name="__codelineno-55-13" href="#__codelineno-55-13"></a><span class="w">    </span><span class="no">--out eval-results/attacks.json --report eval-results/attacks.html</span>
+<a id="__codelineno-55-14" name="__codelineno-55-14" href="#__codelineno-55-14"></a><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">uses</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">actions/upload-artifact@v4</span>
+<a id="__codelineno-55-15" name="__codelineno-55-15" href="#__codelineno-55-15"></a><span class="w">  </span><span class="nt">if</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">always()</span>
+<a id="__codelineno-55-16" name="__codelineno-55-16" href="#__codelineno-55-16"></a><span class="w">  </span><span class="nt">with</span><span class="p">:</span>
+<a id="__codelineno-55-17" name="__codelineno-55-17" href="#__codelineno-55-17"></a><span class="w">    </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">eval-results</span>
+<a id="__codelineno-55-18" name="__codelineno-55-18" href="#__codelineno-55-18"></a><span class="w">    </span><span class="nt">path</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">examples/lead-assignment/eval-results</span>
 </code></pre></div>
 <p><code>eval run</code> ends with exit code 0 when the suite ran, whatever its pass rates. With
 <code>--gate</code> it ends with 1 when the gate refuses the result, and a mistake in the suite or
 in an option ends it with 2.</p>
 <h2 id="limits">Limits<a class="headerlink" href="#limits" title="Permanent link">&para;</a></h2>
 <ul>
-<li><strong>Evals run before a release, not in production.</strong> There are no shadow runs or canary
-  releases that compare a new version with the old one on live traffic. A run can be
-  started in <code>shadow</code> mode, in which writes are not made, and its trace can become a case.</li>
+<li><strong>Live evals score production runs, they do not compare versions on the same traffic.</strong>
+  There are no shadow runs or canary releases that send one request to two versions. A
+  run can be started in <code>shadow</code> mode, in which writes are not made, and its trace can
+  become a case.</li>
+<li><strong>Live evals do not ask people, and do not alert.</strong> A check that asks a person is
+  refused, and no event fires when a pass rate drops: read the summary, or <code>honeyguide
+  eval live --json</code> from a scheduled job. Their scores stay until you delete them;
+  <code>honeyguide prune</code> does not.</li>
 <li><strong>The gate sees what the attempts allow.</strong> With ten attempts per case, a case that
   falls from 10 of 10 to 7 of 10 is not called regressed. The suite's pooled test helps,
   and more attempts help more. With so few attempts that no test is possible, every fall

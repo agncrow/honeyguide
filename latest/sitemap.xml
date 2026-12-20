@@ -1,279 +1,279 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/status/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/status/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/architecture/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/architecture/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/architecture/compliance/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/architecture/compliance/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/architecture/components/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/architecture/components/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/architecture/guarantees/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/architecture/guarantees/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/architecture/journal/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/architecture/journal/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/architecture/lifecycle/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/architecture/lifecycle/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/architecture/security/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/architecture/security/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/architecture/trade-offs/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/architecture/trade-offs/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/deployment/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/deployment/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/deployment/configuration/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/deployment/configuration/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/deployment/database/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/deployment/database/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/deployment/load-tests/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/deployment/load-tests/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/deployment/operations/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/deployment/operations/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/deployment/workers/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/deployment/workers/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/examples/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/examples/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/examples/command-line/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/examples/command-line/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/examples/crash-demo/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/examples/crash-demo/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/examples/evals/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/examples/evals/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/examples/lead-assignment/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/examples/lead-assignment/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/examples/mcp/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/examples/mcp/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/examples/memory/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/examples/memory/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/examples/quickstart/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/examples/quickstart/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/examples/routing/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/examples/routing/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/examples/server/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/examples/server/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/examples/testing/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/examples/testing/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/examples/write-back/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/examples/write-back/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/getting-started/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/getting-started/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/getting-started/concepts/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/getting-started/concepts/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/getting-started/first-agent/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/getting-started/first-agent/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/getting-started/installation/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/getting-started/installation/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/getting-started/quickstart/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/getting-started/quickstart/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/guides/agents/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/guides/agents/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/guides/commands/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/guides/commands/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/guides/debugging/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/guides/debugging/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/guides/evals/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/guides/evals/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/guides/mcp/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/guides/mcp/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/guides/memory/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/guides/memory/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/guides/real-models/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/guides/real-models/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/guides/routing/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/guides/routing/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/guides/server/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/guides/server/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/guides/testing/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/guides/testing/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/guides/workflows/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/guides/workflows/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/guides/write-back/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/guides/write-back/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/project/changelog/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/project/changelog/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/project/faq/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/project/faq/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/project/help/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/project/help/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/project/roadmap/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/project/roadmap/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/reference/actions/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/reference/actions/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/reference/context/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/reference/context/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/reference/core/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/reference/core/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/reference/evals/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/reference/evals/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/reference/routing/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/reference/routing/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/reference/runtime/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/reference/runtime/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/rfcs/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/rfcs/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/rfcs/0001-action-contract/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/rfcs/0001-action-contract/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/rfcs/0002-handoff-contract/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/rfcs/0002-handoff-contract/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/rfcs/0003-workflow-state/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/rfcs/0003-workflow-state/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/rfcs/0004-trace-record/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/rfcs/0004-trace-record/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/rfcs/0005-evaluation-records/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/rfcs/0005-evaluation-records/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/tutorials/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/tutorials/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/tutorials/crash-recovery/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/tutorials/crash-recovery/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/tutorials/evaluation/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/tutorials/evaluation/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/tutorials/human-in-the-loop/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/tutorials/human-in-the-loop/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/tutorials/memory/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/tutorials/memory/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/tutorials/model-routing/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/tutorials/model-routing/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/tutorials/multi-agent/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/tutorials/multi-agent/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
     <url>
-         <loc>https://agncrow.github.io/honeyguide/0.2/tutorials/safe-actions/</loc>
+         <loc>https://agncrow.github.io/honeyguide/0.3/tutorials/safe-actions/</loc>
          <lastmod>2026-12-20</lastmod>
     </url>
 </urlset>

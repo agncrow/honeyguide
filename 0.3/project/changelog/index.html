@@ -1,0 +1,4614 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="An open-source Python framework for reliable AI agents. Durable workflows, safe actions, memory, evaluation and model routing on one runtime and one execution journal.">
+      
+      
+      
+        <link rel="canonical" href="https://agncrow.github.io/honeyguide/0.3/project/changelog/">
+      
+      
+        <link rel="prev" href="../faq/">
+      
+      
+        <link rel="next" href="../help/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
+    
+    
+      
+        <title>Changelog - Honeyguide</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/_mkdocstrings.css">
+    
+      <link rel="stylesheet" href="../../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="amber" data-md-color-accent="deep-orange">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#changelog" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+          <aside class="md-banner md-banner--warning">
+            <div class="md-banner__inner md-grid md-typeset">
+              
+  This is not the documentation of the latest release.
+  <a href="../../.."><strong>Go to the latest release.</strong></a>
+
+            </div>
+            <script>var el=document.querySelector("[data-md-component=outdated]"),base=new URL("../.."),outdated=__md_get("__outdated",sessionStorage,base);!0===outdated&&el&&(el.hidden=!1)</script>
+          </aside>
+        
+      </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="Honeyguide" class="md-header__button md-logo" aria-label="Honeyguide" data-md-component="logo">
+      
+  <img src="../../assets/honeyguide.svg" alt="logo">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Honeyguide
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Changelog
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="amber" data-md-color-accent="deep-orange"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m17.75 4.09-2.53 1.94.91 3.06-2.63-1.81-2.63 1.81.91-3.06-2.53-1.94L12.44 4l1.06-3 1.06 3zm3.5 6.91-1.64 1.25.59 1.98-1.7-1.17-1.7 1.17.59-1.98L15.75 11l2.06-.05L18.5 9l.69 1.95zm-2.28 4.95c.83-.08 1.72 1.1 1.19 1.85-.32.45-.66.87-1.08 1.27C15.17 23 8.84 23 4.94 19.07c-3.91-3.9-3.91-10.24 0-14.14.4-.4.82-.76 1.27-1.08.75-.53 1.93.36 1.85 1.19-.27 2.86.69 5.83 2.89 8.02a9.96 9.96 0 0 0 8.02 2.89m-1.64 2.02a12.08 12.08 0 0 1-7.8-3.47c-2.17-2.19-3.33-5-3.49-7.82-2.81 3.14-2.7 7.96.31 10.98 3.02 3.01 7.84 3.12 10.98.31"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="amber" data-md-color-accent="deep-orange"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 7a5 5 0 0 1 5 5 5 5 0 0 1-5 5 5 5 0 0 1-5-5 5 5 0 0 1 5-5m0 2a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3m0-7 2.39 3.42C13.65 5.15 12.84 5 12 5s-1.65.15-2.39.42zM3.34 7l4.16-.35A7.2 7.2 0 0 0 5.94 8.5c-.44.74-.69 1.5-.83 2.29zm.02 10 1.76-3.77a7.131 7.131 0 0 0 2.38 4.14zM20.65 7l-1.77 3.79a7.02 7.02 0 0 0-2.38-4.15zm-.01 10-4.14.36c.59-.51 1.12-1.14 1.54-1.86.42-.73.69-1.5.83-2.29zM12 22l-2.41-3.44c.74.27 1.55.44 2.41.44.82 0 1.63-.17 2.37-.44z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/agncrow/honeyguide" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+  </div>
+  <div class="md-source__repository">
+    agncrow/honeyguide
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../.." class="md-tabs__link">
+        
+  
+  
+    
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../getting-started/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Getting started
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../tutorials/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Tutorials
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../guides/workflows/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  User guides
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../architecture/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Architecture
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../examples/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Examples
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../deployment/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Deployment
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../reference/core/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  API reference
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../../status/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Project
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="Honeyguide" class="md-nav__button md-logo" aria-label="Honeyguide" data-md-component="logo">
+      
+  <img src="../../assets/honeyguide.svg" alt="logo">
+
+    </a>
+    Honeyguide
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/agncrow/honeyguide" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+  </div>
+  <div class="md-source__repository">
+    agncrow/honeyguide
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../getting-started/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Getting started
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2" id="__nav_2_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Getting started
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/quickstart/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Five-minute quickstart
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/first-agent/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    First agent
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/concepts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Core concepts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../tutorials/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tutorials
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_3" id="__nav_3_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Tutorials
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../tutorials/crash-recovery/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Crash recovery
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../tutorials/human-in-the-loop/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Human-in-the-loop
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../tutorials/safe-actions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Safe actions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../tutorials/memory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Memory and retrieval
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../tutorials/model-routing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Model routing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../tutorials/multi-agent/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Multi-agent workflow
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../tutorials/evaluation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Evaluate an agent
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    User guides
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    User guides
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/workflows/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Durable workflows
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/agents/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Agents and tools
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/write-back/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Safe actions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MCP servers and clients
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/memory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Memory and retrieval
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/routing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Model routing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/evals/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Evaluation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/testing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Testing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/real-models/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Model providers
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/server/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    HTTP API and approvals
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/debugging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Debugging and tracing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/commands/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CLI reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../architecture/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_5" id="__nav_5_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Architecture
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/components/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Component interactions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/journal/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Execution journal
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/lifecycle/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Execution lifecycle
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/guarantees/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reliability guarantees
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/security/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Security model
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/compliance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Security and compliance mapping
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/trade-offs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Design trade-offs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../examples/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Examples
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_6" id="__nav_6_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Examples
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/crash-demo/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Crash demo
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/quickstart/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Quickstart
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/write-back/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Safe actions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/memory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Memory
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/routing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Routing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/evals/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Evaluation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MCP
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/server/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    HTTP API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/testing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Testing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/command-line/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Command line
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/lead-assignment/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reference application
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../deployment/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Deployment
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_7" id="__nav_7_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Deployment
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../deployment/database/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Database
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../deployment/workers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Workers and scaling
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../deployment/load-tests/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Load tests
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../deployment/configuration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Configuration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../deployment/operations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Monitoring and troubleshooting
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8" >
+        
+          
+          <label class="md-nav__link" for="__nav_8" id="__nav_8_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API reference
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    API reference
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/core/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    honeyguide.core
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/runtime/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    honeyguide.runtime
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/actions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    honeyguide.actions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/context/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    honeyguide.context
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/routing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    honeyguide.routing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/evals/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    honeyguide.evals
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_9" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_9" id="__nav_9_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Project
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_9_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_9">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Project
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../status/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Status
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../roadmap/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Roadmap
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../faq/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    FAQ
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changelog
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changelog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#030-2026-12-20" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        0.3.0 - 2026-12-20
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="0.3.0 - 2026-12-20">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#plain-functions-as-nodes-and-steps" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Plain functions as nodes and steps
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#projects-from-a-template" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Projects from a template
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#answer-checks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Answer checks
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#hooks-around-model-calls" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Hooks around model calls
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#deletes-and-actions-that-write-several-records" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Deletes, and actions that write several records
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-ledger-that-shows-changes-made-afterwards" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A ledger that shows changes made afterwards
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#workflows-as-tools-of-the-mcp-proxy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Workflows as tools of the MCP proxy
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#evals-on-live-traffic" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Evals on live traffic
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#documentation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Documentation
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fixes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fixes
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#020-2026-12-20" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        0.2.0 - 2026-12-20
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="0.2.0 - 2026-12-20">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#mcp-tools-for-agents-and-a-governed-proxy-for-any-client" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        MCP: tools for agents, and a governed proxy for any client
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#an-http-api-for-runs-and-approvals" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        An HTTP API for runs and approvals
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#approvals-in-slack-and-on-a-page" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Approvals in Slack and on a page
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#keeping-data-only-as-long-as-needed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Keeping data only as long as needed
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#traces-to-opentelemetry" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Traces to OpenTelemetry
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#model-providers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Model providers
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#salesforce" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Salesforce
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#documentation_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Documentation
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#012-2026-12-19" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        0.1.2 - 2026-12-19
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="0.1.2 - 2026-12-19">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#less-time-per-step" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Less time per step
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#011-2026-12-19" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        0.1.1 - 2026-12-19
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="0.1.1 - 2026-12-19">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#a-durable-run-with-nothing-to-set-up" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A durable run with nothing to set up
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#documentation-and-examples" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Documentation and examples
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#packaging" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Packaging
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#load-tests" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Load tests
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fixes_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fixes
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#010-2026-12-18" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        0.1.0 - 2026-12-18
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="0.1.0 - 2026-12-18">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#orchestration-and-durable-execution" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Orchestration and durable execution
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#safe-actions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Safe actions
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#memory-and-retrieval" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Memory and retrieval
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#model-routing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Model routing
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#evaluation-and-trace-debugging" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Evaluation and trace debugging
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#also-in-this-release" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Also in this release
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#install" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Install
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../help/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Help and contributing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_9_6" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../rfcs/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    RFCs
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_9_6" id="__nav_9_6_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_9_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_9_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    RFCs
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../rfcs/0001-action-contract/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0001: Action contract
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../rfcs/0002-handoff-contract/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0002: Handoff contract
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../rfcs/0003-workflow-state/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0003: Workflow state
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../rfcs/0004-trace-record/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0004: Trace record
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../rfcs/0005-evaluation-records/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0005: Evaluation records
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#030-2026-12-20" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        0.3.0 - 2026-12-20
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="0.3.0 - 2026-12-20">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#plain-functions-as-nodes-and-steps" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Plain functions as nodes and steps
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#projects-from-a-template" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Projects from a template
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#answer-checks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Answer checks
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#hooks-around-model-calls" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Hooks around model calls
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#deletes-and-actions-that-write-several-records" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Deletes, and actions that write several records
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-ledger-that-shows-changes-made-afterwards" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A ledger that shows changes made afterwards
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#workflows-as-tools-of-the-mcp-proxy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Workflows as tools of the MCP proxy
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#evals-on-live-traffic" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Evals on live traffic
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#documentation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Documentation
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fixes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fixes
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#020-2026-12-20" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        0.2.0 - 2026-12-20
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="0.2.0 - 2026-12-20">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#mcp-tools-for-agents-and-a-governed-proxy-for-any-client" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        MCP: tools for agents, and a governed proxy for any client
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#an-http-api-for-runs-and-approvals" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        An HTTP API for runs and approvals
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#approvals-in-slack-and-on-a-page" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Approvals in Slack and on a page
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#keeping-data-only-as-long-as-needed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Keeping data only as long as needed
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#traces-to-opentelemetry" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Traces to OpenTelemetry
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#model-providers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Model providers
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#salesforce" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Salesforce
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#documentation_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Documentation
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#012-2026-12-19" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        0.1.2 - 2026-12-19
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="0.1.2 - 2026-12-19">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#less-time-per-step" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Less time per step
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#011-2026-12-19" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        0.1.1 - 2026-12-19
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="0.1.1 - 2026-12-19">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#a-durable-run-with-nothing-to-set-up" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A durable run with nothing to set up
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#documentation-and-examples" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Documentation and examples
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#packaging" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Packaging
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#load-tests" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Load tests
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fixes_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fixes
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#010-2026-12-18" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        0.1.0 - 2026-12-18
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="0.1.0 - 2026-12-18">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#orchestration-and-durable-execution" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Orchestration and durable execution
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#safe-actions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Safe actions
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#memory-and-retrieval" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Memory and retrieval
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#model-routing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Model routing
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#evaluation-and-trace-debugging" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Evaluation and trace debugging
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#also-in-this-release" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Also in this release
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#install" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Install
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+                
+
+
+
+  
+
+
+  <nav class="md-path" aria-label="Navigation" >
+    <ol class="md-path__list">
+      
+        
+  
+  
+    <li class="md-path__item">
+      <a href="../.." class="md-path__link">
+        
+  <span class="md-ellipsis">
+    Home
+  </span>
+
+      </a>
+    </li>
+  
+
+      
+      
+        
+  
+  
+    
+    
+      <li class="md-path__item">
+        <a href="../../status/" class="md-path__link">
+          
+  <span class="md-ellipsis">
+    Project
+  </span>
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ol>
+  </nav>
+
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+    
+      
+    
+    <a href="https://github.com/agncrow/honeyguide/raw/main/docs/project/changelog.md" title="View source of this page" class="md-content__button md-icon">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M17 18c.56 0 1 .44 1 1s-.44 1-1 1-1-.44-1-1 .44-1 1-1m0-3c-2.73 0-5.06 1.66-6 4 .94 2.34 3.27 4 6 4s5.06-1.66 6-4c-.94-2.34-3.27-4-6-4m0 6.5a2.5 2.5 0 0 1-2.5-2.5 2.5 2.5 0 0 1 2.5-2.5 2.5 2.5 0 0 1 2.5 2.5 2.5 2.5 0 0 1-2.5 2.5M9.27 20H6V4h7v5h5v4.07c.7.08 1.36.25 2 .49V8l-6-6H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h4.5a8.2 8.2 0 0 1-1.23-2"/></svg>
+    </a>
+  
+
+
+<h1 id="changelog">Changelog<a class="headerlink" href="#changelog" title="Permanent link">&para;</a></h1>
+<p>All notable changes to Honeyguide are recorded here. The project follows
+<a href="https://semver.org/">semantic versioning</a>; before 1.0, minor versions may change public
+interfaces.</p>
+<h2 id="030-2026-12-20">0.3.0 - 2026-12-20<a class="headerlink" href="#030-2026-12-20" title="Permanent link">&para;</a></h2>
+<p>Plain Python where it fits, and more control over what models see and what agents write:
+nodes and steps as plain functions, project templates, answer checks, hooks around model
+calls with redaction of personal data, deletes and actions that write several records, a
+hash chain over the action ledger, workflows as tools of the MCP proxy, and evals on live
+traffic. Run <code>honeyguide db migrate</code> after upgrading: it adds the ledger chain's tables,
+the <code>writes</code> column of the action ledger and the table of live eval scores.</p>
+<h3 id="plain-functions-as-nodes-and-steps">Plain functions as nodes and steps<a class="headerlink" href="#plain-functions-as-nodes-and-steps" title="Permanent link">&para;</a></h3>
+<ul>
+<li>A graph node may be a plain function. It runs in a worker thread and gets a
+  <code>SyncContext</code>: the methods of the context (<code>step</code>, <code>model</code>, <code>tool</code>, <code>propose</code>, <code>sleep</code>,
+  <code>wait_signal</code> and the rest) called without <code>await</code>. Each call is carried to the run's
+  event loop and journaled as in an async node, so a plain node resumes after a crash in
+  the same way. Plain nodes have a pool of 64 threads per process.</li>
+<li><code>@step</code> takes a plain function, which runs in a worker thread like a plain tool. Call a
+  step as <code>fetch(ctx, ...)</code> in a plain node and <code>await fetch(ctx, ...)</code> in an async one.</li>
+<li>A plain node that runs out of time cannot be stopped; its next call to the context
+  raises <code>asyncio.CancelledError</code>, and nothing it does after the timeout is journaled.</li>
+<li>Test a plain node with <code>SyncContext(LocalContext(...))</code>.</li>
+</ul>
+<h3 id="projects-from-a-template">Projects from a template<a class="headerlink" href="#projects-from-a-template" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>honeyguide new PATH</code> makes a project in a new or empty folder: code, tests that pass
+  and a README with the commands to run it, none of which needs a model or an API key.
+  <code>--template agent</code> (the default) is an agent with a tool and a typed answer;
+  <code>workflow</code> is a durable workflow of plain functions that waits for a person; <code>write</code>
+  proposes a change to a simulated CRM that a person approves. Honeyguide's own suite
+  runs each template's tests and code, so a template cannot fall behind a release.</li>
+<li>The <code>db</code> fixture of <code>honeyguide.core.testing</code> no longer puts a <code>postgres</code> mark on its
+  Postgres case, so a project that imports the module without registering the mark
+  gets no warning.</li>
+</ul>
+<h3 id="answer-checks">Answer checks<a class="headerlink" href="#answer-checks" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>Agent(checks=[...])</code> checks an answer beyond its shape. A check is a plain function
+  of the answer, or an async function of the context, the state and the answer, for a
+  check that needs the state or asks a model as a judge (its calls are journaled like
+  the agent's own). It returns <code>None</code> or <code>True</code> when the answer passes, and a sentence
+  that says what is wrong, or <code>False</code>, when it does not.</li>
+<li>An answer that fails a check is sent back to the model with that sentence, up to
+  <code>check_retries</code> times (2). After that the run stops, or with
+  <code>on_check_failure="escalate"</code> waits for a person, with the reason. Every failure is
+  in the trace as an <code>agent.check_failed</code> event.</li>
+</ul>
+<h3 id="hooks-around-model-calls">Hooks around model calls<a class="headerlink" href="#hooks-around-model-calls" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>Runtime(model_hooks=[...])</code> runs code around every model call of every run: a
+  <code>ModelHook</code> sees the request before it is sent and the answer before the node gets it,
+  and can change both. Hooks run in order before the call and in reverse after it, and a
+  hook that raises stops the call before anything is sent. The journal holds the request
+  as the hooks left it and the answer as the model gave it, and a custom event
+  <code>model.hooks</code> names each hook that changed something, with what it noted. A model call
+  that a hook makes is journaled like any other and does not go through the hooks.
+  <code>LocalContext(model_hooks=[...])</code> runs them in tests.</li>
+<li><code>RedactPII()</code> replaces e-mail addresses, phone numbers and US social security numbers
+  in the messages with placeholders such as <code>[EMAIL_1]</code> before the model sees them, and
+  puts the values back into the answer, its tool calls and its structured output. Pass
+  <code>patterns=</code> for other kinds of data, and <code>restore=False</code> to keep the placeholders.</li>
+</ul>
+<h3 id="deletes-and-actions-that-write-several-records">Deletes, and actions that write several records<a class="headerlink" href="#deletes-and-actions-that-write-several-records" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>Write.delete(record_id)</code> deletes a record. The preview reads the record and lists
+  every field that will be gone, the approval is bound to that version of the record, a
+  delete of a record that is already gone ends as <code>noop</code>, and after a lost answer the
+  plane reads the record: gone means deleted. A delete cannot be compensated. The
+  connector must be a <code>DeleteConnector</code>; <code>SimulatedCrm</code> and <code>SalesforceConnector</code> are.
+  Salesforce takes no condition on a delete, so its connector compares the record's
+  last modified date just before it deletes.</li>
+<li><code>default_policy()</code> asks a person to approve every delete (rule <code>delete</code>).</li>
+<li><code>Write.several(...)</code> writes several records of one system as one action, for jobs such
+  as merging duplicates. Policy decides on all the writes together and one approval
+  covers them all. The writes are made in order, each with its own idempotency key (the
+  action id, a colon and the write's number), and each is recorded before the next is
+  sent: after a crash the plane finds out about the one write that may have been in
+  flight and goes on from there. A write that already holds its values is skipped. A
+  write that is refused leaves the earlier ones in place, and the action ends saying
+  which; <code>compensate()</code> undoes those updates, last first. One action writes at most
+  <code>MAX_WRITES</code> (50) records.</li>
+<li><code>Write.update</code>, <code>Write.create</code> and <code>Write.delete</code> take <code>object_type=</code> for a write to
+  another object type of the same system, and <code>Write.call</code> takes <code>operation=</code>. A field of
+  another object type is put on an action's allowlist as <code>"Type.Field"</code>.</li>
+<li><code>ActionDiff</code> has <code>parts</code> and the operations <code>delete</code> and <code>several</code>; <code>WriteReceipt</code> has
+  <code>parts</code>. The hash of a diff for one record is unchanged. <code>PolicyInput.operations()</code>
+  and <code>writes()</code>, and <code>operations</code>, <code>writes</code> in the input that OPA and Cedar see, tell a
+  policy what an action does. Invariants see each record in <code>Check.records</code>.</li>
+<li>The blast-radius caps count each record an action writes. The ledger has a new
+  <code>writes</code> column (migration <code>actions:5</code>).</li>
+<li>Slack and the approvals page show a delete with the values that will be gone, and
+  several writes as a numbered list.</li>
+</ul>
+<h3 id="a-ledger-that-shows-changes-made-afterwards">A ledger that shows changes made afterwards<a class="headerlink" href="#a-ledger-that-shows-changes-made-afterwards" title="Permanent link">&para;</a></h3>
+<ul>
+<li>With <code>HONEYGUIDE_LEDGER_KEY</code> in every process that writes actions, each stage entry of
+  the action ledger is linked into its tenant's hash chain (HMAC-SHA256 with that key) in
+  the same transaction. <code>HONEYGUIDE_LEDGER_CHAIN=on</code> makes a chain without a key, and
+  <code>ActionPlane(ledger_chain=LedgerChain(...))</code> sets it from code. The chain is off until
+  one of them turns it on.</li>
+<li><code>honeyguide ledger verify</code>, and <code>Ledger.verify()</code>, finds a stage entry or a link that
+  was changed, removed other than by a prune, or added by hand or by a process without
+  the chain, and exits with 1. <code>honeyguide ledger head</code> prints where each chain ends:
+  kept outside the database, those heads let <code>verify --heads FILE</code> find a chain that was
+  rebuilt or cut short since.</li>
+<li>A prune adds a link that names the actions it removed. A process without the chain
+  refuses to prune a tenant that has one, and a process with another key cannot add to
+  a chain, so its writes fail.</li>
+<li>Run <code>honeyguide db migrate</code>: it adds the chain's two tables. In a benchmark on a local
+  Postgres the chain added about 0.35 ms per stage entry, or 3 ms to a write of nine
+  entries.</li>
+</ul>
+<h3 id="workflows-as-tools-of-the-mcp-proxy">Workflows as tools of the MCP proxy<a class="headerlink" href="#workflows-as-tools-of-the-mcp-proxy" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>MCPProxy(app=build_app, workflows=[...])</code> offers workflows of your application to MCP
+  clients as tools, beside the tools of MCP servers or on their own. A call starts a
+  durable run for the caller and answers with the run's result when it ends within
+  <code>wait</code> seconds; otherwise with its run id, and the new <code>honeyguide_run_status</code> tool
+  tells the client later how it ended. The same call within <code>repeat_window</code> is the same
+  run, unless that run failed, stopped or was cancelled.</li>
+<li><code>WorkflowTool(workflow, name=, description=, fields=, version=)</code> names the tool and
+  the state fields a client may give, so that a client's model does not fill in fields
+  the workflow sets itself.</li>
+<li>The proxy executes the runs in its own process; <code>worker=False</code> leaves them to workers
+  of your own. <code>honeyguide mcp-proxy</code> serves such a proxy as it serves any other.</li>
+<li><code>Runtime.find(idempotency_key)</code> returns the run that was started with a key.</li>
+</ul>
+<h3 id="evals-on-live-traffic">Evals on live traffic<a class="headerlink" href="#evals-on-live-traffic" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>LiveEvals(name, checks=[...], sample=0.1)</code> scores a sample of the runs that end in
+  production with the checks of an eval suite. It is a target of a <code>WebhookDispatcher</code>,
+  which hands it each run that ends, from every worker. Which runs are in the sample
+  depends on the run id alone. <code>workflows=</code>, <code>statuses=</code>, <code>tenants=</code> and
+  <code>exclude_tenants=</code> narrow it down, runs tagged <code>no-eval</code> are never scored, and
+  <code>max_per_hour=</code> caps what judges cost.</li>
+<li>Checks see a run through <code>redact</code>, <code>Redactor.with_pii()</code> by default, so a judge's model
+  never sees e-mail addresses, phone numbers, US social security numbers or credentials,
+  and checks do not get the trace. Only the scores are kept, in the new table
+  <code>hg_eval_live_scores</code> (migration <code>evals:2</code>).</li>
+<li><code>live_summary(db, since=...)</code> and <code>honeyguide eval live</code> show the pass rate of each
+  workflow version with its confidence interval, each check, and the runs that failed.</li>
+<li>A check that cannot give a verdict, such as a judge whose model does not answer, is
+  tried twice more before it counts as failed.</li>
+<li><code>live.score_run(db, run_id)</code> scores one run now, for runs that ended before the
+  dispatcher started.</li>
+</ul>
+<h3 id="documentation">Documentation<a class="headerlink" href="#documentation" title="Permanent link">&para;</a></h3>
+<ul>
+<li>New sections in the guides for each feature above, and two new examples checked by the
+  test suite: <code>examples/write-back/merge_duplicates.py</code> (a delete with approval, a merge
+  of duplicate leads in one action, and a merge stopped halfway and compensated) and
+  <code>examples/mcp/workflow_tools.py</code> (a workflow offered to MCP clients as a tool).</li>
+</ul>
+<h3 id="fixes">Fixes<a class="headerlink" href="#fixes" title="Permanent link">&para;</a></h3>
+<ul>
+<li>Retrying a failed run made again the call with the highest number in the failed step.
+  When a node ran calls side by side and one failed after a call with a higher number had
+  finished, the retry failed again at once. A retry now makes again the call that failed
+  last.</li>
+</ul>
+<h2 id="020-2026-12-20">0.2.0 - 2026-12-20<a class="headerlink" href="#020-2026-12-20" title="Permanent link">&para;</a></h2>
+<p>Honeyguide in front of other programs: MCP clients, HTTP callers, Slack, webhooks and
+OpenTelemetry collectors, with every write still going through the action plane. Run
+<code>honeyguide db migrate</code> after upgrading: it adds the tables and indexes below.</p>
+<h3 id="mcp-tools-for-agents-and-a-governed-proxy-for-any-client">MCP: tools for agents, and a governed proxy for any client<a class="headerlink" href="#mcp-tools-for-agents-and-a-governed-proxy-for-any-client" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>MCPServer</code> (<code>honeyguide.actions.mcp</code>, extra <code>mcp</code>) connects to an MCP server over
+  stdio, streamable HTTP or a transport you give, and sorts its tools into reads and
+  writes from their annotations, with <code>reads</code>, <code>writes</code>, <code>exclude</code> and <code>risk</code> to correct
+  them. A tool without annotations is a write. A dropped connection is opened again in
+  the background.</li>
+<li>An agent gets the read tools as its tools, journaled and labelled with the server's
+  trust (<code>external</code> by default), and the write tools as actions named <code>&lt;server&gt;.&lt;tool&gt;</code>.</li>
+<li>A new write operation, the <em>call</em>: <code>Write.call(arguments)</code>, the <code>CallConnector</code>
+  protocol, and <code>WriteReceipt.output</code> with what the target answered. The plane governs a
+  call like any write but cannot read it back, so a call whose outcome is unknown ends as
+  <code>needs_human</code>. <a href="https://agncrow.github.io/honeyguide/rfcs/0001-action-contract/">RFC 0001</a>
+  describes it.</li>
+<li><code>MCPProxy</code> (<code>honeyguide.server.mcp_proxy</code>) serves the tools of MCP servers to any MCP
+  client, such as Claude Desktop, Claude Code or Cursor, as <code>&lt;server&gt;__&lt;tool&gt;</code>. Reads
+  pass through. A write is decided by policy, waits for a person when policy asks, and is
+  sent once: the same call from the same caller within <code>repeat_window</code> (10 minutes) is the
+  same action. What a caller read in the last <code>remember_reads</code> seconds counts in the
+  provenance of their next calls. A call that waits answers with its action id, and the
+  <code>honeyguide_action_status</code> tool tells how it ended.</li>
+<li><code>honeyguide mcp-proxy --proxy module:attribute</code> serves it over stdio, or over streamable
+  HTTP with <code>--http</code>, where every request needs an API key.</li>
+<li>The action plane's housekeeping leaves alone the actions its registry does not declare,
+  so an application and an MCP proxy can share a database. Before, a plane continued
+  every action in its database and set another application's approved actions aside as
+  invalid.</li>
+</ul>
+<h3 id="an-http-api-for-runs-and-approvals">An HTTP API for runs and approvals<a class="headerlink" href="#an-http-api-for-runs-and-approvals" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>api_app(runtime, plane=..., api_keys=[...])</code> (<code>honeyguide.server</code>) is an ASGI service
+  with no new dependency. Routes under <code>/v1</code> start, list, show, signal, cancel and retry
+  runs, publish events, give a run's journal as JSON or as server-sent events that resume
+  with <code>Last-Event-ID</code>, give its trace, and list, show and decide approval requests, with
+  <code>diff_hash</code> to make sure the change decided is the one shown.</li>
+<li><code>ApiKey</code> binds a key to a tenant and a principal; a front end's key (<code>acts_for_users</code>)
+  may name the signed-in person in <code>Honeyguide-User</code> and <code>Honeyguide-Roles</code>. Browser
+  requests from other sites are refused.</li>
+<li><code>WebhookDispatcher</code> tells other systems when a run ends and when an approval is asked
+  for, decided, expired or voided. It reads the database, so it sees every worker; it
+  records each delivery before sending it, signs it with HMAC-SHA256 over a timestamp and
+  the body (<code>verify_signature</code> checks it), and retries for about a day. Any number of
+  dispatchers can share a database, each keeping its own place per target.</li>
+<li><code>honeyguide serve</code> runs the service with uvicorn (extra <code>server</code>), with the key in
+  <code>HONEYGUIDE_API_KEY</code>, a worker in the same process with <code>--worker</code>, and the
+  application's <code>api_keys</code>, <code>webhooks</code>, <code>slack</code> and <code>targets</code> attributes.</li>
+</ul>
+<h3 id="approvals-in-slack-and-on-a-page">Approvals in Slack and on a page<a class="headerlink" href="#approvals-in-slack-and-on-a-page" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>SlackApprovals</code> posts each approval request to a channel, with the exact change, why a
+  person must decide, the agent's reason marked as not checked, and Approve and Reject
+  buttons. Presses are checked with the app's signing secret and decided as the person
+  <code>people</code> or <code>resolve</code> names, under the usual rules. The message changes when the
+  request is decided anywhere, expires or is voided.</li>
+<li><code>GET /inbox</code> serves a page where people decide what waits for them, signed in with a key
+  of their own or through a sign-in proxy. It sends a strict content security policy and
+  shows request contents as text only. <code>approvals_page=False</code> turns it off.</li>
+<li>The approval inbox leaves out requests the caller has already decided on.</li>
+</ul>
+<h3 id="keeping-data-only-as-long-as-needed">Keeping data only as long as needed<a class="headerlink" href="#keeping-data-only-as-long-as-needed" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>Runtime.prune</code>, <code>ActionPlane.prune</code> and <code>WebhookDispatcher.prune</code> delete runs, actions
+  and delivery records that ended before a time you give, in batches. A run that has not
+  ended is never deleted, nor is a run tagged <code>legal_hold</code> (<code>HOLD_TAG</code>), or the actions of
+  such a run, or an action that still needs a person.</li>
+<li><code>honeyguide prune --older-than 180d [--actions-older-than 730d]</code> shows what it would
+  delete and asks, or deletes with <code>--yes</code>; <code>--dry-run</code>, <code>--tenant</code>, <code>--workflow</code> and
+  <code>--keep-tag</code> narrow it. On Postgres the journal's append-only triggers let a delete
+  through only inside a transaction that opts in.</li>
+</ul>
+<h3 id="traces-to-opentelemetry">Traces to OpenTelemetry<a class="headerlink" href="#traces-to-opentelemetry" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>OtlpExporter</code> sends the trace of every run that ends over OTLP with HTTP and JSON. It
+  reads the standard <code>OTEL_EXPORTER_OTLP_*</code>, <code>OTEL_SERVICE_NAME</code>,
+  <code>OTEL_RESOURCE_ATTRIBUTES</code> and <code>OTEL_SDK_DISABLED</code> variables, and <code>honeyguide worker</code> and
+  <code>honeyguide serve</code> use it when an endpoint is set. A collector that is down gets the
+  traces later; one that refuses a trace is not asked again.</li>
+</ul>
+<h3 id="model-providers">Model providers<a class="headerlink" href="#model-providers" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>AnthropicProvider(platform="bedrock" | "bedrock-runtime" | "vertex", region=...,
+  project_id=...)</code> reaches Claude in Amazon Bedrock (the Messages API, or InvokeModel) and
+  on Vertex AI, with the platform's credentials. New extras <code>bedrock</code> and <code>vertex</code>. Where a
+  platform lacks server-side fallbacks, <code>inference_geo</code> or the Models API, the adapter says
+  so instead of sending a request that cannot work.</li>
+<li>Gemini through its OpenAI-compatible endpoint: <code>GEMINI_BASE_URL</code>, a <code>reasoning_effort</code>
+  model option, and the reasoning signatures Gemini attaches to tool calls kept and sent
+  back to the same model, without which Gemini 3 and later refuse the next turn.</li>
+<li>Live tests in <code>tests/live</code> call the Claude API, OpenAI, Gemini, Claude in Amazon Bedrock
+  and a Salesforce sandbox. They run only with <code>HONEYGUIDE_LIVE_TESTS=1</code> and the
+  service's keys, and every night in the Live APIs workflow with the repository's
+  secrets.</li>
+</ul>
+<h3 id="salesforce">Salesforce<a class="headerlink" href="#salesforce" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>SalesforceClientCredentials</code> gets access tokens with the OAuth 2.0 client credentials
+  flow, for one org (<code>SalesforceOrg</code>, or <code>SalesforceOrg.from_environment()</code> from
+  <code>SALESFORCE_DOMAIN</code>, <code>SALESFORCE_CLIENT_ID</code> and <code>SALESFORCE_CLIENT_SECRET</code>) or one org
+  per tenant. A token is kept until the org refuses it.</li>
+<li>A write that cannot get a credential, or whose org answers from an address that is not
+  https, now fails with the reason. Before, it ended with an unknown outcome, although
+  nothing had been sent.</li>
+</ul>
+<h3 id="documentation_1">Documentation<a class="headerlink" href="#documentation_1" title="Permanent link">&para;</a></h3>
+<ul>
+<li>New guides: <a href="https://agncrow.github.io/honeyguide/guides/mcp/">MCP servers and clients</a>,
+  <a href="https://agncrow.github.io/honeyguide/guides/server/">HTTP API and approvals</a>, and a
+  <a href="https://agncrow.github.io/honeyguide/architecture/compliance/">security and compliance mapping</a>
+  to the OWASP Top 10 for Agentic Applications and the EU AI Act. New examples in
+  <code>examples/mcp</code> and <code>examples/server</code>, checked by the test suite like the others.</li>
+</ul>
+<h2 id="012-2026-12-19">0.1.2 - 2026-12-19<a class="headerlink" href="#012-2026-12-19" title="Permanent link">&para;</a></h2>
+<h3 id="less-time-per-step">Less time per step<a class="headerlink" href="#less-time-per-step" title="Permanent link">&para;</a></h3>
+<p>On the load-test machine, the framework's time per step with 500 runs open fell from 209
+to 14 ms at the median, while the machine was 36% busy instead of 83%, and four workers
+with one Postgres database carried 307 runs a second with 1,000 runs open, where 0.1.1
+managed about 130 at most. The
+<a href="https://agncrow.github.io/honeyguide/deployment/load-tests/">load tests</a> page has the
+figures before and after.</p>
+<ul>
+<li>On Postgres, the writes that the runs of one worker make at the same moment share one
+  round trip and one commit. Each write still checks its own run's lease: a write whose
+  lease is gone, or whose value the database refuses, fails alone.</li>
+<li><code>run.started</code>, <code>superstep.started</code> and <code>node.started</code> are written with the run's next
+  write, or 50 ms later, and keep the time they happened. A run that ends writes its last
+  events and its result in one statement, and a checkpoint is one statement too.</li>
+<li>A statement outside a transaction is sent without <code>BEGIN</code> and <code>COMMIT</code>, and a
+  connection goes back to the pool without a reset of its session. Pass
+  <code>reset_connections=True</code> to <code>connect</code> if your own code uses <code>SET</code>, <code>LISTEN</code> or
+  session-level advisory locks on the same database.</li>
+<li><code>Database.fetch_many(sql, params)</code> runs a statement once for each set of parameters,
+  all or nothing, in one round trip on Postgres.</li>
+<li>Workers look at the queue about every 50 ms instead of every 500 ms, at slightly random
+  moments, and take at most 8 runs at each look (<code>claim_batch=</code>, <code>--claim-batch</code>), so
+  runs that start together spread over the workers instead of moving in step in one of
+  them. An idle worker thus looks at the queue about 20 times a second; in the load
+  tests, four idle workers kept 2% of a core of Postgres busy. <code>--poll-interval 0.5</code>
+  restores the old pace.</li>
+<li>A look at the queue counts the executing runs only of tenants that have a concurrency
+  limit. Runs whose worker died are looked for every 5 seconds or so, a sixth of the
+  lease, because that look reads every running run; they are then taken over a batch at
+  a time.</li>
+<li>A heartbeat locks a worker's runs in the order shared writes lock them, so the two
+  cannot deadlock.</li>
+<li>Smaller savings: SQL texts are converted once, the JSON schema of a model is built once
+  per class, and JSON values that are already plain are not walked again.</li>
+</ul>
+<h2 id="011-2026-12-19">0.1.1 - 2026-12-19<a class="headerlink" href="#011-2026-12-19" title="Permanent link">&para;</a></h2>
+<h3 id="a-durable-run-with-nothing-to-set-up">A durable run with nothing to set up<a class="headerlink" href="#a-durable-run-with-nothing-to-set-up" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>Runtime.open()</code> without a URL keeps runs in the SQLite file <code>honeyguide.db</code> in the
+  current folder, or in the database that <code>HONEYGUIDE_DATABASE_URL</code> names.</li>
+<li><code>Runtime.open()</code> creates or upgrades the tables of a SQLite database as it opens it.
+  A Postgres database is migrated when <code>migrate=True</code> is passed, and <code>migrate=False</code>
+  leaves SQLite alone.</li>
+<li><code>scope=</code> is optional in <code>start</code>, <code>run</code>, <code>list_runs</code>, <code>publish</code> and <code>schedule</code>. A run
+  started without one belongs to the tenant <code>default</code> and acts for the service principal
+  <code>system</code>. <code>RuntimeSettings(default_tenant=None)</code> makes the scope required.</li>
+<li>The command line uses <code>honeyguide.db</code> in the current folder when no database is named,
+  and the tenant <code>default</code> for <code>run</code>, <code>runs list</code> and the <code>approvals</code> commands when
+  <code>--tenant</code> is left out.</li>
+<li>A query on a database that was never migrated fails with an error that names the
+  missing table and says to run <code>honeyguide db migrate</code>.</li>
+<li>A workflow whose code changed without a new version is reported only while runs of
+  that version have not finished, so editing a workflow and running it again no longer
+  prints a warning.</li>
+</ul>
+<h3 id="documentation-and-examples">Documentation and examples<a class="headerlink" href="#documentation-and-examples" title="Permanent link">&para;</a></h3>
+<ul>
+<li>A crash demo, <code>examples/crash-demo/crash_demo.py</code>, that runs after
+  <code>pip install honeyguide</code> with no clone, database server or API key. A worker is
+  killed after the payments API made a refund and before its answer arrived; a second
+  worker finishes the run from the journal without calling the model again and without
+  refunding twice.</li>
+<li>Versioned documentation: a version of the site for each release and one for <code>main</code>,
+  with a version menu in the header. The addresses the site had before keep working.</li>
+<li>A <a href="https://agncrow.github.io/honeyguide/project/roadmap/">roadmap</a> page.</li>
+</ul>
+<h3 id="packaging">Packaging<a class="headerlink" href="#packaging" title="Permanent link">&para;</a></h3>
+<ul>
+<li>The PyPI page of every package has the Honeyguide logo, a longer description, install
+  commands, an example and links to its guide and API reference. The examples on the
+  pages of <code>honeyguide-core</code>, <code>honeyguide-runtime</code> and <code>honeyguide-actions</code> are complete
+  programs that need no server and no key.</li>
+<li>Project links on PyPI for the documentation, the API reference, the source, the
+  changelog, issues and the security policy, all in the repository or on its
+  documentation site.</li>
+<li>Summaries, keywords and classifiers that describe each package.</li>
+</ul>
+<h3 id="load-tests">Load tests<a class="headerlink" href="#load-tests" title="Permanent link">&para;</a></h3>
+<ul>
+<li>A load test in <code>scripts/loadtest/</code>: many runs at once on several worker processes and
+  one Postgres database, with scripted models that take a set time, workers killed on
+  request, and figures for throughput, latency, the framework's time per step and the
+  database. The results, up to 5,000 runs at once on one machine, are on the
+  <a href="https://agncrow.github.io/honeyguide/deployment/load-tests/">load tests</a> page.</li>
+</ul>
+<h3 id="fixes_1">Fixes<a class="headerlink" href="#fixes_1" title="Permanent link">&para;</a></h3>
+<ul>
+<li>A worker no longer stops a run without handing it back. A run claimed while the
+  worker's heartbeat was in flight could be taken for lost: the worker stopped executing
+  it but went on renewing its lease, so no other worker took it over and it stayed
+  <code>running</code>. A heartbeat now judges only the runs the worker held when it was sent, and
+  a worker hands back every run it stops.</li>
+<li>A run resumed on Postgres no longer fails with <code>NonDeterminismError</code> when a node builds
+  a string from a dict, for example with <code>json.dumps</code>. Postgres does not keep the order of
+  the keys in JSON, so the dict came back from the database with its keys in another
+  order. Nodes now get the state and the results of calls with the keys of every dict
+  sorted, the first time they run and after a resume.</li>
+<li>Checking a value against a JSON schema no longer raises when a keyword of the schema
+  has a value of the wrong shape, such as <code>"enum": null</code>. Such a keyword is ignored, as an
+  unknown keyword is.</li>
+</ul>
+<h2 id="010-2026-12-18">0.1.0 - 2026-12-18<a class="headerlink" href="#010-2026-12-18" title="Permanent link">&para;</a></h2>
+<p>The first release. Honeyguide is a framework for AI agents that change live systems:
+durable orchestration, safe actions, memory and retrieval, model routing, and
+evaluation, all on one runtime and one journal in Postgres.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>pip<span class="w"> </span>install<span class="w"> </span>honeyguide
+</code></pre></div>
+<ul>
+<li><a href="https://agncrow.github.io/honeyguide/">Documentation</a></li>
+<li><a href="https://agncrow.github.io/honeyguide/status/">Status</a>: what is in this release, what
+  is not, and the known limits</li>
+</ul>
+<h3 id="orchestration-and-durable-execution">Orchestration and durable execution<a class="headerlink" href="#orchestration-and-durable-execution" title="Permanent link">&para;</a></h3>
+<p>Packages <code>honeyguide-core</code> and <code>honeyguide-runtime</code>.</p>
+<ul>
+<li>Workflows as graphs over a typed state: function nodes, agents and subgraphs, joins,
+  conditional routing, fan-out over a list and typed handoffs.</li>
+<li>A journal in Postgres or SQLite with a checkpoint after every step. A run resumes
+  after its worker dies, and completed calls are not repeated.</li>
+<li>Timers, signals and approvals that pause a run without holding a worker.</li>
+<li>Workers with leases, fair claiming across tenants, budgets, triggers, schedules, and
+  several versions of a workflow side by side.</li>
+<li>Agents: a bounded loop of model calls and tool calls with validated arguments, typed
+  answers, and trust labels on everything that enters a model's context. A plain
+  function can be a tool; one that is not async runs in a worker thread.</li>
+<li><code>Agent.run</code> and <code>Agent.run_sync</code> run one agent on a text without a graph or a database
+  of your own, and return an <code>AgentResult</code> with the status, the typed output, the reason
+  when there is no answer, and the trace.</li>
+<li>Traces with OpenTelemetry spans, recorded replay, and forking a run at one call.</li>
+</ul>
+<h3 id="safe-actions">Safe actions<a class="headerlink" href="#safe-actions" title="Permanent link">&para;</a></h3>
+<p>Package <code>honeyguide-actions</code>.</p>
+<ul>
+<li>Typed actions with a field allowlist and a risk class. Every proposal is validated and
+  previewed as an exact field-level change.</li>
+<li>Policy in Python, Open Policy Agent or Cedar. It sees the change, its risk, how much
+  was changed recently and where the data behind the proposal came from.</li>
+<li>Approval of one exact change by a person, with quorums, delegation and timeouts.</li>
+<li>A ledger with idempotency keys, conditional writes, read-back verification and
+  reconciliation. A worker that dies during a write does not cause a second write.</li>
+<li>Kill switches, blast-radius caps, a rate limit, circuit breakers and shadow mode.</li>
+<li>A simulated CRM for tests and examples, and a connector for Salesforce's REST API.</li>
+</ul>
+<h3 id="memory-and-retrieval">Memory and retrieval<a class="headerlink" href="#memory-and-retrieval" title="Permanent link">&para;</a></h3>
+<p>Package <code>honeyguide-context</code>.</p>
+<ul>
+<li>Keyword and vector search merged into one ranking, on the same database as the
+  journal, with a token budget and an optional reranker.</li>
+<li>Filters for tenant, access list and trust inside the search, and row-level security on
+  Postgres.</li>
+<li>Writes to memory as governed proposals, with versions, a review queue and an audit
+  trail.</li>
+<li>Precomputed summaries, episodes, retention, and erasure of everything about one
+  person.</li>
+</ul>
+<h3 id="model-routing">Model routing<a class="headerlink" href="#model-routing" title="Permanent link">&para;</a></h3>
+<p>Package <code>honeyguide-routing</code>.</p>
+<ul>
+<li>A router over a catalog that you own: hard filters, then a score of quality, cost,
+  latency and reliability, with an explanation for every decision.</li>
+<li>Fallbacks, cool-downs, circuit breakers, hedging, budgets, cascades and caches.</li>
+<li>Adapters for the Claude API and for servers that speak the OpenAI chat format, in
+  process or as an HTTP gateway service.</li>
+<li>A model can be named by one string, <code>anthropic:&lt;model&gt;</code> or <code>openai:&lt;model&gt;</code>, in
+  <code>Agent(model=...)</code>, <code>Runtime(db, model=...)</code> and <code>Router.for_model(...)</code>.</li>
+</ul>
+<h3 id="evaluation-and-trace-debugging">Evaluation and trace debugging<a class="headerlink" href="#evaluation-and-trace-debugging" title="Permanent link">&para;</a></h3>
+<p>Package <code>honeyguide-evals</code>.</p>
+<ul>
+<li>Suites of cases in Python or YAML, run several times against a workflow, one model or
+  any function, with pass rates and confidence intervals.</li>
+<li>A baseline in the repository, and a gate for CI that refuses a change which makes a
+  case worse by more than chance explains.</li>
+<li>Recorded runs as cases, a model as a judge with calibration, a review queue for
+  people, and helpers that plant injected instructions.</li>
+<li>HTML pages for the result of a suite, one run, and two runs side by side.</li>
+</ul>
+<h3 id="also-in-this-release">Also in this release<a class="headerlink" href="#also-in-this-release" title="Permanent link">&para;</a></h3>
+<ul>
+<li>The <code>honeyguide</code> command line, in the package <code>honeyguide</code>: tables, runs, workers,
+  signals, approvals, kill switches, traces, replay and eval suites.</li>
+<li>Tools for tests: a scripted model, a fake clock, crash points that can kill a real
+  process, and pytest fixtures.</li>
+<li>A reference application in <code>examples/lead-assignment</code>: lead assignment against a
+  simulated CRM.</li>
+<li>Five RFCs that fix the record contracts.</li>
+<li>Documentation with a quickstart, a first agent for a scripted model, Claude, OpenAI
+  and a model on your own machine, tutorials with a learning path, guides for each area
+  and for model providers, the architecture with its reliability guarantees, security
+  model and trade-offs, deployment, a gallery of examples whose output is checked in CI,
+  and published pages of real runs.</li>
+</ul>
+<h3 id="install">Install<a class="headerlink" href="#install" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>pip<span class="w"> </span>install<span class="w"> </span>honeyguide<span class="w">              </span><span class="c1"># every package and the honeyguide command</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"honeyguide[postgres]"</span><span class="w">  </span><span class="c1"># with the Postgres driver</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"honeyguide[all]"</span><span class="w">       </span><span class="c1"># with Postgres, Cedar and the Claude SDK</span>
+</code></pre></div>
+<p>Each area is also a package of its own: <code>honeyguide-core</code>, <code>honeyguide-runtime</code>,
+<code>honeyguide-actions</code>, <code>honeyguide-context</code>, <code>honeyguide-routing</code> and <code>honeyguide-evals</code>.
+The wheels are attached to this release too.</p>
+<p>Honeyguide needs Python 3.11 or newer. It is tested on Linux, on Python 3.11 and 3.13, on
+SQLite and on Postgres 16 with pgvector.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+  <script>var tabs=__md_get("__tabs");if(Array.isArray(tabs))e:for(var set of document.querySelectorAll(".tabbed-set")){var labels=set.querySelector(".tabbed-labels");for(var tab of tabs)for(var label of labels.getElementsByTagName("label"))if(label.innerText.trim()===tab){var input=document.getElementById(label.htmlFor);input.checked=!0;continue e}}</script>
+
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../faq/" class="md-footer__link md-footer__link--prev" aria-label="Previous: FAQ">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                FAQ
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../help/" class="md-footer__link md-footer__link--next" aria-label="Next: Help and contributing">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Help and contributing
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Copyright &copy; 2026 agncrow. Licensed under either of the MIT licence or the Apache licence, version 2.0.
+    </div>
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+        
+<div class="md-social">
+  
+    
+    
+    
+    
+    <a href="https://github.com/agncrow/honeyguide" target="_blank" rel="noopener" title="Honeyguide on GitHub" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+    </a>
+  
+    
+    
+    
+    
+    <a href="https://pypi.org/project/honeyguide/" target="_blank" rel="noopener" title="Honeyguide on PyPI" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.8 200.5c-7.7-30.9-22.3-54.2-53.4-54.2h-40.1v47.4c0 36.8-31.2 67.8-66.8 67.8H172.7c-29.2 0-53.4 25-53.4 54.3v101.8c0 29 25.2 46 53.4 54.3 33.8 9.9 66.3 11.7 106.8 0 26.9-7.8 53.4-23.5 53.4-54.3v-40.7H226.2v-13.6h160.2c31.1 0 42.6-21.7 53.4-54.2 11.2-33.5 10.7-65.7 0-108.6M286.2 444.7a20.4 20.4 0 1 1 0-40.7 20.4 20.4 0 1 1 0 40.7M167.8 248.1h106.8c29.7 0 53.4-24.5 53.4-54.3V91.9c0-29-24.4-50.7-53.4-55.6-35.8-5.9-74.7-5.6-106.8.1-45.2 8-53.4 24.7-53.4 55.6v40.7h106.9v13.6h-147c-31.1 0-58.3 18.7-66.8 54.2-9.8 40.7-10.2 66.1 0 108.6 7.6 31.6 25.7 54.2 56.8 54.2H101v-48.8c0-35.3 30.5-66.4 66.8-66.4m-6.6-183.4a20.4 20.4 0 1 1 0 40.8 20.4 20.4 0 1 1 0-40.8"/></svg>
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.tabs", "navigation.sections", "navigation.indexes", "navigation.path", "navigation.top", "navigation.footer", "content.action.view", "content.code.annotate", "content.code.copy", "content.tabs.link", "search.highlight", "search.suggest", "toc.follow"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"alias": true, "default": "latest", "provider": "mike"}}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>

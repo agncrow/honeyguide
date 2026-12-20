@@ -1,0 +1,33 @@
+{
+  "schema_version": "honeyguide.action/v1",
+  "action": "lead.assign_owner",
+  "params": {
+    "lead_id": "L2",
+    "owner_id": "u1"
+  },
+  "rationale": "Ada covers EMEA.",
+  "evidence": [],
+  "provenance": {
+    "labels": [
+      {
+        "source": "crm:Lead/L2#Region",
+        "trust": 2,
+        "constrained": false,
+        "flags": []
+      },
+      {
+        "source": "crm:Lead/L2#Status",
+        "trust": 2,
+        "constrained": false,
+        "flags": []
+      },
+      {
+        "source": "input",
+        "trust": 1,
+        "constrained": false,
+        "flags": []
+      }
+    ]
+  },
+  "proposed_by": "assign"
+}

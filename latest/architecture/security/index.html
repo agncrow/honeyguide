@@ -10,7 +10,7 @@
       
       
       
-        <link rel="canonical" href="https://agncrow.github.io/honeyguide/0.2/architecture/security/">
+        <link rel="canonical" href="https://agncrow.github.io/honeyguide/0.3/architecture/security/">
       
       
         <link rel="prev" href="../guarantees/">
@@ -3507,12 +3507,17 @@ does enforce for tools:</p>
 <td>Conditional write</td>
 <td>The target refuses the write if the record changed since the preview. The plane reads the record back to verify, and finds out what happened before it tries again.</td>
 </tr>
+<tr>
+<td>Hash chain</td>
+<td>Optional. Every stage entry of the ledger is linked into a hash chain per tenant, with a key kept outside the database, so <a href="../../guides/commands/#ledger"><code>honeyguide ledger verify</code></a> finds an entry changed, removed or added afterwards.</td>
+</tr>
 </tbody>
 </table>
 <p>The default policy, <code>default_policy()</code>:</p>
 <ul>
 <li>denies critical actions;</li>
 <li>asks a person for high-risk actions;</li>
+<li>asks a person for every delete;</li>
 <li>asks a person when the data behind the change was flagged as a suspected injection;</li>
 <li>asks a person for medium-risk actions influenced by free text from outside the tenant;</li>
 <li>allows everything else.</li>
@@ -3587,6 +3592,13 @@ the public network.</p>
 tool results, records read from systems of record, retrieved memory. Call inputs,
 including prompts, are recorded too unless <code>RuntimeSettings(journal_inputs=False)</code> keeps
 only their hashes. Protect the database like the systems the data came from.</p>
+<p><strong>What models see.</strong> With <a href="../../guides/agents/#hooks-around-model-calls"><code>RedactPII</code></a>
+among the runtime's model hooks, e-mail addresses, phone numbers and US social security
+numbers are replaced with placeholders before a request leaves the process, so model
+providers do not get them, and neither does the journal's record of model calls. The
+answer gets the values back, so the state, tool calls and proposed actions still hold
+them. The patterns find what they describe: names and street addresses in free text are
+not found.</p>
 <ul>
 <li>The journal is append-only. Only <a href="../../guides/commands/#prune"><code>honeyguide prune</code></a>
   deletes it, for runs that ended before the time you give, and nothing prunes it on its
