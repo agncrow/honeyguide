@@ -14,6 +14,7 @@ from honeyguide.core.db import applied_versions, migrate
 from honeyguide.evals import EVALS_MIGRATIONS
 from honeyguide.routing import ROUTING_MIGRATIONS
 from honeyguide.runtime import RUNTIME_MIGRATIONS
+from honeyguide.server.schema import SERVER_MIGRATIONS
 
 from .common import database_options, handled, open_database, say
 
@@ -46,6 +47,7 @@ def migrate_command(db_url: str | None, db_schema: str | None, simulated_crm: bo
         CONTEXT_MIGRATIONS,
         ROUTING_MIGRATIONS,
         EVALS_MIGRATIONS,
+        SERVER_MIGRATIONS,
     ]
     if simulated_crm:
         sets.append(SIMCRM_MIGRATIONS)

@@ -149,5 +149,13 @@ RUNTIME_MIGRATIONS = MigrationSet(
                 """,
             ),
         ),
+        Migration(
+            version=2,
+            name="ended_runs",
+            statements=(
+                # Finding the runs that ended since a moment: webhooks and retention.
+                "CREATE INDEX IF NOT EXISTS hg_runs_ended ON hg_runs (ended_at)",
+            ),
+        ),
     ),
 )

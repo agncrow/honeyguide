@@ -1,0 +1,397 @@
+"""Runs, run events and approvals over HTTP, on the lead-assignment example.
+
+The service is driven in process through httpx's ASGI transport, so nothing listens on a
+port. Runs are executed by draining the queue in the test, as a worker would.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import signal
+import socket
+import subprocess
+import sys
+import time
+from collections.abc import AsyncIterator
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+
+from honeyguide.core.clock import FakeClock
+from honeyguide.core.errors import ConfigurationError
+from honeyguide.core.provenance import Provenance, TrustLevel
+from honeyguide.server import ApiKey, api_app
+from lead_assignment.app import App, build_app
+from lead_assignment.data import seed
+
+KEY = "key-for-acme-0123456789"
+FRONT_END = "key-for-the-approvals-page-0123"
+OTHER = "key-for-globex-0123456789"
+WORKFLOW = "lead-assignment"
+
+
+@pytest.fixture
+async def app() -> AsyncIterator[App]:
+    built = await build_app("sqlite://", clock=FakeClock())
+    await seed(built.crm, built.memory, "acme")
+    try:
+        yield built
+    finally:
+        await built.close()
+
+
+@pytest.fixture
+async def client(app: App) -> AsyncIterator[httpx.AsyncClient]:
+    service = api_app(
+        app.runtime,
+        plane=app.plane,
+        api_keys=[
+            ApiKey(KEY, tenant="acme"),
+            ApiKey(FRONT_END, tenant="acme", principal="approvals-page", acts_for_users=True),
+            ApiKey(OTHER, tenant="globex"),
+        ],
+    )
+    service._poll_interval = 0.01
+    transport = httpx.ASGITransport(app=service)
+    async with httpx.AsyncClient(
+        transport=transport, base_url="http://honeyguide.test", headers={"authorization": f"Bearer {KEY}"}
+    ) as http:
+        yield http
+
+
+def as_dana() -> dict[str, str]:
+    return {"authorization": f"Bearer {FRONT_END}", "honeyguide-user": "dana", "honeyguide-roles": "approver"}
+
+
+async def start(client: httpx.AsyncClient, lead_id: str, **extra: Any) -> dict[str, Any]:
+    response = await client.post(
+        "/v1/runs", json={"workflow": WORKFLOW, "input": {"lead_id": lead_id}, **extra}
+    )
+    assert response.status_code == 201, response.text
+    body: dict[str, Any] = response.json()
+    return body
+
+
+def sse(text: str) -> list[dict[str, Any]]:
+    """Server-sent events as dictionaries with their id, event and parsed data."""
+    events = []
+    for block in text.strip().split("\n\n"):
+        fields: dict[str, Any] = {}
+        for line in block.splitlines():
+            if line.startswith(":"):
+                continue
+            name, _, value = line.partition(": ")
+            fields[name] = json.loads(value) if name == "data" else value
+        if fields:
+            events.append(fields)
+    return events
+
+
+# -- keys and tenants ------------------------------------------------------------------------------
+
+
+async def test_the_health_check_needs_no_key_and_everything_else_does(client: httpx.AsyncClient) -> None:
+    assert (await client.get("/v1/health", headers={"authorization": ""})).json() == {"status": "ok"}
+
+    missing = await client.get("/v1/runs", headers={"authorization": ""})
+    assert missing.status_code == 401
+    assert missing.headers["www-authenticate"] == "Bearer"
+    assert missing.json()["error"]["type"] == "unauthorized"
+    assert (await client.get("/v1/runs", headers={"authorization": "Bearer wrong"})).status_code == 401
+    assert (await client.get("/v1/nothing")).status_code == 404
+    wrong_method = await client.delete("/v1/runs")
+    assert wrong_method.status_code == 405
+    assert wrong_method.headers["allow"] == "GET, POST"
+
+
+async def test_a_key_keeps_its_tenant_and_only_a_front_end_may_name_a_user(app: App) -> None:
+    service = api_app(
+        app.runtime,
+        api_keys=[ApiKey(KEY, tenant="acme"), ApiKey(OTHER, tenant=None, principal="admin")],
+    )
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=service), base_url="http://t") as http:
+        acme = {"authorization": f"Bearer {KEY}"}
+        assert (await http.get("/v1/runs", headers={**acme, "honeyguide-tenant": "acme"})).status_code == 200
+        other = await http.get("/v1/runs", headers={**acme, "honeyguide-tenant": "globex"})
+        assert other.status_code == 403
+        user = await http.get("/v1/runs", headers={**acme, "honeyguide-user": "dana"})
+        assert (user.status_code, user.json()["error"]["message"]) == (403, "this key may not act for a user")
+
+        any_tenant = {"authorization": f"Bearer {OTHER}"}
+        assert (await http.get("/v1/runs", headers=any_tenant)).status_code == 400
+        assert (await http.get("/v1/runs", headers={**any_tenant, "honeyguide-tenant": "globex"})).json() == {
+            "runs": []
+        }
+
+    with pytest.raises(ConfigurationError, match="at least one API key"):
+        api_app(app.runtime)
+    with pytest.raises(ConfigurationError, match="the same"):
+        api_app(app.runtime, api_keys=[KEY, KEY])
+    anonymous = api_app(app.runtime, allow_anonymous=True)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=anonymous), base_url="http://t") as http:
+        assert (await http.get("/v1/runs")).json() == {"runs": []}
+
+
+# -- runs ------------------------------------------------------------------------------------------
+
+
+async def test_a_run_is_started_executed_and_shown_to_its_own_tenant_only(
+    app: App, client: httpx.AsyncClient
+) -> None:
+    run = await start(client, "L-1001", tags={"source": "api"})
+    assert (run["status"], run["tenant_id"], run["principal"]["id"]) == ("queued", "acme", "api")
+    assert run["tags"] == {"source": "api"}
+
+    await app.runtime.drain()
+
+    shown = (await client.get(f"/v1/runs/{run['run_id']}")).json()
+    assert shown["status"] == "completed"
+    assert shown["result"]["owner_id"] == "ada"
+    listed = (await client.get("/v1/runs", params={"status": "completed"})).json()["runs"]
+    assert [item["run_id"] for item in listed] == [run["run_id"]]
+    assert (await client.get("/v1/runs", params={"status": "queued"})).json() == {"runs": []}
+    assert (await client.get("/v1/runs", params={"status": "sleeping"})).status_code == 400
+    assert (await client.get("/v1/runs", params={"limit": "0"})).status_code == 400
+
+    globex = {"authorization": f"Bearer {OTHER}"}
+    hidden = await client.get(f"/v1/runs/{run['run_id']}", headers=globex)
+    assert (hidden.status_code, hidden.json()["error"]["type"]) == (404, "not_found")
+    assert (await client.get("/v1/runs", headers=globex)).json() == {"runs": []}
+    assert (await client.get(f"/v1/runs/{run['run_id']}/events", headers=globex)).status_code == 404
+
+
+async def test_one_idempotency_key_gives_one_run(client: httpx.AsyncClient) -> None:
+    first = await start(client, "L-1002", idempotency_key="lead:L-1002")
+    again = await client.post(
+        "/v1/runs",
+        json={"workflow": WORKFLOW, "input": {"lead_id": "L-1002"}},
+        headers={"idempotency-key": "lead:L-1002"},
+    )
+    assert again.json()["run_id"] == first["run_id"]
+    assert len((await client.get("/v1/runs")).json()["runs"]) == 1
+
+
+async def test_input_is_the_callers_own_unless_it_says_it_came_from_outside(
+    app: App, client: httpx.AsyncClient
+) -> None:
+    user = await start(client, "L-1001")
+    external = await start(client, "L-1002", input_trust="external")
+    trust = {}
+    for run in (external, user):
+        stored = await app.runtime.store.get_run(run["run_id"])
+        trust[run["run_id"]] = Provenance.model_validate(stored.checkpoint.taint["lead_id"]).min_trust
+    assert trust == {user["run_id"]: TrustLevel.USER, external["run_id"]: TrustLevel.EXTERNAL}
+
+
+async def test_requests_that_cannot_start_a_run_say_why(client: httpx.AsyncClient) -> None:
+    unknown = await client.post("/v1/runs", json={"workflow": "nope"})
+    assert (unknown.status_code, unknown.json()["error"]["type"]) == (404, "not_found")
+    bad_input = await client.post("/v1/runs", json={"workflow": WORKFLOW, "input": {"lead": 1}})
+    assert (bad_input.status_code, bad_input.json()["error"]["type"]) == (422, "invalid_input")
+    extra = await client.post("/v1/runs", json={"workflow": WORKFLOW, "colour": "blue"})
+    assert extra.status_code == 422
+    assert "colour" in extra.json()["error"]["message"]
+    not_json = await client.post("/v1/runs", content=b"{nope", headers={"content-type": "application/json"})
+    assert (not_json.status_code, not_json.json()["error"]["message"]) == (400, "the body is not JSON")
+    a_list = await client.post("/v1/runs", json=[1, 2])
+    assert a_list.status_code == 400
+
+
+async def test_a_runs_events_come_as_json_and_as_a_stream(app: App, client: httpx.AsyncClient) -> None:
+    run = await start(client, "L-1001")
+    run_id = run["run_id"]
+
+    # The stream is opened before the run executes and follows it to the end.
+    stream, _ = await asyncio.gather(
+        client.get(f"/v1/runs/{run_id}/events", headers={"accept": "text/event-stream"}),
+        app.runtime.drain(),
+    )
+    assert stream.headers["content-type"] == "text/event-stream"
+    events = sse(stream.text)
+    assert events[0]["event"] == "run.created"
+    assert events[-1]["event"] == "end"
+    assert events[-1]["data"]["status"] == "completed"
+    seqs = [int(event["id"]) for event in events[:-1]]
+    assert seqs == sorted(seqs) and len(set(seqs)) == len(seqs)
+    assert events[-2]["event"] == "run.completed"
+
+    listed = (await client.get(f"/v1/runs/{run_id}/events")).json()
+    assert listed["status"] == "completed"
+    assert [event["seq"] for event in listed["events"]] == seqs
+    tail = (await client.get(f"/v1/runs/{run_id}/events", params={"after": seqs[-3]})).json()["events"]
+    assert [event["seq"] for event in tail] == seqs[-2:]
+
+    # A broken stream resumes after the last event it received.
+    resumed = await client.get(
+        f"/v1/runs/{run_id}/events", headers={"accept": "text/event-stream", "last-event-id": str(seqs[-2])}
+    )
+    assert [event.get("id") for event in sse(resumed.text)] == [str(seqs[-1]), None]
+
+    trace = (await client.get(f"/v1/runs/{run_id}/trace")).json()
+    assert trace["run"]["run_id"] == run_id
+    assert len(trace["events"]) == len(seqs)
+
+
+async def test_runs_are_signalled_cancelled_and_retried(app: App, client: httpx.AsyncClient) -> None:
+    queued = await start(client, "L-1001")
+    cancelled = await client.post(f"/v1/runs/{queued['run_id']}/cancel")
+    assert cancelled.json() == {"cancelled": True}
+    await app.runtime.drain()
+    assert (await client.get(f"/v1/runs/{queued['run_id']}")).json()["status"] == "cancelled"
+
+    signal = await client.post(f"/v1/runs/{queued['run_id']}/signals", json={"name": "nudge"})
+    assert signal.json() == {"delivered": False}, "the run has ended"
+    assert (await client.post(f"/v1/runs/{queued['run_id']}/retry")).json() == {"requeued": False}
+    assert (await client.post("/v1/runs/run_missing/cancel")).status_code == 404
+    assert (await client.post(f"/v1/runs/{queued['run_id']}/signals", json={})).status_code == 422
+
+
+async def test_an_application_event_starts_the_workflows_that_listen_once(
+    app: App, client: httpx.AsyncClient
+) -> None:
+    app.runtime.on_event("lead.created", WORKFLOW)
+    body = {"payload": {"lead_id": "L-1002"}, "dedupe_key": "crm-event-7"}
+    first = (await client.post("/v1/events/lead.created", json=body)).json()["runs"]
+    again = (await client.post("/v1/events/lead.created", json=body)).json()["runs"]
+    assert len(first) == 1
+    assert again[0]["run_id"] == first[0]["run_id"]
+    assert first[0]["tags"] == {"trigger": "event:lead.created"}
+    assert (await client.post("/v1/events/nobody.listens", json={})).json() == {"runs": []}
+
+
+# -- approvals -------------------------------------------------------------------------------------
+
+
+async def test_a_person_approves_the_exact_change_and_rejects_the_next(
+    app: App, client: httpx.AsyncClient
+) -> None:
+    run = await start(client, "L-1005")
+    await app.runtime.drain()
+    assert (await client.get(f"/v1/runs/{run['run_id']}")).json()["status"] == "waiting"
+
+    (pending,) = (await client.get("/v1/approvals")).json()["approvals"]
+    assert pending["action"] == "lead.set_qualification"
+    assert pending["risk"] == "low"
+    assert pending["remaining"] == 1
+    assert pending["diff"]["operation"] == "update"
+    # The service key may not decide; the person signed in to the front end may.
+    assert (await client.get("/v1/approvals/inbox")).json() == {"approvals": []}
+    inbox = (await client.get("/v1/approvals/inbox", headers=as_dana())).json()["approvals"]
+    assert [request["approval_id"] for request in inbox] == [pending["approval_id"]]
+    refused = await client.post(f"/v1/approvals/{pending['approval_id']}/approve", json={})
+    assert (refused.status_code, refused.json()["error"]["type"]) == (403, "forbidden")
+
+    url = f"/v1/approvals/{pending['approval_id']}/approve"
+    stale = await client.post(url, json={"diff_hash": "0" * 64}, headers=as_dana())
+    assert (stale.status_code, stale.json()["error"]["type"]) == (409, "conflict")
+    approved = await client.post(
+        url, json={"diff_hash": pending["diff_hash"], "comment": "checked"}, headers=as_dana()
+    )
+    assert approved.status_code == 200, approved.text
+    assert approved.json()["status"] == "approved"
+    assert approved.json()["decisions"][0]["approver"] == "dana"
+    twice = await client.post(url, json={}, headers=as_dana())
+    assert (twice.status_code, twice.json()["error"]["message"]) == (409, "the request is already approved")
+
+    await app.runtime.drain()
+    (second,) = (await client.get("/v1/approvals")).json()["approvals"]
+    assert second["action"] == "lead.assign_owner"
+    rejected = await client.post(
+        f"/v1/approvals/{second['approval_id']}/reject", json={"comment": "not now"}, headers=as_dana()
+    )
+    assert rejected.json()["status"] == "rejected"
+    await app.runtime.drain()
+
+    final = (await client.get(f"/v1/runs/{run['run_id']}")).json()
+    assert final["status"] == "completed"
+    assert final["result"]["outcome"] == "unassigned"
+    everything = (await client.get("/v1/approvals", params={"status": "all"})).json()["approvals"]
+    assert {request["action"]: request["status"] for request in everything} == {
+        "lead.set_qualification": "approved",
+        "lead.assign_owner": "rejected",
+    }
+    shown = (await client.get(f"/v1/approvals/{second['approval_id']}")).json()
+    assert shown["decisions"][0]["comment"] == "not now"
+    globex = {"authorization": f"Bearer {OTHER}"}
+    assert (await client.get(f"/v1/approvals/{second['approval_id']}", headers=globex)).status_code == 404
+    assert (await client.get("/v1/approvals", params={"status": "maybe"})).status_code == 400
+
+
+# -- honeyguide serve ------------------------------------------------------------------------------
+
+
+def _free_port() -> int:
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return int(probe.getsockname()[1])
+
+
+def test_honeyguide_serve_answers_on_a_port_and_executes_runs_with_worker(tmp_path: Path) -> None:
+    from lead_assignment.__main__ import main as demo
+
+    url = f"sqlite:///{tmp_path / 'leads.db'}"
+    asyncio.run(demo(url, seed_only=True))
+    port = _free_port()
+    env = {
+        **os.environ,
+        "HONEYGUIDE_API_KEY": KEY,
+        "HONEYGUIDE_DATABASE_URL": url,
+        "HONEYGUIDE_APP": "lead_assignment.app:build_app",
+    }
+    command = [
+        sys.executable,
+        "-m",
+        "honeyguide.cli.main",
+        "serve",
+        "--port",
+        str(port),
+        "--tenant",
+        "acme",
+        "--worker",
+    ]
+    process = subprocess.Popen(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    base = f"http://127.0.0.1:{port}"
+    headers = {"authorization": f"Bearer {KEY}"}
+    try:
+        deadline = time.monotonic() + 30
+        while True:
+            try:
+                if httpx.get(f"{base}/v1/health", timeout=1).status_code == 200:
+                    break
+            except httpx.TransportError:
+                pass
+            assert process.poll() is None, process.communicate()[0]
+            assert time.monotonic() < deadline, "the service did not start"
+            time.sleep(0.1)
+        started = httpx.post(
+            f"{base}/v1/runs", json={"workflow": WORKFLOW, "input": {"lead_id": "L-1001"}}, headers=headers
+        )
+        assert started.status_code == 201, started.text
+        run_id = started.json()["run_id"]
+        while (
+            status := httpx.get(f"{base}/v1/runs/{run_id}", headers=headers).json()["status"]
+        ) != "completed":
+            assert status in ("queued", "running"), status
+            assert time.monotonic() < deadline, "the run did not finish"
+            time.sleep(0.1)
+        assert httpx.get(f"{base}/v1/runs", headers={"authorization": "Bearer nope"}).status_code == 401
+    finally:
+        process.send_signal(signal.SIGINT)
+        output = process.communicate(timeout=30)[0]
+    assert process.returncode == 0, output
+    assert f"serving lead-assignment for tenant acme on http://127.0.0.1:{port}" in output
+    assert output.rstrip().endswith("stopped")
+
+
+def test_honeyguide_serve_needs_a_key(tmp_path: Path) -> None:
+    from click.testing import CliRunner
+
+    from honeyguide.cli.main import cli
+
+    result = CliRunner().invoke(cli, ["serve"], env={"HONEYGUIDE_API_KEY": ""})
+    assert result.exit_code == 2
+    assert "set HONEYGUIDE_API_KEY" in result.output

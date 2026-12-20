@@ -687,24 +687,27 @@ def test_db_migrate_creates_the_tables_once(project: Project, database: list[str
     with_crm = project.run("db", "migrate", *database, "--simulated-crm")
 
     assert first.output.splitlines() == [
-        "applied 7 migrations:",
+        "applied 10 migrations:",
         "  core:1:controls",
         "  core:2:model_quality",
         "  runtime:1:runs_and_journal",
+        "  runtime:2:ended_runs",
         "  actions:1:ledger_and_approvals",
+        "  actions:2:approval_events",
         "  context:1:memory",
         "  routing:1:spend",
         "  evals:1:reviews",
-        "in place: core 2, runtime 1, actions 1, context 1, routing 1, evals 1",
+        "  server:1:webhooks",
+        "in place: core 2, runtime 2, actions 2, context 1, routing 1, evals 1, server 1",
     ]
     assert again.output.splitlines() == [
         "the database is up to date",
-        "in place: core 2, runtime 1, actions 1, context 1, routing 1, evals 1",
+        "in place: core 2, runtime 2, actions 2, context 1, routing 1, evals 1, server 1",
     ]
     assert with_crm.output.splitlines() == [
         "applied 1 migration:",
         "  simcrm:1:simulated_crm",
-        "in place: core 2, runtime 1, actions 1, context 1, routing 1, evals 1, simcrm 1",
+        "in place: core 2, runtime 2, actions 2, context 1, routing 1, evals 1, server 1, simcrm 1",
     ]
 
 
@@ -712,7 +715,7 @@ def test_the_database_can_be_named_in_the_environment(project: Project, database
     names = {"--db": "HONEYGUIDE_DATABASE_URL", "--schema": "HONEYGUIDE_DATABASE_SCHEMA"}
     env = {names[option]: value for option, value in zip(database[::2], database[1::2], strict=True)}
 
-    assert project.run("db", "migrate", env=env).output.startswith("applied 7 migrations:")
+    assert project.run("db", "migrate", env=env).output.startswith("applied 10 migrations:")
     assert project.run("eval", "reviews", "list", env=env).output.strip() == "no reviews wait for a person"
 
 
@@ -726,7 +729,7 @@ def test_without_a_database_named_a_command_uses_the_file_in_the_working_folder(
     assert not project.file("honeyguide.db").exists()
 
     # Setting the database up creates the file, the one Runtime.open() uses when it is given no database.
-    assert project.run("db", "migrate").output.startswith("applied 7 migrations:")
+    assert project.run("db", "migrate").output.startswith("applied 10 migrations:")
     assert project.file("honeyguide.db").is_file()
     assert project.run("eval", "reviews", "list").output.strip() == "no reviews wait for a person"
     assert project.run("runs", "list").output.strip() == "no runs"

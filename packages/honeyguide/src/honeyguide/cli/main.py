@@ -8,6 +8,7 @@ from .database import db_group
 from .evals import eval_group
 from .ops import approvals_group, kill_switch_group
 from .runs import replay_command, run_command, runs_group, signal_command, worker_command
+from .serve import serve_command
 from .traces import trace_group
 
 
@@ -22,6 +23,7 @@ for command in (
     runs_group,
     signal_command,
     worker_command,
+    serve_command,
     approvals_group,
     kill_switch_group,
     replay_command,

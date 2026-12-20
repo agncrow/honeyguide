@@ -812,6 +812,7 @@ all = [
     { name = "honeyguide-actions", extra = ["cedar", "mcp"] },
     { name = "honeyguide-core", extra = ["postgres"] },
     { name = "honeyguide-routing", extra = ["anthropic"] },
+    { name = "uvicorn" },
 ]
 anthropic = [
     { name = "honeyguide-routing", extra = ["anthropic"] },
@@ -825,11 +826,14 @@ mcp = [
 postgres = [
     { name = "honeyguide-core", extra = ["postgres"] },
 ]
+server = [
+    { name = "uvicorn" },
+]
 
 [package.metadata]
 requires-dist = [
     { name = "click", specifier = ">=8.1" },
-    { name = "honeyguide", extras = ["postgres", "cedar", "anthropic", "mcp"], marker = "extra == 'all'", editable = "packages/honeyguide" },
+    { name = "honeyguide", extras = ["postgres", "cedar", "anthropic", "mcp", "server"], marker = "extra == 'all'", editable = "packages/honeyguide" },
     { name = "honeyguide-actions", editable = "packages/honeyguide-actions" },
     { name = "honeyguide-actions", extras = ["cedar"], marker = "extra == 'cedar'", editable = "packages/honeyguide-actions" },
     { name = "honeyguide-actions", extras = ["mcp"], marker = "extra == 'mcp'", editable = "packages/honeyguide-actions" },
@@ -840,8 +844,9 @@ requires-dist = [
     { name = "honeyguide-routing", editable = "packages/honeyguide-routing" },
     { name = "honeyguide-routing", extras = ["anthropic"], marker = "extra == 'anthropic'", editable = "packages/honeyguide-routing" },
     { name = "honeyguide-runtime", editable = "packages/honeyguide-runtime" },
+    { name = "uvicorn", marker = "extra == 'server'", specifier = ">=0.32" },
 ]
-provides-extras = ["postgres", "cedar", "anthropic", "mcp", "all"]
+provides-extras = ["postgres", "cedar", "anthropic", "mcp", "server", "all"]
 
 [[package]]
 name = "honeyguide-actions"
@@ -1006,7 +1011,7 @@ source = { virtual = "." }
 [package.dev-dependencies]
 dev = [
     { name = "asyncpg-stubs" },
-    { name = "honeyguide", extra = ["anthropic", "cedar", "mcp", "postgres"] },
+    { name = "honeyguide", extra = ["anthropic", "cedar", "mcp", "postgres", "server"] },
     { name = "honeyguide-example-lead-assignment" },
     { name = "hypothesis" },
     { name = "mypy" },
@@ -1028,7 +1033,7 @@ docs = [
 [package.metadata.requires-dev]
 dev = [
     { name = "asyncpg-stubs", specifier = ">=0.30" },
-    { name = "honeyguide", extras = ["postgres", "cedar", "anthropic", "mcp"], editable = "packages/honeyguide" },
+    { name = "honeyguide", extras = ["postgres", "cedar", "anthropic", "mcp", "server"], editable = "packages/honeyguide" },
     { name = "honeyguide-example-lead-assignment", editable = "examples/lead-assignment" },
     { name = "hypothesis", specifier = ">=6.112" },
     { name = "mypy", specifier = ">=1.13" },

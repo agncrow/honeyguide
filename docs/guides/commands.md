@@ -169,6 +169,32 @@ executed 1 run
 | `--once` | Execute what is runnable now and end. |
 | `--grace` | Seconds the active runs get to reach a checkpoint when the worker is stopped. 20 by default. |
 
+## honeyguide serve { #serve }
+
+`honeyguide serve` serves the HTTP API: requests start runs, follow their events, decide
+approvals, and webhooks tell other systems when a run ends or an approval is asked for.
+It needs uvicorn, which `pip install "honeyguide[server]"` installs, and your application.
+
+```console
+$ export HONEYGUIDE_API_KEY=...
+$ honeyguide serve --tenant acme --worker
+serving lead-assignment for tenant acme on http://127.0.0.1:8000. Stop it with Ctrl-C.
+```
+
+Every request but `GET /v1/health` must carry the key in `HONEYGUIDE_API_KEY` as a bearer
+token, and belongs to the tenant `--tenant` names. Webhooks come from a `webhooks` list
+on your application, and from `HONEYGUIDE_WEBHOOK_URL` with `HONEYGUIDE_WEBHOOK_SECRET`.
+The `honeyguide.server` module describes the routes, and builds the same service in your
+own code for several keys or tenants.
+
+| Option | Meaning |
+|---|---|
+| `--host` | The address to listen on. 127.0.0.1 by default. |
+| `--port` | The port. 8000 by default. |
+| `--tenant` | The tenant of every request made with the key. `default` by default. |
+| `--worker` | Execute runs in the same process, as `honeyguide worker` does. |
+| `--concurrency` | With `--worker`, the runs executed at a time. 8 by default. |
+
 ## honeyguide runs { #runs }
 
 `honeyguide runs list` lists the runs of a tenant, the newest first.

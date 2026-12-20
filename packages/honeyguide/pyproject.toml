@@ -50,7 +50,8 @@ postgres = ["honeyguide-core[postgres]==0.1.2"]
 cedar = ["honeyguide-actions[cedar]==0.1.2"]
 anthropic = ["honeyguide-routing[anthropic]==0.1.2"]
 mcp = ["honeyguide-actions[mcp]==0.1.2"]
-all = ["honeyguide[postgres,cedar,anthropic,mcp]"]
+server = ["uvicorn>=0.32"]
+all = ["honeyguide[postgres,cedar,anthropic,mcp,server]"]
 
 [project.scripts]
 honeyguide = "honeyguide.cli.main:main"

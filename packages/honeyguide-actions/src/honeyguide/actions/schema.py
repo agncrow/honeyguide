@@ -164,5 +164,14 @@ ACTION_MIGRATIONS = MigrationSet(
                 """,
             ),
         ),
+        Migration(
+            version=2,
+            name="approval_events",
+            statements=(
+                # Finding the requests made or decided since a moment, to notify people.
+                "CREATE INDEX IF NOT EXISTS hg_approvals_requested ON hg_approvals (requested_at)",
+                "CREATE INDEX IF NOT EXISTS hg_approvals_decided ON hg_approvals (decided_at)",
+            ),
+        ),
     ),
 )

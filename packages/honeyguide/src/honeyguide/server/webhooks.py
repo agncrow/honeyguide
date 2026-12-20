@@ -1,0 +1,712 @@
+"""Notifications to other systems when a run ends or an approval is asked for or decided.
+
+A :class:`WebhookDispatcher` finds what happened by reading the database, so it sees the
+runs and approvals of every worker process, wherever it runs. It records each
+notification before sending it and sends it again until the receiver accepts it, so a
+receiver can get one twice, but no notification is lost when a process stops. Receivers
+should use the event id to recognise a repeat.
+
+Each request is a ``POST`` of a JSON body::
+
+    {"id": "evt_...", "type": "run.completed", "created_at": 1766188800.0, "tenant_id": "acme", "data": {...}}
+
+with these headers:
+
+* ``Honeyguide-Event-Id`` and ``Honeyguide-Event-Type``: the body's ``id`` and ``type``.
+* ``Honeyguide-Timestamp``: when the request was signed, in whole seconds since 1970.
+* ``Honeyguide-Signature``: ``v1=`` and the hex HMAC-SHA256 of ``"{timestamp}.{body}"``
+  with the webhook's secret. :func:`verify_signature` checks it.
+
+Event types:
+
+* ``run.completed``, ``run.failed``, ``run.stopped``, ``run.escalated`` and
+  ``run.cancelled``: a run ended. ``data`` holds the run's id, tenant, workflow, status,
+  result, error, usage, tags and times. Only runs in ``live`` mode are reported.
+* ``approval.requested``: a person is asked to approve a change. ``data`` holds the
+  request's id, action, summary, risk, the run it belongs to, who may approve, how many
+  must, and when it expires. It does not hold the change itself: fetch the request from
+  the API to show it.
+* ``approval.approved``, ``approval.rejected``, ``approval.expired`` and
+  ``approval.void``: a request was decided, ran out of time, or was closed because the
+  record changed.
+
+Events from before the dispatcher first ran are not sent.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import fnmatch
+import hashlib
+import hmac
+import json
+import logging
+import time
+from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
+from dataclasses import dataclass, field
+from typing import Any
+from urllib.parse import urlsplit
+
+import httpx
+
+from honeyguide.core.canonical import from_json, to_json, to_jsonable
+from honeyguide.core.clock import Clock, SystemClock
+from honeyguide.core.db import Database, migrate
+from honeyguide.core.errors import ConfigurationError, NotFoundError
+from honeyguide.runtime.store import RunStore
+
+from .schema import SERVER_MIGRATIONS
+
+__all__ = [
+    "EVENT_TYPES",
+    "Webhook",
+    "WebhookDispatcher",
+    "WebhookTick",
+    "sign_payload",
+    "verify_signature",
+]
+
+log = logging.getLogger("honeyguide.server.webhooks")
+
+RUN_EVENTS = ("run.completed", "run.failed", "run.stopped", "run.escalated", "run.cancelled")
+APPROVAL_EVENTS = (
+    "approval.requested",
+    "approval.approved",
+    "approval.rejected",
+    "approval.expired",
+    "approval.void",
+)
+EVENT_TYPES = (*RUN_EVENTS, *APPROVAL_EVENTS)
+"""Every event type a webhook can be sent."""
+
+_ENDED = ("completed", "failed", "stopped", "escalated", "cancelled")
+_DECIDED = ("approved", "rejected", "expired", "void")
+_RETRY_SCHEDULE = (5.0, 30.0, 120.0, 600.0, 1800.0, 3600.0)
+
+
+# -- signatures ----------------------------------------------------------------------------------
+
+
+def sign_payload(secret: str, timestamp: int, body: bytes) -> str:
+    """The ``Honeyguide-Signature`` header for ``body`` signed at ``timestamp``."""
+    mac = hmac.new(secret.encode(), str(int(timestamp)).encode() + b"." + body, hashlib.sha256)
+    return f"v1={mac.hexdigest()}"
+
+
+def verify_signature(
+    secret: str,
+    body: bytes,
+    *,
+    signature: str,
+    timestamp: str | int,
+    tolerance: float = 300.0,
+    now: float | None = None,
+) -> bool:
+    """Check a webhook request: the signature matches and the request is recent.
+
+    ``signature`` and ``timestamp`` are the ``Honeyguide-Signature`` and
+    ``Honeyguide-Timestamp`` headers, ``body`` the raw request body. A request signed more
+    than ``tolerance`` seconds away from ``now`` is refused, so a recorded request cannot
+    be played back later.
+    """
+    try:
+        signed_at = int(timestamp)
+    except (TypeError, ValueError):
+        return False
+    current = time.time() if now is None else now
+    if abs(current - signed_at) > tolerance:
+        return False
+    return hmac.compare_digest(sign_payload(secret, signed_at, body), signature.strip())
+
+
+# -- configuration -------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Webhook:
+    """An address that is told about runs and approvals.
+
+    ::
+
+        Webhook(
+            "https://ops.example.com/honeyguide",
+            secret=os.environ["WEBHOOK_SECRET"],
+            events=["run.failed", "approval.*"],
+        )
+
+    * ``secret`` signs every request, so the receiver can tell it came from you.
+    * ``events``: the event types to send, by name or with a wildcard such as ``run.*``.
+      All of them when not given.
+    * ``tenants``: only events of these tenants. All tenants when not given.
+    * ``name``: a stable name for the webhook. The deliveries are recorded under it, so
+      changing the URL of a named webhook keeps its unsent deliveries. Without a name, the
+      URL is the name.
+    * ``headers``: added to every request, for a receiver that wants a key of its own.
+    """
+
+    url: str
+    secret: str = field(repr=False)
+    events: Collection[str] | None = None
+    tenants: Collection[str] | None = None
+    name: str | None = None
+    timeout: float = 10.0
+    headers: Mapping[str, str] = field(default_factory=dict, repr=False)
+
+    def __post_init__(self) -> None:
+        parts = urlsplit(self.url)
+        if parts.scheme not in ("http", "https") or not parts.netloc:
+            raise ConfigurationError(f"a webhook needs an http or https URL, not {self.url!r}")
+        if len(self.secret) < 16:
+            raise ConfigurationError("a webhook secret needs at least 16 characters")
+        if self.events is not None:
+            patterns = frozenset(self.events)
+            unknown = [p for p in patterns if not any(fnmatch.fnmatchcase(t, p) for t in EVENT_TYPES)]
+            if unknown:
+                raise ConfigurationError(
+                    f"unknown webhook event {sorted(unknown)[0]!r}; the events are {', '.join(EVENT_TYPES)}"
+                )
+            object.__setattr__(self, "events", patterns)
+        if self.tenants is not None:
+            object.__setattr__(self, "tenants", frozenset(self.tenants))
+        object.__setattr__(self, "headers", dict(self.headers))
+
+    @property
+    def id(self) -> str:
+        """The name deliveries are recorded under."""
+        return self.name or "url:" + hashlib.sha256(self.url.encode()).hexdigest()[:24]
+
+    def wants(self, event_type: str, tenant_id: str) -> bool:
+        """Whether this webhook is sent events of this type and tenant."""
+        if self.tenants is not None and tenant_id not in self.tenants:
+            return False
+        return self.events is None or any(fnmatch.fnmatchcase(event_type, p) for p in self.events)
+
+
+@dataclass(frozen=True)
+class WebhookTick:
+    """What one round of the dispatcher did."""
+
+    found: int = 0
+    """Events found since the last round, before filtering by webhook."""
+    queued: int = 0
+    """Deliveries recorded for sending."""
+    delivered: int = 0
+    retrying: int = 0
+    """Deliveries that failed and will be tried again."""
+    failed: int = 0
+    """Deliveries given up on after the last attempt."""
+
+
+@dataclass(frozen=True)
+class _Event:
+    id: str
+    type: str
+    tenant_id: str
+    created_at: float
+    data: dict[str, Any]
+
+    def body(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "type": self.type,
+            "created_at": self.created_at,
+            "tenant_id": self.tenant_id,
+            "data": self.data,
+        }
+
+
+@dataclass(frozen=True)
+class _Found:
+    """Something a scan found: when it happened, its event id, and how to build the event."""
+
+    at: float
+    key: str
+    make: Callable[[], Awaitable[_Event | None]]
+
+
+def _event_id(*parts: object) -> str:
+    return "evt_" + hashlib.sha256(":".join(repr(part) for part in parts).encode()).hexdigest()[:32]
+
+
+_Scan = Callable[[float, float | None, int | None], Awaitable[list[_Found]]]
+
+
+async def _nothing() -> _Event | None:
+    return None
+
+
+# -- the dispatcher ------------------------------------------------------------------------------
+
+
+class WebhookDispatcher:
+    """Finds what happened and sends it to the webhooks.
+
+    ::
+
+        dispatcher = WebhookDispatcher(db, [Webhook(url, secret=secret)])
+        await dispatcher.migrate()
+        await dispatcher.run()  # until cancelled
+
+    :func:`~honeyguide.server.api_app` runs one for the webhooks it is given. Any number
+    of dispatchers can share a database: each delivery is claimed by one of them at a time.
+
+    * ``poll_interval``: seconds between rounds.
+    * ``lookback``: how far before the last position each round looks again, in seconds,
+      for a run whose end was committed late. Repeats are recognised and not sent again.
+    * ``retry_schedule``: seconds to wait after each failed attempt; the last value repeats.
+      A delivery is given up after ``max_attempts`` attempts, about a day with the
+      defaults.
+    """
+
+    def __init__(
+        self,
+        db: Database,
+        webhooks: Sequence[Webhook],
+        *,
+        clock: Clock | None = None,
+        client: httpx.AsyncClient | None = None,
+        poll_interval: float = 1.0,
+        lookback: float = 5.0,
+        retry_schedule: Sequence[float] = _RETRY_SCHEDULE,
+        max_attempts: int = 25,
+        batch_size: int = 100,
+    ) -> None:
+        ids = [hook.id for hook in webhooks]
+        if len(set(ids)) != len(ids):
+            raise ConfigurationError("two webhooks have the same name or URL; give each a different name")
+        if not retry_schedule or max_attempts < 1:
+            raise ConfigurationError("a webhook dispatcher needs a retry schedule and at least one attempt")
+        self.db = db
+        self.webhooks = list(webhooks)
+        self.clock: Clock = clock or SystemClock()
+        self.poll_interval = poll_interval
+        self.lookback = lookback
+        self.retry_schedule = tuple(float(seconds) for seconds in retry_schedule)
+        self.max_attempts = max_attempts
+        self.batch_size = batch_size
+        self._owns_client = client is None
+        self._client = client or httpx.AsyncClient(follow_redirects=False)
+        self._runs = RunStore(db, self.clock)
+        self._seen: dict[str, dict[str, float]] = {}
+        self._approvals_table: bool | None = None
+
+    async def migrate(self) -> None:
+        """Create the delivery tables, and the indexes the scans use.
+
+        The approval indexes are added only where the action plane's tables exist.
+        """
+        from honeyguide.actions import ACTION_MIGRATIONS
+        from honeyguide.core import CORE_MIGRATIONS
+        from honeyguide.runtime import RUNTIME_MIGRATIONS
+
+        sets = [CORE_MIGRATIONS, RUNTIME_MIGRATIONS, SERVER_MIGRATIONS]
+        if await self._has_approvals():
+            sets.append(ACTION_MIGRATIONS)
+        await migrate(self.db, *sets)
+
+    async def aclose(self) -> None:
+        if self._owns_client:
+            await self._client.aclose()
+
+    async def run(self, *, stop: asyncio.Event | None = None) -> None:
+        """Dispatch until cancelled or until ``stop`` is set."""
+        while stop is None or not stop.is_set():
+            try:
+                await self.tick()
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                log.exception("a webhook round failed; trying again")
+            if stop is None:
+                await asyncio.sleep(self.poll_interval)
+            else:
+                with contextlib.suppress(TimeoutError):
+                    await asyncio.wait_for(stop.wait(), self.poll_interval)
+
+    async def tick(self) -> WebhookTick:
+        """One round: record what happened since the last round, then send what is due."""
+        found, queued = await self.collect()
+        delivered, retrying, failed = await self.deliver()
+        return WebhookTick(found=found, queued=queued, delivered=delivered, retrying=retrying, failed=failed)
+
+    # -- finding events ----------------------------------------------------------------------
+
+    async def collect(self) -> tuple[int, int]:
+        """Record a delivery for every new event a webhook wants. Returns (events, deliveries)."""
+        if not self.webhooks:
+            return 0, 0
+        events: list[_Event] = []
+        events.extend(await self._scan("runs", self._ended_runs))
+        if await self._has_approvals():
+            events.extend(await self._scan("approvals.requested", self._requested))
+            events.extend(await self._scan("approvals.decided", self._decided))
+        queued = 0
+        now = self.clock.now()
+        for event in events:
+            for hook in self.webhooks:
+                if hook.wants(event.type, event.tenant_id):
+                    queued += await self.db.execute(
+                        """
+                        INSERT INTO hg_webhook_deliveries
+                            (webhook_id, event_id, tenant_id, type, payload, next_attempt_at, created_at)
+                        VALUES (:webhook_id, :event_id, :tenant_id, :type, :payload, :now, :now)
+                        ON CONFLICT (webhook_id, event_id) DO NOTHING
+                        """,
+                        {
+                            "webhook_id": hook.id,
+                            "event_id": event.id,
+                            "tenant_id": event.tenant_id,
+                            "type": event.type,
+                            "payload": to_json(event.body()),
+                            "now": now,
+                        },
+                    )
+        return len(events), queued
+
+    async def _has_approvals(self) -> bool:
+        """Whether the database has the action plane's approval table."""
+        if self._approvals_table is None:
+            try:
+                await self.db.fetch_val("SELECT COUNT(*) FROM hg_approvals WHERE 1 = 0")
+            except Exception:
+                self._approvals_table = False
+            else:
+                self._approvals_table = True
+        return self._approvals_table
+
+    async def _scan(self, source: str, between: _Scan) -> list[_Event]:
+        """The new events of one source, moving its position forward."""
+        cursor = await self._position(source)
+        if cursor is None:
+            # The first round starts from now: what happened before is not sent.
+            await self._start(source, self.clock.now())
+            return []
+        position, floor = cursor
+        # Look again at the last moments, for writes committed after a later one, but never
+        # before the first round. Then go on from the position.
+        found = [
+            *await between(max(position - self.lookback, floor), position, None),
+            *await between(position, None, self.batch_size),
+        ]
+        seen = self._seen.setdefault(source, {})
+        events: list[_Event] = []
+        newest = position
+        for item in found:
+            newest = max(newest, item.at)
+            if item.key in seen:
+                continue
+            event = await item.make()
+            if event is not None:
+                events.append(event)
+            seen[item.key] = item.at
+        if newest > position:
+            await self._move(source, newest)
+        horizon = newest - self.lookback
+        self._seen[source] = {key: at for key, at in seen.items() if at >= horizon}
+        return events
+
+    async def _position(self, source: str) -> tuple[float, float] | None:
+        """Where a source's scan stands, and where its first round began."""
+        row = await self.db.fetch_one(
+            "SELECT position, floor FROM hg_webhook_cursors WHERE source = :source", {"source": source}
+        )
+        return (float(row["position"]), float(row["floor"])) if row is not None else None
+
+    async def _start(self, source: str, now: float) -> None:
+        await self.db.execute(
+            "INSERT INTO hg_webhook_cursors (source, position, floor) VALUES (:source, :now, :now) "
+            "ON CONFLICT (source) DO NOTHING",
+            {"source": source, "now": now},
+        )
+
+    async def _move(self, source: str, position: float) -> None:
+        await self.db.execute(
+            "UPDATE hg_webhook_cursors SET position = :position WHERE source = :source AND position < :position",
+            {"source": source, "position": position},
+        )
+
+    @staticmethod
+    def _window(
+        column: str, after: float, upto: float | None, limit: int | None
+    ) -> tuple[str, dict[str, Any]]:
+        clauses = [f"{column} > :after"]
+        params: dict[str, Any] = {"after": after}
+        if upto is not None:
+            clauses.append(f"{column} <= :upto")
+            params["upto"] = upto
+        sql = " AND ".join(clauses) + f" ORDER BY {column}"
+        if limit is not None:
+            sql += " LIMIT :limit"
+            params["limit"] = limit
+        return sql, params
+
+    async def _ended_runs(self, after: float, upto: float | None, limit: int | None) -> list[_Found]:
+        where, params = self._window("ended_at", after, upto, limit)
+        rows = await self.db.fetch_all(
+            f"SELECT run_id, status, mode, ended_at FROM hg_runs WHERE {where}",  # noqa: S608
+            params,
+        )
+        found: list[_Found] = []
+        for row in rows:
+            ended_at = float(row["ended_at"])
+            if row["status"] not in _ENDED or row["mode"] != "live":
+                # Not reported, but it still moves the position forward.
+                found.append(_Found(ended_at, f"skip:{row['run_id']}:{ended_at!r}", _nothing))
+                continue
+            event_id = _event_id("run", row["run_id"], row["status"], ended_at)
+            found.append(
+                _Found(
+                    ended_at,
+                    event_id,
+                    self._run_event(event_id, str(row["run_id"]), str(row["status"]), ended_at),
+                )
+            )
+        return found
+
+    def _run_event(
+        self, event_id: str, run_id: str, status: str, at: float
+    ) -> Callable[[], Awaitable[_Event | None]]:
+        async def make() -> _Event | None:
+            try:
+                record = (await self._runs.get_run(run_id)).record
+            except NotFoundError:
+                return None
+            data = {
+                "run_id": record.run_id,
+                "tenant_id": record.tenant_id,
+                "workflow": record.workflow,
+                "workflow_version": record.workflow_version,
+                "status": status,
+                "mode": record.mode,
+                "result": record.result,
+                "error": record.error,
+                "usage": record.usage.model_dump(mode="json"),
+                "tags": record.tags,
+                "parent_run_id": record.parent_run_id,
+                "created_at": record.created_at,
+                "started_at": record.started_at,
+                "ended_at": record.ended_at,
+            }
+            return _Event(event_id, f"run.{status}", record.tenant_id, at, to_jsonable(data))
+
+        return make
+
+    async def _requested(self, after: float, upto: float | None, limit: int | None) -> list[_Found]:
+        where, params = self._window("requested_at", after, upto, limit)
+        rows = await self.db.fetch_all(
+            f"SELECT approval_id, requested_at FROM hg_approvals WHERE {where}",  # noqa: S608
+            params,
+        )
+        return [
+            _Found(
+                float(row["requested_at"]),
+                _event_id("approval", row["approval_id"], "requested"),
+                self._approval_event(str(row["approval_id"]), "requested", float(row["requested_at"])),
+            )
+            for row in rows
+        ]
+
+    async def _decided(self, after: float, upto: float | None, limit: int | None) -> list[_Found]:
+        where, params = self._window("decided_at", after, upto, limit)
+        rows = await self.db.fetch_all(
+            f"SELECT approval_id, status, decided_at FROM hg_approvals WHERE {where}",  # noqa: S608
+            params,
+        )
+        found: list[_Found] = []
+        for row in rows:
+            decided_at = float(row["decided_at"])
+            status = str(row["status"])
+            if status not in _DECIDED:
+                found.append(_Found(decided_at, f"skip:{row['approval_id']}:{status}", _nothing))
+                continue
+            found.append(
+                _Found(
+                    decided_at,
+                    _event_id("approval", row["approval_id"], status),
+                    self._approval_event(str(row["approval_id"]), status, decided_at),
+                )
+            )
+        return found
+
+    def _approval_event(
+        self, approval_id: str, kind: str, at: float
+    ) -> Callable[[], Awaitable[_Event | None]]:
+        async def make() -> _Event | None:
+            from honeyguide.actions import ApprovalStore
+
+            request = await ApprovalStore(self.db, self.clock).find(approval_id)
+            if request is None:
+                return None
+            data = {
+                "approval_id": request.approval_id,
+                "tenant_id": request.tenant_id,
+                "status": request.status.value if kind != "requested" else "pending",
+                "action": request.action,
+                "action_id": request.action_id,
+                "summary": request.summary,
+                "risk": getattr(request.risk, "name", str(request.risk)).lower(),
+                "run_id": request.run_id,
+                "requested_by": request.requested_by,
+                "approvers": request.approvers,
+                "required": request.required,
+                "diff_hash": request.diff_hash,
+                "requested_at": request.requested_at,
+                "expires_at": request.expires_at,
+                "decided_at": request.decided_at if kind != "requested" else None,
+                "decisions": [vote.model_dump(mode="json") for vote in request.decisions]
+                if kind != "requested"
+                else [],
+            }
+            return _Event(
+                _event_id("approval", approval_id, kind),
+                f"approval.{kind}",
+                request.tenant_id,
+                at,
+                to_jsonable(data),
+            )
+
+        return make
+
+    # -- sending ------------------------------------------------------------------------------
+
+    async def deliver(self) -> tuple[int, int, int]:
+        """Send the deliveries that are due. Returns (delivered, retrying, failed)."""
+        if not self.webhooks:
+            return 0, 0, 0
+        hooks = {hook.id: hook for hook in self.webhooks}
+        now = self.clock.now()
+        rows = await self.db.fetch_all(
+            """
+            SELECT webhook_id, event_id, type, payload, attempts FROM hg_webhook_deliveries
+            WHERE status = 'pending' AND next_attempt_at <= :now
+              AND (claimed_until IS NULL OR claimed_until < :now)
+            ORDER BY next_attempt_at LIMIT :limit
+            """,
+            {"now": now, "limit": self.batch_size},
+        )
+        delivered = retrying = failed = 0
+        for row in rows:
+            hook = hooks.get(str(row["webhook_id"]))
+            if hook is None:
+                continue  # a webhook this process does not know; another may
+            claimed = await self.db.execute(
+                """
+                UPDATE hg_webhook_deliveries SET claimed_until = :until, attempts = attempts + 1
+                WHERE webhook_id = :webhook_id AND event_id = :event_id AND status = 'pending'
+                  AND (claimed_until IS NULL OR claimed_until < :now)
+                """,
+                {
+                    "until": now + hook.timeout + 30.0,
+                    "now": now,
+                    "webhook_id": hook.id,
+                    "event_id": row["event_id"],
+                },
+            )
+            if not claimed:
+                continue
+            attempt = int(row["attempts"]) + 1
+            status, problem = await self._send(hook, str(row["event_id"]), str(row["type"]), row["payload"])
+            done = self.clock.now()
+            if problem is None:
+                delivered += 1
+                await self.db.execute(
+                    """
+                    UPDATE hg_webhook_deliveries
+                    SET status = 'delivered', delivered_at = :now, last_status = :code, last_error = NULL,
+                        claimed_until = NULL
+                    WHERE webhook_id = :webhook_id AND event_id = :event_id
+                    """,
+                    {"now": done, "code": status, "webhook_id": hook.id, "event_id": row["event_id"]},
+                )
+                continue
+            give_up = attempt >= self.max_attempts
+            wait = self.retry_schedule[min(attempt - 1, len(self.retry_schedule) - 1)]
+            if give_up:
+                failed += 1
+                log.warning(
+                    "webhook %s gave up on %s after %d attempts: %s",
+                    hook.id,
+                    row["event_id"],
+                    attempt,
+                    problem,
+                )
+            else:
+                retrying += 1
+            await self.db.execute(
+                """
+                UPDATE hg_webhook_deliveries
+                SET status = :status, next_attempt_at = :next, last_status = :code, last_error = :error,
+                    claimed_until = NULL
+                WHERE webhook_id = :webhook_id AND event_id = :event_id
+                """,
+                {
+                    "status": "failed" if give_up else "pending",
+                    "next": done + wait,
+                    "code": status,
+                    "error": problem[:500],
+                    "webhook_id": hook.id,
+                    "event_id": row["event_id"],
+                },
+            )
+        return delivered, retrying, failed
+
+    async def _send(
+        self, hook: Webhook, event_id: str, event_type: str, payload: Any
+    ) -> tuple[int | None, str | None]:
+        body = json.dumps(from_json(payload), separators=(",", ":"), ensure_ascii=False).encode()
+        timestamp = int(self.clock.now())
+        headers = {
+            **hook.headers,
+            "content-type": "application/json",
+            "user-agent": "honeyguide-webhooks",
+            "honeyguide-event-id": event_id,
+            "honeyguide-event-type": event_type,
+            "honeyguide-timestamp": str(timestamp),
+            "honeyguide-signature": sign_payload(hook.secret, timestamp, body),
+        }
+        try:
+            response = await self._client.post(hook.url, content=body, headers=headers, timeout=hook.timeout)
+        except httpx.HTTPError as exc:
+            return None, f"{type(exc).__name__}: {exc}"[:300]
+        if 200 <= response.status_code < 300:
+            return response.status_code, None
+        return response.status_code, f"the receiver answered {response.status_code}"
+
+    # -- looking at deliveries ------------------------------------------------------------------
+
+    async def deliveries(
+        self, *, status: str | None = None, tenant_id: str | None = None, limit: int = 100
+    ) -> list[dict[str, Any]]:
+        """Recorded deliveries, newest first: what was sent, what waits, what failed."""
+        clauses = ["1 = 1"]
+        params: dict[str, Any] = {"limit": int(limit)}
+        if status is not None:
+            clauses.append("status = :status")
+            params["status"] = status
+        if tenant_id is not None:
+            clauses.append("tenant_id = :tenant_id")
+            params["tenant_id"] = tenant_id
+        columns = (
+            "webhook_id, event_id, tenant_id, type, status, attempts, next_attempt_at, last_status, "
+            "last_error, created_at, delivered_at"
+        )
+        where = " AND ".join(clauses)
+        rows = await self.db.fetch_all(
+            f"SELECT {columns} FROM hg_webhook_deliveries WHERE {where} ORDER BY created_at DESC LIMIT :limit",  # noqa: S608
+            params,
+        )
+        return [dict(row) for row in rows]
+
+    async def redeliver(self, webhook_id: str, event_id: str) -> bool:
+        """Send a delivery again, whether it was sent, failed or still waits."""
+        return bool(
+            await self.db.execute(
+                """
+                UPDATE hg_webhook_deliveries
+                SET status = 'pending', attempts = 0, next_attempt_at = :now, claimed_until = NULL
+                WHERE webhook_id = :webhook_id AND event_id = :event_id
+                """,
+                {"now": self.clock.now(), "webhook_id": webhook_id, "event_id": event_id},
+            )
+        )
