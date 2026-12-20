@@ -23,7 +23,7 @@ from .credentials import (
     EnvCredentials,
     StaticCredentials,
 )
-from .ledger import ActionEvent, ActionRecord, ActionState, Ledger, proposal_fingerprint
+from .ledger import ActionEvent, ActionPruneReport, ActionRecord, ActionState, Ledger, proposal_fingerprint
 from .plane import ActionPlane, BlastRadius, PlaneSettings, RunSignaller
 from .policy import (
     CedarPolicy,
@@ -48,6 +48,7 @@ __all__ = [
     "SIMCRM_MIGRATIONS",
     "ActionEvent",
     "ActionPlane",
+    "ActionPruneReport",
     "ActionRecord",
     "ActionRegistry",
     "ActionSpec",

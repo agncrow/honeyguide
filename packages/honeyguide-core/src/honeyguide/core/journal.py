@@ -14,7 +14,13 @@ from pydantic import BaseModel, ConfigDict, Field
 from .budget import Budget, BudgetUsage
 from .scope import Principal, Scope
 
-__all__ = ["CallKind", "EventType", "JournalEvent", "RunRecord", "RunStatus"]
+__all__ = ["HOLD_TAG", "CallKind", "EventType", "JournalEvent", "RunRecord", "RunStatus"]
+
+HOLD_TAG = "legal_hold"
+"""The run tag that keeps a run, and the writes it made, from being pruned however old they are.
+
+Its value can say why, such as a case number.
+"""
 
 
 class RunStatus(enum.StrEnum):

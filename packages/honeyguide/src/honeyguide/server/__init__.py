@@ -22,6 +22,7 @@ from .slack import SlackApprovals, slack_signature
 from .webhooks import (
     EVENT_TYPES,
     Delivery,
+    DeliveryPruneReport,
     Target,
     Webhook,
     WebhookDispatcher,
@@ -36,6 +37,7 @@ __all__ = [
     "ApiApp",
     "ApiKey",
     "Delivery",
+    "DeliveryPruneReport",
     "SlackApprovals",
     "Target",
     "Webhook",

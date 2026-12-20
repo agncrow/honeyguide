@@ -7,6 +7,7 @@ import click
 from .database import db_group
 from .evals import eval_group
 from .ops import approvals_group, kill_switch_group
+from .prune import prune_command
 from .runs import replay_command, run_command, runs_group, signal_command, worker_command
 from .serve import serve_command
 from .traces import trace_group
@@ -29,6 +30,7 @@ for command in (
     replay_command,
     trace_group,
     eval_group,
+    prune_command,
     db_group,
 ):
     cli.add_command(command)

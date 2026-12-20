@@ -35,6 +35,8 @@ from honeyguide.core.ids import new_id
 from honeyguide.core.journal import EventType, JournalEvent, RunRecord, RunStatus
 from honeyguide.core.scope import Principal, Scope
 
+from .retention import PruneReport
+
 __all__ = ["Checkpoint", "Lease", "NewEvent", "RunStore", "ScheduleRecord", "StoredRun", "TaskRecord"]
 
 
@@ -1288,6 +1290,99 @@ class RunStore:
             next_fire_at=float(row["next_fire_at"]),
             enabled=bool(row["enabled"]),
             last_run_id=row["last_run_id"],
+        )
+
+    # -- retention ----------------------------------------------------------------------
+
+    async def prune_runs(
+        self,
+        *,
+        cutoff: float,
+        statuses: Sequence[RunStatus],
+        tenant_id: str | None = None,
+        workflow: str | None = None,
+        keep_tag: str | None = None,
+        dry_run: bool = False,
+        batch_size: int = 500,
+    ) -> PruneReport:
+        """Delete runs in ``statuses`` that ended before ``cutoff``, with their journal and signals.
+
+        Runs are deleted ``batch_size`` at a time, each batch in its own transaction, so a
+        large prune does not hold locks for long. A run tagged ``keep_tag`` is kept. The
+        delete checks the run again, so a run retried since it was selected is kept.
+        """
+        if any(not status.terminal for status in statuses):
+            raise ValueError("only runs that have ended can be pruned")
+        status_clause, params = expand_in("status", [status.value for status in statuses])
+        clauses = ["ended_at IS NOT NULL", "ended_at < :cutoff", f"status IN ({status_clause})"]
+        params["cutoff"] = cutoff
+        if tenant_id is not None:
+            clauses.append("tenant_id = :tenant_id")
+            params["tenant_id"] = tenant_id
+        if workflow is not None:
+            clauses.append("workflow = :workflow")
+            params["workflow"] = workflow
+        where = " AND ".join(clauses)
+        runs = journal = signals = held = 0
+        after = ""
+        while True:
+            rows = await self.db.fetch_all(
+                f"SELECT run_id, tags FROM hg_runs WHERE {where} AND run_id > :after "  # noqa: S608
+                "ORDER BY run_id LIMIT :limit",
+                {**params, "after": after, "limit": batch_size},
+            )
+            if not rows:
+                break
+            after = str(rows[-1]["run_id"])
+            chosen: list[str] = []
+            for row in rows:
+                if keep_tag and keep_tag in (from_json(row["tags"]) or {}):
+                    held += 1
+                else:
+                    chosen.append(str(row["run_id"]))
+            if not chosen:
+                continue
+            chosen_clause, chosen_params = expand_in("run", chosen)
+            if dry_run:
+                runs += len(chosen)
+                journal += int(
+                    await self.db.fetch_val(
+                        f"SELECT COUNT(*) FROM hg_journal WHERE run_id IN ({chosen_clause})",  # noqa: S608
+                        chosen_params,
+                    )
+                    or 0
+                )
+                signals += int(
+                    await self.db.fetch_val(
+                        f"SELECT COUNT(*) FROM hg_signals WHERE run_id IN ({chosen_clause})",  # noqa: S608
+                        chosen_params,
+                    )
+                    or 0
+                )
+                continue
+            async with self.db.transaction():
+                if self.db.dialect == "postgres":
+                    # The journal's trigger lets a delete through only when the
+                    # transaction says it is a retention job.
+                    await self.db.execute("SELECT set_config('honeyguide.allow_journal_delete', 'on', true)")
+                deleted = await self.db.fetch_all(
+                    f"DELETE FROM hg_runs WHERE run_id IN ({chosen_clause}) AND {where} RETURNING run_id",  # noqa: S608
+                    {**params, **chosen_params},
+                )
+                gone = [str(row["run_id"]) for row in deleted]
+                if gone:
+                    gone_clause, gone_params = expand_in("gone", gone)
+                    journal += await self.db.execute(
+                        f"DELETE FROM hg_journal WHERE run_id IN ({gone_clause})",  # noqa: S608
+                        gone_params,
+                    )
+                    signals += await self.db.execute(
+                        f"DELETE FROM hg_signals WHERE run_id IN ({gone_clause})",  # noqa: S608
+                        gone_params,
+                    )
+                runs += len(gone)
+        return PruneReport(
+            cutoff=cutoff, dry_run=dry_run, runs=runs, journal_entries=journal, signals=signals, held=held
         )
 
     # -- graph versions -----------------------------------------------------------------

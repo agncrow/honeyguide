@@ -32,7 +32,7 @@ from honeyguide.core.db import Database, expand_in
 from honeyguide.core.errors import NotFoundError
 from honeyguide.core.scope import Principal, Scope
 
-__all__ = ["ActionEvent", "ActionRecord", "ActionState", "Ledger"]
+__all__ = ["ActionEvent", "ActionPruneReport", "ActionRecord", "ActionState", "Ledger"]
 
 
 class ActionState(enum.StrEnum):
@@ -224,12 +224,32 @@ def proposal_fingerprint(proposal: ActionProposal) -> str:
     return content_hash({"action": proposal.action, "params": proposal.params})
 
 
+class ActionPruneReport(BaseModel):
+    """What a prune of the action plane deleted, or with ``dry_run`` what it would delete."""
+
+    model_config = ConfigDict(frozen=True)
+
+    cutoff: float
+    """Actions that finished before this moment (seconds since the epoch) were pruned."""
+    dry_run: bool = False
+    """Whether nothing was deleted and the counts say what would be."""
+    actions: int = 0
+    """Actions deleted from the ledger."""
+    events: int = 0
+    """Entries of their stage logs deleted with them."""
+    approvals: int = 0
+    """Approval requests for them deleted with them."""
+    held: int = 0
+    """Actions old enough to prune that were kept because their run carries the hold tag."""
+
+
 class Ledger:
     """Reads and writes ``hg_actions`` and ``hg_action_events``."""
 
     def __init__(self, db: Database, clock: Clock | None = None) -> None:
         self.db = db
         self.clock: Clock = clock or SystemClock()
+        self._runs_table: bool | None = None
 
     # -- creating and loading ---------------------------------------------------------------
 
@@ -482,6 +502,119 @@ class Ledger:
             f"UPDATE hg_actions SET {', '.join(assignments)} WHERE action_id = :action_id",  # noqa: S608
             params,
         )
+
+    # -- retention --------------------------------------------------------------------------------
+
+    async def prune(
+        self,
+        *,
+        cutoff: float,
+        tenant_id: str | None = None,
+        keep_tag: str | None = None,
+        dry_run: bool = False,
+        batch_size: int = 500,
+    ) -> ActionPruneReport:
+        """Delete actions that finished before ``cutoff``, with their stage log and approvals.
+
+        An action that needs a person and has not been resolved is kept, however old, and
+        so is one whose run carries ``keep_tag``. Actions go ``batch_size`` at a time, each
+        batch in its own transaction.
+        """
+        from .schema import SQLITE_NO_DELETE_TRIGGER
+
+        state_clause, params = expand_in("state", [state.value for state in _TERMINAL])
+        clauses = [
+            f"state IN ({state_clause})",
+            "completed_at IS NOT NULL",
+            "completed_at < :cutoff",
+            "(state <> 'needs_human' OR resolution IS NOT NULL)",
+        ]
+        params["cutoff"] = cutoff
+        if tenant_id is not None:
+            clauses.append("tenant_id = :tenant_id")
+            params["tenant_id"] = tenant_id
+        where = " AND ".join(clauses)
+        actions = events = approvals = held = 0
+        after = ""
+        while True:
+            rows = await self.db.fetch_all(
+                f"SELECT action_id, run_id FROM hg_actions WHERE {where} AND action_id > :after "  # noqa: S608
+                "ORDER BY action_id LIMIT :limit",
+                {**params, "after": after, "limit": batch_size},
+            )
+            if not rows:
+                break
+            after = str(rows[-1]["action_id"])
+            on_hold = await self._runs_on_hold(
+                {str(row["run_id"]) for row in rows if row["run_id"]}, keep_tag
+            )
+            chosen = [str(row["action_id"]) for row in rows if row["run_id"] not in on_hold]
+            held += len(rows) - len(chosen)
+            if not chosen:
+                continue
+            chosen_clause, chosen_params = expand_in("action", chosen)
+            if dry_run:
+                actions += len(chosen)
+                for table in ("hg_action_events", "hg_approvals"):
+                    count = await self.db.fetch_val(
+                        f"SELECT COUNT(*) FROM {table} WHERE action_id IN ({chosen_clause})",  # noqa: S608
+                        chosen_params,
+                    )
+                    if table == "hg_approvals":
+                        approvals += int(count or 0)
+                    else:
+                        events += int(count or 0)
+                continue
+            async with self.db.transaction():
+                # The stage log is append-only. Postgres lets a transaction that says it is a
+                # retention job delete; SQLite has no such setting, so its trigger is put
+                # back before the transaction commits.
+                if self.db.dialect == "postgres":
+                    await self.db.execute("SELECT set_config('honeyguide.allow_journal_delete', 'on', true)")
+                else:
+                    await self.db.execute("DROP TRIGGER IF EXISTS hg_action_events_no_delete")
+                deleted = await self.db.fetch_all(
+                    f"DELETE FROM hg_actions WHERE action_id IN ({chosen_clause}) AND {where} "  # noqa: S608
+                    "RETURNING action_id",
+                    {**params, **chosen_params},
+                )
+                gone = [str(row["action_id"]) for row in deleted]
+                if gone:
+                    gone_clause, gone_params = expand_in("gone", gone)
+                    events += await self.db.execute(
+                        f"DELETE FROM hg_action_events WHERE action_id IN ({gone_clause})",  # noqa: S608
+                        gone_params,
+                    )
+                    approvals += await self.db.execute(
+                        f"DELETE FROM hg_approvals WHERE action_id IN ({gone_clause})",  # noqa: S608
+                        gone_params,
+                    )
+                if self.db.dialect != "postgres":
+                    await self.db.execute(SQLITE_NO_DELETE_TRIGGER)
+                actions += len(gone)
+        return ActionPruneReport(
+            cutoff=cutoff, dry_run=dry_run, actions=actions, events=events, approvals=approvals, held=held
+        )
+
+    async def _runs_on_hold(self, run_ids: set[str], keep_tag: str | None) -> set[str]:
+        """Which of these runs carry ``keep_tag``. Without the runtime's tables, none do."""
+        if not keep_tag or not run_ids:
+            return set()
+        if self._runs_table is None:
+            try:
+                await self.db.fetch_val("SELECT COUNT(*) FROM hg_runs WHERE 1 = 0")
+            except Exception:
+                self._runs_table = False
+            else:
+                self._runs_table = True
+        if not self._runs_table:
+            return set()
+        clause, params = expand_in("run", sorted(run_ids))
+        rows = await self.db.fetch_all(
+            f"SELECT run_id, tags FROM hg_runs WHERE run_id IN ({clause})",  # noqa: S608
+            params,
+        )
+        return {str(row["run_id"]) for row in rows if keep_tag in (from_json(row["tags"]) or {})}
 
     async def _append(self, action_id: str, stage: str, data: Mapping[str, Any], ts: float) -> None:
         await self.db.execute(

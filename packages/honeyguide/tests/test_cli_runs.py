@@ -32,9 +32,9 @@ class Shell:
         self.url = url
         self.runner = CliRunner()
 
-    def __call__(self, *arguments: str, app: bool = True, code: int = 0) -> Result:
+    def __call__(self, *arguments: str, app: bool = True, code: int = 0, input: str | None = None) -> Result:
         env = {"HONEYGUIDE_DATABASE_URL": self.url, "HONEYGUIDE_APP": APP if app else ""}
-        result = self.runner.invoke(cli, list(arguments), env=env)
+        result = self.runner.invoke(cli, list(arguments), env=env, input=input)
         assert result.exit_code == code, result.output + repr(result.exception)
         return result
 
@@ -267,6 +267,40 @@ def test_signals_cancel_and_retry_report_what_happened(shell: Shell) -> None:
         in shell("runs", "cancel", waiting["run_id"], "--tenant", "acme").output
     )
     assert shell.json("runs", "show", waiting["run_id"])["status"] == "cancelled"
+
+
+def test_prune_shows_what_it_would_delete_asks_first_and_keeps_what_is_held(shell: Shell) -> None:
+    done = start(shell, "L-1001", "--here")
+    held = start(shell, "L-1002", "--here", "--tag", "legal_hold=case-7")
+    waiting = start(shell, "L-1005", "--here")
+    assert [run["status"] for run in (done, held, waiting)] == ["completed", "completed", "waiting"]
+
+    preview = shell("prune", "--older-than", "0s", "--actions-older-than", "0s", "--dry-run").output
+    lines = preview.splitlines()
+    assert lines[0] == "would delete:"
+    assert lines[1].startswith("  runs        1 that ended before ")
+    assert lines[1].endswith("; 1 kept for the legal_hold tag")
+    assert lines[2].startswith("  actions     2 that finished before ")
+    assert lines[2].endswith(
+        "with 18 stage entries and 0 approval requests; 2 kept for the legal_hold tag of their run"
+    )
+    assert len(lines) == 3, "this database has no webhook deliveries table"
+
+    declined = shell("prune", "--older-than", "0s", input="n\n").output
+    assert declined.rstrip().endswith("Delete them? [y/N]: n\nnothing was deleted")
+    assert len(shell.json("runs", "list", "--tenant", "acme")) == 3
+
+    deleted = shell("prune", "--older-than", "0s", "--actions-older-than", "0s", input="y\n").output
+    assert "\ndeleted:\n  runs        1 that ended before " in deleted
+    assert {run["run_id"] for run in shell.json("runs", "list", "--tenant", "acme")} == {
+        held["run_id"],
+        waiting["run_id"],
+    }
+    assert shell("prune", "--older-than", "0s", "--yes").output.startswith(
+        "deleting:\n  runs        0 that ended"
+    )
+    wrong = shell("prune", "--older-than", "soon", code=2).output
+    assert "'soon' is not a length of time such as 180d, 12h or 2w" in wrong
 
 
 def test_mistakes_end_with_exit_code_2(shell: Shell, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

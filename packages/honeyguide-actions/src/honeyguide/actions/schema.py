@@ -173,5 +173,36 @@ ACTION_MIGRATIONS = MigrationSet(
                 "CREATE INDEX IF NOT EXISTS hg_approvals_decided ON hg_approvals (decided_at)",
             ),
         ),
+        Migration(
+            version=3,
+            name="retention",
+            statements=(
+                # Finding the actions that finished before a moment, to prune them.
+                "CREATE INDEX IF NOT EXISTS hg_actions_completed ON hg_actions (completed_at)",
+            ),
+            postgres=(
+                # Like the run journal, the stage log lets a retention job delete, when it
+                # opts in inside its transaction. Nothing may change an entry.
+                """
+                CREATE OR REPLACE FUNCTION hg_action_events_append_only() RETURNS trigger AS $$
+                BEGIN
+                    IF TG_OP = 'DELETE' AND current_setting('honeyguide.allow_journal_delete', true) = 'on' THEN
+                        RETURN OLD;
+                    END IF;
+                    RAISE EXCEPTION 'hg_action_events is append-only (% is not allowed)', TG_OP;
+                END;
+                $$ LANGUAGE plpgsql
+                """,
+            ),
+        ),
     ),
 )
+
+# On SQLite a prune drops this trigger and puts it back in the same transaction.
+SQLITE_NO_DELETE_TRIGGER = """
+CREATE TRIGGER IF NOT EXISTS hg_action_events_no_delete
+BEFORE DELETE ON hg_action_events
+BEGIN
+    SELECT RAISE(ABORT, 'hg_action_events is append-only (DELETE is not allowed)');
+END
+"""

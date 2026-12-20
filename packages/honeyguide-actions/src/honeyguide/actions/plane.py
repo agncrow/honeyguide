@@ -23,6 +23,7 @@ continues where the action stands and never applies the write twice.
 from __future__ import annotations
 
 import asyncio
+import datetime as dt
 import hashlib
 import logging
 from collections.abc import Awaitable, Callable, Mapping, Sequence
@@ -62,14 +63,14 @@ from honeyguide.core.errors import (
     VersionConflictError,
 )
 from honeyguide.core.ids import new_id, stable_id
-from honeyguide.core.journal import RunRecord
+from honeyguide.core.journal import HOLD_TAG, RunRecord
 from honeyguide.core.provenance import Provenance
 from honeyguide.core.refs import ContextRef
 from honeyguide.core.scope import Scope
 from honeyguide.core.step import RetryPolicy
 
 from .approvals import ApprovalRequest, ApprovalStatus, ApprovalStore
-from .ledger import ActionEvent, ActionRecord, ActionState, Ledger, proposal_fingerprint
+from .ledger import ActionEvent, ActionPruneReport, ActionRecord, ActionState, Ledger, proposal_fingerprint
 from .policy import PolicyEngine, PolicyInput, default_policy
 from .registry import ActionRegistry, ActionSpec, Check, Write
 from .schema import ACTION_MIGRATIONS
@@ -1774,6 +1775,53 @@ class ActionPlane:
         """The stage log of an action, oldest first."""
         await self.get(action_id, scope=scope)
         return await self.ledger.events(action_id)
+
+    async def prune(
+        self,
+        older_than: float | dt.timedelta,
+        *,
+        tenant: str | None = None,
+        keep_tag: str | None = HOLD_TAG,
+        dry_run: bool = False,
+        batch_size: int = 500,
+    ) -> ActionPruneReport:
+        """Delete the actions that finished more than ``older_than`` ago.
+
+        ::
+
+            report = await plane.prune(dt.timedelta(days=365 * 2), dry_run=True)
+
+        An action goes with its stage log and its approval requests, all or nothing. Only
+        finished actions are pruned, and not one that ended needing a person until someone
+        records what they found (:meth:`resolve`), nor one made by a run tagged
+        ``keep_tag`` (``legal_hold`` unless you name another, ``None`` for none).
+        ``older_than`` is a :class:`~datetime.timedelta` or seconds; ``tenant`` narrows it;
+        with ``dry_run`` nothing is deleted and the report counts what would be.
+
+        The ledger is the record of what was written to other systems and who allowed it,
+        so it is usually kept longer than runs (see :meth:`Runtime.prune
+        <honeyguide.runtime.Runtime.prune>`).
+        """
+        seconds = older_than.total_seconds() if isinstance(older_than, dt.timedelta) else float(older_than)
+        if seconds < 0:
+            raise ValueError("older_than cannot be negative")
+        if batch_size < 1:
+            raise ValueError("batch_size must be at least 1")
+        cutoff = self.clock.now() - seconds
+        report = await self.ledger.prune(
+            cutoff=cutoff, tenant_id=tenant, keep_tag=keep_tag, dry_run=dry_run, batch_size=batch_size
+        )
+        if not dry_run:
+            log.info(
+                "pruned %d actions that finished before %s (%d stage entries, %d approvals; %d held)%s",
+                report.actions,
+                dt.datetime.fromtimestamp(cutoff, dt.UTC).isoformat(timespec="seconds"),
+                report.events,
+                report.approvals,
+                report.held,
+                f" in tenant {tenant}" if tenant is not None else "",
+            )
+        return report
 
     async def resolve(self, action_id: str, *, scope: Scope, applied: bool, note: str = "") -> ActionRecord:
         """Record what a person found for an action that ended in ``needs_human``."""

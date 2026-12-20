@@ -178,14 +178,16 @@ It needs uvicorn, which `pip install "honeyguide[server]"` installs, and your ap
 ```console
 $ export HONEYGUIDE_API_KEY=...
 $ honeyguide serve --tenant acme --worker
-serving lead-assignment for tenant acme on http://127.0.0.1:8000. Stop it with Ctrl-C.
+serving lead-assignment for tenant acme on http://127.0.0.1:8000, with the approvals page at http://127.0.0.1:8000/inbox. Stop it with Ctrl-C.
 ```
 
-Every request but `GET /v1/health` must carry the key in `HONEYGUIDE_API_KEY` as a bearer
-token, and belongs to the tenant `--tenant` names. Webhooks come from a `webhooks` list
-on your application, and from `HONEYGUIDE_WEBHOOK_URL` with `HONEYGUIDE_WEBHOOK_SECRET`.
-The `honeyguide.server` module describes the routes, and builds the same service in your
-own code for several keys or tenants.
+Every request but `GET /v1/health` and the approvals page must carry a key as a bearer
+token: the one in `HONEYGUIDE_API_KEY`, which belongs to the tenant `--tenant` names, or
+one in an `api_keys` list on your application, such as a key for each person who decides
+on the approvals page. Webhooks come from a `webhooks` list on your application, and from
+`HONEYGUIDE_WEBHOOK_URL` with `HONEYGUIDE_WEBHOOK_SECRET`; approval requests go to Slack
+when your application has a `slack` attribute. The `honeyguide.server` module describes
+the routes, and builds the same service in your own code.
 
 | Option | Meaning |
 |---|---|
@@ -600,11 +602,40 @@ the suite or in an option ends it with 2.
 
 The `reviews`, `apply-reviews`, `record` and `quality` commands work on the database.
 
+## honeyguide prune { #prune }
+
+`honeyguide prune` deletes what ended long enough ago, so data is kept only as long as it
+is needed. It deletes runs that ended before the time `--older-than` gives, each with its
+whole journal and its signals, and the records of webhook and Slack deliveries made before
+then. Without `--yes` it shows what it would delete and asks first.
+
+```console
+$ honeyguide prune --older-than 180d --actions-older-than 730d
+would delete:
+  runs        1 that ended before 2026-06-23 01:51:30 UTC, with 63 journal entries and 0 signals; 1 kept for the legal_hold tag
+  actions     2 that finished before 2024-12-20 01:51:30 UTC, with 18 stage entries and 0 approval requests; 2 kept for the legal_hold tag of their run
+Delete them? [y/N]:
+```
+
+A run that has not ended is never deleted, however old. Nor is a run tagged `legal_hold`
+(`honeyguide run --tag legal_hold=case-7`), or the writes it made. The action plane's
+ledger, the record of what was written to other systems and who allowed it, is pruned only
+when `--actions-older-than` asks, usually after a longer time, and an action that ended
+needing a person stays until someone records what they found. From Python,
+`runtime.prune(...)` and `plane.prune(...)` do the same.
+
+| Option | Meaning |
+|---|---|
+| `--older-than` | Delete runs that ended longer ago than this: a number and a unit, `s`, `m`, `h`, `d` or `w`, such as `180d`. Required. |
+| `--actions-older-than` | Also delete the actions that finished longer ago than this, with their stage logs and approval requests. |
+| `--tenant` | Only this tenant's runs and actions. Delivery records are then kept. |
+| `--workflow` | Only runs of this workflow. Delivery records are then kept. |
+| `--keep-tag` | Keep runs that carry this tag, and their actions. `legal_hold` by default; an empty value keeps none. |
+| `--dry-run` | Count what would be deleted, and delete nothing. |
+| `--yes` | Delete without asking first, as a scheduled job must. |
+
 ## What the command line does not do
 
-- It does not serve an API. There is no HTTP server for runs and no event stream. Start
-  runs from your own service with `runtime.start`, and deliver signals with
-  `runtime.signal`.
 - It has no development server and no watch mode. `honeyguide run --here` is the short
   loop: one run, in one process, on a SQLite file.
 - It does not manage memory. Stored memory is read, reviewed and erased from Python, as

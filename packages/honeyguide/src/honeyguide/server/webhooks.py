@@ -37,6 +37,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import datetime as dt
 import fnmatch
 import hashlib
 import hmac
@@ -49,11 +50,13 @@ from typing import Any, Protocol, runtime_checkable
 from urllib.parse import urlsplit
 
 import httpx
+from pydantic import BaseModel, ConfigDict
 
 from honeyguide.core.canonical import from_json, to_json, to_jsonable
 from honeyguide.core.clock import Clock, SystemClock
 from honeyguide.core.db import Database, migrate
 from honeyguide.core.errors import ConfigurationError, NotFoundError
+from honeyguide.runtime.retention import seconds_of
 from honeyguide.runtime.store import RunStore
 
 from .schema import SERVER_MIGRATIONS
@@ -61,6 +64,7 @@ from .schema import SERVER_MIGRATIONS
 __all__ = [
     "EVENT_TYPES",
     "Delivery",
+    "DeliveryPruneReport",
     "Target",
     "Webhook",
     "WebhookDispatcher",
@@ -304,6 +308,21 @@ async def _nothing() -> _Event | None:
 
 
 # -- the dispatcher ------------------------------------------------------------------------------
+
+
+class DeliveryPruneReport(BaseModel):
+    """What a prune of the delivery records deleted, or with ``dry_run`` would delete."""
+
+    model_config = ConfigDict(frozen=True)
+
+    cutoff: float
+    """Deliveries made before this moment (seconds since the epoch) were pruned."""
+    dry_run: bool = False
+    """Whether nothing was deleted and the counts say what would be."""
+    deliveries: int = 0
+    """Webhook and Slack deliveries deleted."""
+    slack_messages: int = 0
+    """Records of posted Slack messages deleted."""
 
 
 class WebhookDispatcher:
@@ -755,6 +774,36 @@ class WebhookDispatcher:
             params,
         )
         return [dict(row) for row in rows]
+
+    async def prune(self, older_than: float | dt.timedelta, *, dry_run: bool = False) -> DeliveryPruneReport:
+        """Delete the deliveries sent or given up on that were made more than ``older_than`` ago.
+
+        Deliveries still waiting are kept. So is the record of a Slack message whose request
+        is still pending, so its message can still be updated when it is decided.
+        """
+        cutoff = self.clock.now() - seconds_of(older_than)
+        deliveries = "status IN ('delivered', 'failed') AND created_at < :cutoff"
+        messages = "posted_at < :cutoff"
+        if await self._has_approvals():
+            messages += (
+                " AND approval_id NOT IN (SELECT approval_id FROM hg_approvals WHERE status = 'pending')"
+            )
+        params = {"cutoff": cutoff}
+        if dry_run:
+            sent = await self.db.fetch_val(
+                f"SELECT COUNT(*) FROM hg_webhook_deliveries WHERE {deliveries}",  # noqa: S608
+                params,
+            )
+            posted = await self.db.fetch_val(
+                f"SELECT COUNT(*) FROM hg_slack_messages WHERE {messages}",  # noqa: S608
+                params,
+            )
+        else:
+            sent = await self.db.execute(f"DELETE FROM hg_webhook_deliveries WHERE {deliveries}", params)  # noqa: S608
+            posted = await self.db.execute(f"DELETE FROM hg_slack_messages WHERE {messages}", params)  # noqa: S608
+        return DeliveryPruneReport(
+            cutoff=cutoff, dry_run=dry_run, deliveries=int(sent or 0), slack_messages=int(posted or 0)
+        )
 
     async def redeliver(self, webhook_id: str, event_id: str) -> bool:
         """Send a delivery again, whether it was sent, failed or still waits."""

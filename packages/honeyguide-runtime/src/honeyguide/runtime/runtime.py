@@ -18,8 +18,9 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import datetime as dt
 import logging
-from collections.abc import AsyncIterator, Callable, Mapping, Sequence
+from collections.abc import AsyncIterator, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -51,6 +52,7 @@ from .context import RunControl, RuntimeSettings, Services
 from .engine import Engine, RunOutcome, seal_tasks
 from .registry import GraphRegistry
 from .replay import ReplaySource
+from .retention import HOLD_TAG, PruneReport, seconds_of
 from .scheduler import next_fire_time
 from .schema import RUNTIME_MIGRATIONS
 from .store import Checkpoint, Lease, NewEvent, RunStore, ScheduleRecord
@@ -434,6 +436,64 @@ class Runtime:
             statuses=_RETRYABLE,
             event=NewEvent(EventType.RUN_RETRIED.value, payload={"discard_in_flight": discard_in_flight}),
         )
+
+    async def prune(
+        self,
+        older_than: float | dt.timedelta,
+        *,
+        tenant: str | None = None,
+        workflow: str | None = None,
+        statuses: Collection[RunStatus | str] | None = None,
+        keep_tag: str | None = HOLD_TAG,
+        dry_run: bool = False,
+        batch_size: int = 500,
+    ) -> PruneReport:
+        """Delete the runs that ended more than ``older_than`` ago, with their journal.
+
+        ::
+
+            report = await runtime.prune(dt.timedelta(days=180), dry_run=True)
+
+        ``older_than`` is a :class:`~datetime.timedelta` or seconds. Only runs that have
+        ended are pruned: every ended status, or those in ``statuses``. ``tenant`` and
+        ``workflow`` narrow it. A run tagged ``keep_tag`` (``legal_hold`` unless you name
+        another, ``None`` for none) is kept however old it is. With ``dry_run`` nothing is
+        deleted and the report counts what would be.
+
+        A run goes with its journal entries and signals, all or nothing, and the run's
+        trace and replay go with it. The writes it made and the approvals behind them stay
+        in the action plane, which prunes them on its own and usually later. Memory has its
+        own retention.
+        """
+        if batch_size < 1:
+            raise ValueError("batch_size must be at least 1")
+        wanted = (
+            [status for status in RunStatus if status.terminal]
+            if statuses is None
+            else [RunStatus(status) for status in statuses]
+        )
+        cutoff = self.clock.now() - seconds_of(older_than)
+        report = await self.store.prune_runs(
+            cutoff=cutoff,
+            statuses=wanted,
+            tenant_id=tenant,
+            workflow=workflow,
+            keep_tag=keep_tag,
+            dry_run=dry_run,
+            batch_size=batch_size,
+        )
+        if not dry_run:
+            log.info(
+                "pruned %d runs that ended before %s (%d journal entries, %d signals; %d held)%s%s",
+                report.runs,
+                dt.datetime.fromtimestamp(cutoff, dt.UTC).isoformat(timespec="seconds"),
+                report.journal_entries,
+                report.signals,
+                report.held,
+                f" in tenant {tenant}" if tenant is not None else "",
+                f" of workflow {workflow}" if workflow is not None else "",
+            )
+        return report
 
     async def migrate_run(
         self,

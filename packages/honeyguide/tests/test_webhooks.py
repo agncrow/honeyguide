@@ -222,6 +222,37 @@ async def test_a_webhook_gets_only_the_events_and_tenants_it_asked_for(app: App,
     assert delivery["webhook_id"] == "acme-runs"
 
 
+async def test_old_delivery_records_go_and_those_still_needed_stay(app: App, dispatcher: Make) -> None:
+    clock: FakeClock = app.runtime.clock  # type: ignore[assignment]
+    sender = await dispatcher(Receiver(200, 500))
+    await sender.tick()
+    clock.advance(1)
+    await run_lead(app, "L-1001")
+    assert (await sender.tick()).delivered == 1
+    clock.advance(1)
+    await run_lead(app, "L-1002")
+    assert (await sender.tick()).retrying == 1
+    asking = await app.runtime.run(WORKFLOW, {"lead_id": "L-1005"}, scope=SCOPE)
+    (pending,) = await app.plane.approvals.list_requests(tenant_id="acme")
+    for approval_id in (pending.approval_id, "apr_decided_long_ago"):
+        await app.runtime.db.execute(
+            "INSERT INTO hg_slack_messages (approval_id, channel, ts, posted_at) VALUES (:id, 'C1', '1.1', :at)",
+            {"id": approval_id, "at": clock.now()},
+        )
+    clock.advance(10 * 86_400)
+
+    preview = await sender.prune(7 * 86_400, dry_run=True)
+    assert (preview.deliveries, preview.slack_messages, preview.dry_run) == (1, 1, True)
+    assert len(await sender.deliveries()) == 2
+    report = await sender.prune(7 * 86_400)
+    assert (report.deliveries, report.slack_messages, report.dry_run) == (1, 1, False)
+    (waiting,) = await sender.deliveries()
+    assert waiting["status"] == "pending", "a delivery still being tried stays"
+    kept = await app.runtime.db.fetch_all("SELECT approval_id FROM hg_slack_messages")
+    assert [row["approval_id"] for row in kept] == [pending.approval_id], "its request still waits"
+    assert asking.status.value == "waiting"
+
+
 async def test_the_api_service_sends_webhooks_while_it_runs(app: App) -> None:
     receiver = Receiver()
     service = api_app(app.runtime, api_keys=[ApiKey("key-0123456789abcdef", tenant="acme")])

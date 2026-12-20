@@ -4,6 +4,7 @@ from .context import ParkRequest, RunContext, RuntimeSettings, Services
 from .engine import Engine, RunOutcome
 from .registry import GraphRegistry
 from .replay import RecordedReplay, ReplayHit, ReplaySource, ReplayStats
+from .retention import HOLD_TAG, PruneReport
 from .runtime import Runtime
 from .scheduler import CronExpression, next_fire_time
 from .schema import RUNTIME_MIGRATIONS
@@ -14,6 +15,7 @@ from .worker import Worker
 __version__ = "0.1.2"
 
 __all__ = [
+    "HOLD_TAG",
     "RUNTIME_MIGRATIONS",
     "AgentRunState",
     "Checkpoint",
@@ -23,6 +25,7 @@ __all__ = [
     "Lease",
     "NewEvent",
     "ParkRequest",
+    "PruneReport",
     "RecordedReplay",
     "ReplayHit",
     "ReplaySource",
