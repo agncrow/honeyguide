@@ -12173,6 +12173,11 @@ to read it from, which keeps the key out of code and configuration files.</p>
   (<code>stream_options.include_usage</code>). Turn it off for servers that reject the field;
   the token counts of streamed answers are then zero.</li>
 </ul>
+<p>Some servers attach fields of their own to a tool call and expect them back on the next
+turn: Gemini's reasoning signature, in <code>extra_content</code>, is one. The adapter keeps
+such fields in <code>ModelResponse.native</code> and sends them back unchanged when the
+conversation goes on with the same provider and model. Another model gets the tool
+calls without them.</p>
 <p>Settings in a model's <code>options</code> that this adapter reads:</p>
 <ul>
 <li><code>extra_body</code>: a table merged into every chat request body for that model.</li>
