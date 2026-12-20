@@ -19,6 +19,21 @@ interfaces.
   raises `asyncio.CancelledError`, and nothing it does after the timeout is journaled.
 - Test a plain node with `SyncContext(LocalContext(...))`.
 
+### Workflows as tools of the MCP proxy
+
+- `MCPProxy(app=build_app, workflows=[...])` offers workflows of your application to MCP
+  clients as tools, beside the tools of MCP servers or on their own. A call starts a
+  durable run for the caller and answers with the run's result when it ends within
+  `wait` seconds; otherwise with its run id, and the new `honeyguide_run_status` tool
+  tells the client later how it ended. The same call within `repeat_window` is the same
+  run, unless that run failed, stopped or was cancelled.
+- `WorkflowTool(workflow, name=, description=, fields=, version=)` names the tool and
+  the state fields a client may give, so that a client's model does not fill in fields
+  the workflow sets itself.
+- The proxy executes the runs in its own process; `worker=False` leaves them to workers
+  of your own. `honeyguide mcp-proxy` serves such a proxy as it serves any other.
+- `Runtime.find(idempotency_key)` returns the run that was started with a key.
+
 ### A ledger that shows changes made afterwards
 
 - With `HONEYGUIDE_LEDGER_KEY` in every process that writes actions, each stage entry of

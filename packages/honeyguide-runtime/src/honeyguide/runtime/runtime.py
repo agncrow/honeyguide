@@ -326,6 +326,12 @@ class Runtime:
             self.replays.pop(run_id, None)
         return stored.record
 
+    async def find(self, idempotency_key: str, *, scope: Scope | None = None) -> RunRecord | None:
+        """The run that was started with this idempotency key for the scope's tenant, or ``None``."""
+        scope = scope if scope is not None else self.default_scope()
+        stored = await self.store._find_by_idempotency_key(scope.tenant_id, idempotency_key)
+        return stored.record if stored is not None else None
+
     async def get(self, run_id: str, *, scope: Scope | None = None) -> RunRecord:
         """Load a run. With ``scope``, a run of another tenant is reported as not found."""
         stored = await self.store.get_run(run_id, tenant_id=scope.tenant_id if scope else None)

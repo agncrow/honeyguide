@@ -12,6 +12,11 @@ is sent once, and the ledger keeps the record::
 
     proxy = MCPProxy([MCPServer("shop", command=["python", "shop_server.py"])])
 
+The proxy can also offer the workflows of your application as tools: a call starts a
+durable run, once, and answers with its result::
+
+    proxy = MCPProxy(app=build_app, workflows=["refund"])
+
 ``honeyguide mcp-proxy --proxy module:proxy`` serves it: over stdio for a client that starts
 the proxy itself, or over streamable HTTP with ``--http``.
 
@@ -23,6 +28,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import getpass
+import inspect
 import json
 import logging
 import re
@@ -31,7 +37,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from honeyguide.actions import ActionPlane, ActionRegistry, ActionState, PlaneSettings, PolicyEngine
-from honeyguide.core import DEFAULT_TENANT, ActionResult, ActionStatus
+from honeyguide.core import DEFAULT_TENANT, ActionResult, ActionStatus, RunRecord, RunStatus
 from honeyguide.core.canonical import content_hash, to_jsonable
 from honeyguide.core.clock import Clock, SystemClock
 from honeyguide.core.db import Database
@@ -39,6 +45,7 @@ from honeyguide.core.errors import ConfigurationError, HoneyguideError, NotFound
 from honeyguide.core.ids import stable_id
 from honeyguide.core.provenance import Label, Provenance, TrustLevel
 from honeyguide.core.scope import Principal, Scope
+from honeyguide.runtime import Runtime
 
 from .app import ApiKey, _Callers, _HttpError
 
@@ -51,21 +58,30 @@ try:
 except ImportError as exc:  # pragma: no cover - depends on the installed extras
     raise ImportError('the MCP proxy needs the MCP SDK: pip install "honeyguide[mcp]"') from exc
 
-__all__ = ["IDEMPOTENCY_META", "STATUS_TOOL", "MCPProxy"]
+__all__ = ["IDEMPOTENCY_META", "RUN_STATUS_TOOL", "STATUS_TOOL", "MCPProxy", "WorkflowTool"]
 
 log = logging.getLogger("honeyguide.server.mcp_proxy")
 
 STATUS_TOOL = "honeyguide_action_status"
 """The proxy's own tool, which tells how a call that had to wait ended."""
 
+RUN_STATUS_TOOL = "honeyguide_run_status"
+"""The proxy's own tool, listed with workflows, which tells how a run that had to wait ended."""
+
 IDEMPOTENCY_META = "honeyguide/idempotency-key"
-"""A ``_meta`` key a client may send with a call: calls with the same key are one action."""
+"""A ``_meta`` key a client may send with a call: calls with the same key are one action, or one run."""
 
 _CALLER = "honeyguide.caller"
 _NAME_CHARS = re.compile(r"[^A-Za-z0-9_-]")
 _GOVERNED = (
     "Honeyguide governs this tool: a call may wait for a person's approval, and the same call is sent once."
 )
+_DURABLE = (
+    "Honeyguide runs this as a durable workflow: the same call starts one run, and a run that has to wait "
+    f"answers with its run_id, for {RUN_STATUS_TOOL}."
+)
+# A call whose run ended in one of these states did not finish its work, so calling again is new.
+_RUN_DID_NOT_FINISH = frozenset({RunStatus.FAILED, RunStatus.STOPPED, RunStatus.CANCELLED})
 # A call whose action ended in one of these states did not run, so calling again is new.
 _DID_NOT_RUN = frozenset(
     {
@@ -98,6 +114,50 @@ _STATUS = types.Tool(
     },
     annotations=types.ToolAnnotations(read_only_hint=True),
 )
+
+
+_RUN_STATUS = types.Tool(
+    name=RUN_STATUS_TOOL,
+    title="How a workflow run ended",
+    description="Tells where a workflow run that had to wait stands, and gives its result once it has ended.",
+    input_schema={
+        "type": "object",
+        "properties": {
+            "run_id": {"type": "string", "description": "The run id that the waiting call answered with."}
+        },
+        "required": ["run_id"],
+    },
+    annotations=types.ToolAnnotations(read_only_hint=True),
+)
+
+
+@dataclass(frozen=True)
+class WorkflowTool:
+    """A workflow of the application, offered to MCP clients as a tool. A call starts a run.
+
+    * ``workflow``: the workflow's name, as it is registered with the runtime.
+    * ``name``: the tool's name. The workflow's name by default.
+    * ``description``: what the tool does, for the client's model. The graph's
+      description by default.
+    * ``fields``: the fields of the workflow's state a client may give. Every field by
+      default; name the inputs, so that a client's model does not fill in fields that the
+      workflow sets itself. A field the state requires must be among them.
+    * ``version``: the workflow's version. The default version when not given.
+    """
+
+    workflow: str
+    name: str | None = None
+    description: str | None = None
+    fields: Sequence[str] | None = None
+    version: str | None = None
+
+
+@dataclass(frozen=True)
+class _Flow:
+    """A workflow as the proxy lists it."""
+
+    tool: WorkflowTool
+    listed: types.Tool
 
 
 @dataclass(frozen=True)
@@ -147,12 +207,25 @@ class MCPProxy:
       a browser or a mailbox, so every call counts as steered by such text.
     * ``prefix``: list each tool as ``<server>__<tool>``. Without it, the servers' own tool
       names are used, and they have to be unique.
+    * ``app``: your application, to offer its workflows as tools: a function that takes the
+      database and returns a :class:`~honeyguide.runtime.Runtime`, or an object with a
+      ``runtime`` attribute, as ``--app`` takes. ``workflows`` picks the workflows, by name
+      or as :class:`WorkflowTool`; all that are registered by default. A call starts a run
+      for the caller, with the caller's arguments as its input, and answers with the run's
+      result if it ends within ``wait`` seconds; otherwise with its run id, for the
+      ``honeyguide_run_status`` tool. The same call within ``repeat_window`` seconds is the
+      same run, unless that run failed, stopped or was cancelled.
+    * ``worker``: execute the runs in the proxy's process. Turn it off when workers of your
+      own execute them.
     """
 
     def __init__(
         self,
-        servers: Sequence[MCPServer],
+        servers: Sequence[MCPServer] = (),
         *,
+        app: Callable[[Database], Any] | None = None,
+        workflows: Sequence[str | WorkflowTool] | None = None,
+        worker: bool = True,
         name: str = "honeyguide",
         policy: PolicyEngine | None = None,
         settings: PlaneSettings | None = None,
@@ -169,8 +242,10 @@ class MCPProxy:
         tick_interval: float = 5.0,
         clock: Clock | None = None,
     ) -> None:
-        if not servers:
-            raise ConfigurationError("an MCP proxy needs at least one MCP server")
+        if workflows is not None and app is None:
+            raise ConfigurationError("workflows are offered from an app: give app as well")
+        if not servers and app is None:
+            raise ConfigurationError("an MCP proxy needs MCP servers, or an app whose workflows it offers")
         names = [server.name for server in servers]
         twice = sorted({name for name in names if names.count(name) > 1})
         if twice:
@@ -195,6 +270,16 @@ class MCPProxy:
         self.clock: Clock = clock or SystemClock()
         self.plane: ActionPlane | None = None
         """The action plane, while the proxy runs."""
+        self.runtime: Runtime | None = None
+        """The application's runtime, while the proxy runs, when it offers workflows."""
+        self._app = app
+        self._workflows = (
+            None
+            if workflows is None
+            else [WorkflowTool(item) if isinstance(item, str) else item for item in workflows]
+        )
+        self._worker = worker
+        self._flows: dict[str, _Flow] = {}
         self._policy = policy
         self._settings = settings
         self._entries: dict[str, _Entry] = {}
@@ -223,6 +308,8 @@ class MCPProxy:
         if self.plane is not None:
             raise ConfigurationError(f"MCP proxy {self.name!r} is already running")
         async with contextlib.AsyncExitStack() as stack:
+            if self._app is not None:
+                await self._open_app(db, stack)
             for server in self.servers:
                 await stack.enter_async_context(server)
             registry = ActionRegistry()
@@ -248,6 +335,91 @@ class MCPProxy:
                     await ticking
                 self.plane = None
                 self._entries = {}
+
+    async def _open_app(self, db: Database, stack: contextlib.AsyncExitStack) -> None:
+        """Build the application on ``db``, list its workflows, and execute their runs if asked."""
+        assert self._app is not None
+        built = self._app(db)
+        if inspect.isawaitable(built):
+            built = await built
+        runtime = built if isinstance(built, Runtime) else getattr(built, "runtime", None)
+        if not isinstance(runtime, Runtime):
+            raise ConfigurationError(
+                "app must take the database and return a Runtime, or an object with a 'runtime' attribute"
+            )
+        if runtime.db is not db:
+            raise ConfigurationError("the app's runtime must use the database the proxy runs on")
+        await runtime.migrate()
+        self._flows = self._list_workflows(runtime)
+        self.runtime = runtime
+        stack.callback(self._close_app)
+        if not self._worker:
+            return
+        executor = runtime.worker(run_schedules=False)
+        executing = asyncio.create_task(executor.run(), name=f"mcp-proxy:{self.name}:worker")
+        app_plane = getattr(built, "plane", None) or runtime.services.actions
+        sweeping = (
+            asyncio.create_task(app_plane.sweep_forever(interval=self.tick_interval))
+            if app_plane is not None and hasattr(app_plane, "sweep_forever")
+            else None
+        )
+
+        async def stop() -> None:
+            executor.request_stop()
+            await executing
+            if sweeping is not None:
+                sweeping.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await sweeping
+
+        stack.push_async_callback(stop)
+
+    def _close_app(self) -> None:
+        self.runtime = None
+        self._flows = {}
+
+    def _list_workflows(self, runtime: Runtime) -> dict[str, _Flow]:
+        tools = self._workflows
+        if tools is None:
+            tools = [WorkflowTool(workflow) for workflow in sorted(runtime.registry.workflows())]
+        flows: dict[str, _Flow] = {}
+        for tool in tools:
+            try:
+                graph = runtime.registry.get(tool.workflow, tool.version)
+            except HoneyguideError as exc:
+                raise ConfigurationError(f"the app has no workflow {tool.workflow!r}: {exc}") from exc
+            schema = graph.state_model.model_json_schema()
+            properties = dict(schema.get("properties", {}))
+            required = list(schema.get("required", []))
+            if tool.fields is not None:
+                unknown = sorted(set(tool.fields) - set(properties))
+                if unknown:
+                    raise ConfigurationError(
+                        f"workflow {tool.workflow!r} has no fields {', '.join(unknown)} in its state"
+                    )
+                left_out = [field for field in required if field not in tool.fields]
+                if left_out:
+                    raise ConfigurationError(
+                        f"workflow {tool.workflow!r} needs {', '.join(left_out)}: add them to fields"
+                    )
+                properties = {field: properties[field] for field in tool.fields}
+            input_schema: dict[str, Any] = {"type": "object", "properties": properties}
+            if required:
+                input_schema["required"] = required
+            if "$defs" in schema:
+                input_schema["$defs"] = schema["$defs"]
+            name = _NAME_CHARS.sub("_", tool.name or tool.workflow)
+            if name in flows or name in (STATUS_TOOL, RUN_STATUS_TOOL):
+                raise ConfigurationError(f"two tools would be listed as {name!r}: give one of them a name")
+            about = (tool.description or graph.description or f"Runs the workflow {graph.name}.").strip()
+            listed = types.Tool(
+                name=name,
+                title=tool.workflow,
+                description=f"{about}\n\n{_DURABLE}",
+                input_schema=input_schema,
+            )
+            flows[name] = _Flow(tool=tool, listed=listed)
+        return flows
 
     async def serve_stdio(self, db: Database) -> None:
         """Serve one client over stdin and stdout, until it closes them."""
@@ -290,7 +462,7 @@ class MCPProxy:
                     if self.prefix
                     else definition.name
                 )
-                if name in entries or name == STATUS_TOOL:
+                if name in entries or name in self._flows or name in (STATUS_TOOL, RUN_STATUS_TOOL):
                     raise ConfigurationError(
                         f"two tools would be listed as {name!r}: turn prefix on, or exclude one of them"
                     )
@@ -312,7 +484,15 @@ class MCPProxy:
     async def _list_tools(
         self, ctx: Any, params: types.PaginatedRequestParams | None
     ) -> types.ListToolsResult:
-        return types.ListToolsResult(tools=[*(entry.listed for entry in self._entries.values()), _STATUS])
+        tools = [
+            *(entry.listed for entry in self._entries.values()),
+            *(flow.listed for flow in self._flows.values()),
+        ]
+        if self._entries:
+            tools.append(_STATUS)
+        if self._flows:
+            tools.append(_RUN_STATUS)
+        return types.ListToolsResult(tools=tools)
 
     async def _call_tool(self, ctx: Any, params: types.CallToolRequestParams) -> types.CallToolResult:
         plane = self.plane
@@ -324,6 +504,13 @@ class MCPProxy:
         arguments = dict(params.arguments or {})
         if params.name == STATUS_TOOL:
             return await self._status(plane, caller, arguments)
+        runtime = self.runtime
+        if runtime is not None:
+            if params.name == RUN_STATUS_TOOL:
+                return await self._run_status(runtime, caller, arguments)
+            flow = self._flows.get(params.name)
+            if flow is not None:
+                return await self._start(runtime, caller, flow, arguments, params.meta)
         entry = self._entries.get(params.name)
         if entry is None:
             raise mcp.MCPError(-32602, f"unknown tool: {params.name}")
@@ -416,6 +603,71 @@ class MCPProxy:
             free = number
         return f"mcp:{intent}:{period}:{free}"
 
+    async def _start(
+        self, runtime: Runtime, caller: Scope, flow: _Flow, arguments: dict[str, Any], meta: Any
+    ) -> types.CallToolResult:
+        tool = flow.tool
+        if tool.fields is not None:
+            unknown = sorted(set(arguments) - set(tool.fields))
+            if unknown:
+                return _error(f"{flow.listed.name}: {', '.join(unknown)} cannot be given")
+        try:
+            key = await self._run_key(runtime, caller, tool.workflow, arguments, meta)
+            record = await runtime.start(
+                tool.workflow,
+                arguments,
+                scope=caller,
+                version=tool.version,
+                idempotency_key=key,
+                tags={"mcp_proxy": self.name},
+                input_trust=self._provenance(caller).min_trust,
+            )
+            deadline = self.clock.now() + self.wait
+            while not record.status.terminal and self.clock.now() < deadline:
+                await self.clock.sleep(min(self.poll_interval, deadline - self.clock.now()))
+                record = await runtime.get(record.run_id)
+            return await _run_answer(runtime, record)
+        except HoneyguideError as exc:
+            return _error(f"{flow.listed.name}: {exc}")
+
+    async def _run_key(
+        self, runtime: Runtime, caller: Scope, workflow: str, arguments: dict[str, Any], meta: Any
+    ) -> str:
+        """The idempotency key of a call: the same call within the window is the same run."""
+        given = meta.get(IDEMPOTENCY_META) if isinstance(meta, Mapping) else None
+        if isinstance(given, str) and given:
+            return "mcp:" + content_hash({"caller": caller.principal.id, "workflow": workflow, "key": given})
+        intent = content_hash({"caller": caller.principal.id, "workflow": workflow, "arguments": arguments})
+        now = self.clock.now()
+        period = int(now // self.repeat_window)
+        free = 0
+        for which in (period - 1, period):
+            number = 0
+            while True:
+                key = f"mcp:{intent}:{which}:{number}"
+                record = await runtime.find(key, scope=caller)
+                if record is None:
+                    break
+                if record.status not in _RUN_DID_NOT_FINISH and record.created_at > now - self.repeat_window:
+                    return key
+                number += 1
+            free = number
+        return f"mcp:{intent}:{period}:{free}"
+
+    async def _run_status(
+        self, runtime: Runtime, caller: Scope, arguments: dict[str, Any]
+    ) -> types.CallToolResult:
+        run_id = arguments.get("run_id")
+        if not isinstance(run_id, str) or not run_id:
+            return _error("give the run_id that the waiting call answered with")
+        try:
+            record = await runtime.get(run_id, scope=caller)
+            return await _run_answer(runtime, record)
+        except NotFoundError:
+            return _error(f"there is no run {run_id!r}")
+        except HoneyguideError as exc:
+            return _error(str(exc))
+
     async def _status(
         self, plane: ActionPlane, caller: Scope, arguments: dict[str, Any]
     ) -> types.CallToolResult:
@@ -434,6 +686,57 @@ class MCPProxy:
 
 def _error(text: str) -> types.CallToolResult:
     return types.CallToolResult(content=[types.TextContent(type="text", text=text)], is_error=True)
+
+
+async def _run_answer(runtime: Runtime, record: RunRecord) -> types.CallToolResult:
+    """What a workflow call answers: the run's result, or where the run stands."""
+    ids = f"run {record.run_id}"
+    meta = {"honeyguide/run-id": record.run_id, "honeyguide/status": record.status.value}
+    status = record.status
+    if status is RunStatus.COMPLETED:
+        result = to_jsonable(record.result or {})
+        return types.CallToolResult(
+            content=[types.TextContent(type="text", text=json.dumps(result, ensure_ascii=False))],
+            structured_content=result,
+            meta=meta,
+        )
+    if not status.terminal:
+        waits = f", waiting for {', '.join(record.waiting_on)}" if record.waiting_on else ""
+        text = (
+            f"Not done yet: the run is {status.value}{waits} ({ids}). "
+            f"Call {RUN_STATUS_TOOL} with this run_id to see how it ended."
+        )
+        return types.CallToolResult(
+            content=[types.TextContent(type="text", text=text)],
+            structured_content={
+                "status": status.value,
+                "run_id": record.run_id,
+                "waiting_on": record.waiting_on,
+            },
+            meta=meta,
+        )
+    reason = str((record.error or {}).get("message", "")) or await _end_reason(runtime, record)
+    ended = {
+        RunStatus.FAILED: "failed",
+        RunStatus.STOPPED: "stopped before it was done",
+        RunStatus.ESCALATED: "was handed to a person",
+        RunStatus.CANCELLED: "was cancelled",
+    }[status]
+    text = f"Not done: the run {ended}" + (f": {reason}" if reason else "") + f" ({ids})."
+    return types.CallToolResult(content=[types.TextContent(type="text", text=text)], is_error=True, meta=meta)
+
+
+async def _end_reason(runtime: Runtime, record: RunRecord) -> str:
+    """The reason a run that stopped or was handed on gave, from its last event."""
+    if record.status not in (RunStatus.STOPPED, RunStatus.ESCALATED):
+        return ""
+    payload = await runtime.db.fetch_val(
+        "SELECT payload FROM hg_journal WHERE run_id = :run_id AND type IN ('run.stopped', 'run.escalated') "
+        "ORDER BY seq DESC LIMIT 1",
+        {"run_id": record.run_id},
+    )
+    found = json.loads(payload) if isinstance(payload, str) else payload
+    return str(found.get("reason", "")) if isinstance(found, dict) else ""
 
 
 def _answer(result: ActionResult) -> types.CallToolResult:

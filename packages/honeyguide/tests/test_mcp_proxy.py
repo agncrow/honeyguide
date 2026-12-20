@@ -23,12 +23,13 @@ from pydantic import BaseModel
 
 from honeyguide.actions import ActionPlane, ActionRegistry, ActionState, SimulatedCrm, Write
 from honeyguide.actions.mcp import MCPServer
-from honeyguide.core import Principal, Scope
+from honeyguide.core import END, START, Context, Graph, Principal, Scope
 from honeyguide.core.clock import FakeClock
 from honeyguide.core.db import Database
 from honeyguide.core.errors import ConfigurationError
+from honeyguide.runtime import Runtime
 from honeyguide.server import ApiKey
-from honeyguide.server.mcp_proxy import IDEMPOTENCY_META, STATUS_TOOL, MCPProxy
+from honeyguide.server.mcp_proxy import IDEMPOTENCY_META, RUN_STATUS_TOOL, STATUS_TOOL, MCPProxy, WorkflowTool
 
 ANN = Scope(tenant_id="default", principal=Principal(id="ann", roles=("approver",)))
 SYSTEM = Scope.system("default")
@@ -288,8 +289,10 @@ async def test_unknown_tools_and_actions_are_refused(db: Database) -> None:
 
 
 def test_a_proxy_that_is_set_up_wrongly_says_so() -> None:
-    with pytest.raises(ConfigurationError, match="at least one MCP server"):
+    with pytest.raises(ConfigurationError, match="needs MCP servers, or an app"):
         MCPProxy([])
+    with pytest.raises(ConfigurationError, match="give app as well"):
+        MCPProxy(workflows=["refund"])
     sdk, _ = shop_server()
     twice = [MCPServer("shop", transport=sdk), MCPServer("shop", transport=sdk)]
     with pytest.raises(ConfigurationError, match="two MCP servers are named shop"):
@@ -306,6 +309,168 @@ async def test_tools_with_the_same_name_need_the_prefix(db: Database) -> None:
     with pytest.raises(ConfigurationError, match="two tools would be listed as 'find_order'"):
         async with proxy.running(db):
             pass
+
+
+# -- workflows as tools -----------------------------------------------------------------------------
+
+
+class Refund(BaseModel):
+    order_id: str
+    amount_cents: int
+    reason: str = ""
+    refund_id: str = ""
+
+
+def workflows() -> list[Graph[Any]]:
+    async def issue(ctx: Context, state: Refund) -> dict[str, Any]:
+        if state.order_id == "broken":
+            raise RuntimeError("the payment service is down")
+        # A large refund waits for a person's go-ahead before it is issued.
+        if state.amount_cents > 10_000 and await ctx.wait_signal("go-ahead") is None:
+            return {"refund_id": ""}
+        number = ctx.uuid()
+        return {"refund_id": f"R-{number[:8]}"}
+
+    refund = Graph("refund", Refund, description="Refund part or all of an order.")
+    refund.add_node("issue", issue)
+    refund.add_edge(START, "issue")
+    refund.add_edge("issue", END)
+
+    async def look(ctx: Context, state: Refund) -> dict[str, Any]:
+        return {"reason": f"order {state.order_id} looks fine"}
+
+    check = Graph("check-order", Refund)
+    check.add_node("look", look)
+    check.add_edge(START, "look")
+    check.add_edge("look", END)
+    return [refund, check]
+
+
+def build(db: Database) -> Runtime:
+    runtime = Runtime(db)
+    for graph in workflows():
+        runtime.register(graph)
+    return runtime
+
+
+@asynccontextmanager
+async def flows(db: Database, **options: Any) -> AsyncIterator[tuple[MCPProxy, mcp.Client]]:
+    options.setdefault("user", "dana")
+    options.setdefault("poll_interval", 0.02)
+    proxy = MCPProxy(app=build, **options)
+    async with proxy.running(db), mcp.Client(proxy.server) as client:
+        yield proxy, client
+
+
+def run_id(result: CallToolResult) -> str:
+    assert result.meta is not None, result
+    value = result.meta["honeyguide/run-id"]
+    assert isinstance(value, str)
+    return value
+
+
+async def test_a_workflow_is_a_tool_whose_call_answers_with_the_result(db: Database) -> None:
+    async with flows(
+        db, workflows=[WorkflowTool("refund", fields=["order_id", "amount_cents", "reason"])]
+    ) as (
+        proxy,
+        client,
+    ):
+        tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+        done = await client.call_tool("refund", {"order_id": "A-1", "amount_cents": 4200})
+        again = await client.call_tool("refund", {"order_id": "A-1", "amount_cents": 4200})
+        assert proxy.runtime is not None
+        record = await proxy.runtime.get(run_id(done))
+
+    assert sorted(tools) == [RUN_STATUS_TOOL, "refund"]
+    schema = tools["refund"].input_schema
+    assert sorted(schema["properties"]) == ["amount_cents", "order_id", "reason"]
+    assert schema["required"] == ["order_id", "amount_cents"]
+    assert (tools["refund"].description or "").startswith("Refund part or all of an order.")
+    assert not done.is_error, text(done)
+    assert done.structured_content is not None and done.structured_content["refund_id"].startswith("R-")
+    assert run_id(again) == run_id(done)
+    assert (record.principal.id, record.tags) == ("dana", {"mcp_proxy": "honeyguide"})
+
+
+async def test_a_run_that_has_to_wait_answers_with_its_run_id(db: Database) -> None:
+    async with flows(db, workflows=["refund"], wait=0.5) as (proxy, client):
+        waiting = await client.call_tool("refund", {"order_id": "A-2", "amount_cents": 50_000})
+        assert proxy.runtime is not None
+        await proxy.runtime.signal(run_id(waiting), "go-ahead", {"by": "ops"})
+        for _ in range(100):
+            status = await client.call_tool(RUN_STATUS_TOOL, {"run_id": run_id(waiting)})
+            if status.structured_content and status.structured_content.get("refund_id"):
+                break
+            await asyncio.sleep(0.02)
+        unknown = await client.call_tool(RUN_STATUS_TOOL, {"run_id": "run_nothing"})
+
+    assert not waiting.is_error
+    assert text(waiting).startswith("Not done yet: the run is waiting, waiting for go-ahead")
+    assert waiting.structured_content == {
+        "status": "waiting",
+        "run_id": run_id(waiting),
+        "waiting_on": ["go-ahead"],
+    }
+    assert status.structured_content is not None and status.structured_content["refund_id"].startswith("R-")
+    assert unknown.is_error and "there is no run 'run_nothing'" in text(unknown)
+
+
+async def test_a_failed_run_is_an_error_and_calling_again_starts_a_new_one(db: Database) -> None:
+    async with flows(db) as (_, client):
+        tools = sorted(tool.name for tool in (await client.list_tools()).tools)
+        first = await client.call_tool("refund", {"order_id": "broken", "amount_cents": 100})
+        second = await client.call_tool("refund", {"order_id": "broken", "amount_cents": 100})
+        bad = await client.call_tool("refund", {"order_id": "A-3"})
+        narrowed = await client.call_tool("check-order", {"order_id": "A-3", "amount_cents": 1})
+
+    assert tools == ["check-order", RUN_STATUS_TOOL, "refund"]
+    assert first.is_error and "Not done: the run failed: the payment service is down" in text(first)
+    assert run_id(second) != run_id(first)
+    assert bad.is_error and "does not satisfy Refund" in text(bad)
+    assert narrowed.structured_content is not None
+    assert narrowed.structured_content["reason"] == "order A-3 looks fine"
+
+
+async def test_fields_a_workflow_tool_does_not_take_are_refused(db: Database) -> None:
+    async with flows(
+        db, workflows=[WorkflowTool("refund", name="refund_order", fields=["order_id", "amount_cents"])]
+    ) as (
+        _,
+        client,
+    ):
+        refused = await client.call_tool(
+            "refund_order", {"order_id": "A-4", "amount_cents": 1, "refund_id": "R-mine"}
+        )
+
+    assert refused.is_error and text(refused) == "refund_order: refund_id cannot be given"
+
+
+async def test_a_workflow_tool_set_up_wrongly_says_so(db: Database) -> None:
+    with pytest.raises(ConfigurationError, match="needs amount_cents: add them to fields"):
+        async with flows(db, workflows=[WorkflowTool("refund", fields=["order_id"])]):
+            pass
+    with pytest.raises(ConfigurationError, match="the app has no workflow 'payout'"):
+        async with flows(db, workflows=["payout"]):
+            pass
+
+
+async def test_workflows_and_mcp_tools_side_by_side(db: Database) -> None:
+    sdk, counts = shop_server()
+    proxy = MCPProxy([MCPServer("shop", transport=sdk)], app=build, workflows=["check-order"], user="dana")
+    async with proxy.running(db), mcp.Client(proxy.server) as client:
+        tools = sorted(tool.name for tool in (await client.list_tools()).tools)
+        checked = await client.call_tool("check-order", {"order_id": "A-5", "amount_cents": 1})
+
+    assert tools == [
+        "check-order",
+        STATUS_TOOL,
+        RUN_STATUS_TOOL,
+        "shop__cancel_order",
+        "shop__find_order",
+        "shop__refund_order",
+    ]
+    assert not checked.is_error and counts == {"refunds": 0, "cancels": 0}
 
 
 # -- over HTTP ---------------------------------------------------------------------------------------
@@ -409,3 +574,56 @@ async def test_the_command_serves_the_proxy_over_stdio(tmp_path: Path) -> None:
 
     assert sorted(names) == [STATUS_TOOL, "shop__find_order", "shop__refund_order"]
     assert found.structured_content == {"order_id": "A-1", "amount_cents": 4200}
+
+
+FLOWS_SCRIPT = """
+from typing import Any
+
+from pydantic import BaseModel
+
+from honeyguide.core import END, START, Context, Graph
+from honeyguide.runtime import Runtime
+from honeyguide.server.mcp_proxy import MCPProxy, WorkflowTool
+
+
+class Greeting(BaseModel):
+    name: str
+    text: str = ""
+
+
+async def greet(ctx: Context, state: Greeting) -> dict[str, Any]:
+    return {"text": f"Hello, {state.name}."}
+
+
+def build(db):
+    graph = Graph("greet", Greeting, description="Greet someone by name.")
+    graph.add_node("greet", greet)
+    graph.add_edge(START, "greet")
+    graph.add_edge("greet", END)
+    runtime = Runtime(db)
+    runtime.register(graph)
+    return runtime
+
+
+proxy = MCPProxy(app=build, workflows=[WorkflowTool("greet", fields=["name"])], user="dana")
+"""
+
+
+async def test_the_command_serves_workflows_over_stdio(tmp_path: Path) -> None:
+    (tmp_path / "flows.py").write_text(textwrap.dedent(FLOWS_SCRIPT))
+    command = [
+        sys.executable,
+        "-c",
+        "from honeyguide.cli.main import cli; cli()",
+        "mcp-proxy",
+        "--proxy",
+        "flows:proxy",
+        "--db",
+        f"sqlite:///{tmp_path / 'flows.db'}",
+    ]
+    async with MCPServer("flows", command=command, cwd=tmp_path, timeout=60, reads=["greet"]) as flows:
+        names = [tool.name for tool, _ in flows.tool_definitions()]
+        greeted = await flows.forward("greet", {"name": "Ada"})
+
+    assert sorted(names) == ["greet", RUN_STATUS_TOOL]
+    assert greeted.structured_content == {"name": "Ada", "text": "Hello, Ada."}
