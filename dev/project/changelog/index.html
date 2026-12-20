@@ -2800,6 +2800,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#projects-from-a-template" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Projects from a template
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -3425,6 +3436,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#projects-from-a-template" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Projects from a template
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -3822,6 +3844,18 @@ interfaces.</p>
 <li>A plain node that runs out of time cannot be stopped; its next call to the context
   raises <code>asyncio.CancelledError</code>, and nothing it does after the timeout is journaled.</li>
 <li>Test a plain node with <code>SyncContext(LocalContext(...))</code>.</li>
+</ul>
+<h3 id="projects-from-a-template">Projects from a template<a class="headerlink" href="#projects-from-a-template" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>honeyguide new PATH</code> makes a project in a new or empty folder: code, tests that pass
+  and a README with the commands to run it, none of which needs a model or an API key.
+  <code>--template agent</code> (the default) is an agent with a tool and a typed answer;
+  <code>workflow</code> is a durable workflow of plain functions that waits for a person; <code>write</code>
+  proposes a change to a simulated CRM that a person approves. Honeyguide's own suite
+  runs each template's tests and code, so a template cannot fall behind a release.</li>
+<li>The <code>db</code> fixture of <code>honeyguide.core.testing</code> no longer puts a <code>postgres</code> mark on its
+  Postgres case, so a project that imports the module without registering the mark
+  gets no warning.</li>
 </ul>
 <h2 id="020-2026-12-20">0.2.0 - 2026-12-20<a class="headerlink" href="#020-2026-12-20" title="Permanent link">&para;</a></h2>
 <p>Honeyguide in front of other programs: MCP clients, HTTP callers, Slack, webhooks and
