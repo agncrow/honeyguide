@@ -434,8 +434,9 @@ class Agent:
             if check_failures > self.check_retries:
                 return await self._checks_failed(ctx, check.name, problem)
             again = "Reply again with valid JSON only." if schema is not None else "Reply again."
+            said = problem if problem.endswith((".", "!", "?")) else f"{problem}."
             messages.append(
-                Message.user(f"Your answer did not pass the check {check.name!r}: {problem} {again}")
+                Message.user(f"Your answer did not pass the check {check.name!r}: {said} {again}")
             )
 
     # -- helpers ------------------------------------------------------------------------

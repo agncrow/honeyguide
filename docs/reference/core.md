@@ -35,11 +35,15 @@ from honeyguide.core import END, START, Agent, Budget, Context, Graph, Scope, st
 
 ::: honeyguide.core.context.Context
 
+::: honeyguide.core.plain.SyncContext
+
 ## Agents and tools
 
 ::: honeyguide.core.agent.Agent
 
 ::: honeyguide.core.agent.AgentResult
+
+::: honeyguide.core.agent.AnswerCheck
 
 ::: honeyguide.core.agent.Prompt
 
@@ -89,6 +93,14 @@ gateway that ships with Honeyguide.
 ::: honeyguide.core.llm.EmbeddingResponse
 
 ::: honeyguide.core.llm.CallContext
+
+### Hooks around model calls
+
+::: honeyguide.core.hooks.ModelHook
+
+::: honeyguide.core.hooks.ModelCall
+
+::: honeyguide.core.hooks.RedactPII
 
 ## Measured quality
 
@@ -151,6 +163,10 @@ The contracts between an agent and the [action plane](actions.md).
 ## Connectors
 
 ::: honeyguide.core.connectors.Connector
+
+::: honeyguide.core.connectors.DeleteConnector
+
+::: honeyguide.core.connectors.CallConnector
 
 ::: honeyguide.core.connectors.ConnectorCapabilities
 

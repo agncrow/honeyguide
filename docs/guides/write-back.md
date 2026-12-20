@@ -58,10 +58,12 @@ with parameters. It cannot widen what the action does.
 ```
 
 The function receives the validated parameters and returns the write it wants:
-`Write.update(record_id, changes)` or `Write.create(fields, record_id=None)`, or
-`Write.call(arguments)` for an operation that leaves no record to read back, such as a
-tool on an [MCP server](mcp.md). Its docstring is the description a model sees. The parameter model must be defined at module
-level.
+`Write.update(record_id, changes)`, `Write.create(fields, record_id=None)`,
+[`Write.delete(record_id)`](#deletes), or `Write.call(arguments)` for an operation that
+leaves no record to read back, such as a tool on an [MCP server](mcp.md).
+[`Write.several(...)`](#several-writes-in-one-action) makes several of them one action.
+Its docstring is the description a model sees. The parameter model must be defined at
+module level.
 
 An *invariant* is a business rule. It returns a message when the proposed write breaks
 the rule and `None` when it holds. It may be async, and it gets a `Check` with:
@@ -69,7 +71,8 @@ the rule and `None` when it holds. It may be async, and it gets a `Check` with:
 | Attribute | What it is |
 |---|---|
 | `check.params` | The validated parameters. |
-| `check.record` | The record as it is now, or `None` for a create. |
+| `check.record` | The record as it is now, or `None` for a create and for an action that writes several records. |
+| `check.records` | For an action that writes several records: each record as it is now, in the order of the writes (`None` for a create). |
 | `check.write` | The write the action asked for. |
 | `await check.read(object_type, record_id)` | Another record from the same system, or `None`. |
 | `await check.query(object_type, where)` | Records whose fields equal the given values. |
@@ -185,6 +188,7 @@ Without a `policy` argument the plane uses `default_policy()`:
 
 - critical actions are denied;
 - high-risk actions need approval;
+- deletes need approval;
 - anything influenced by data that a detector flagged as a suspected prompt injection
   needs approval;
 - medium-risk actions need approval when free text from outside the tenant influenced
@@ -528,8 +532,10 @@ The resolution is stored with the action and in its history.
 The compensation is a new action. It goes through policy, approval, the guards and the
 ledger like any other write. It reverts only the fields that still hold the value the
 original action wrote. A field that someone has changed since is left alone and named in
-the compensation's rationale. Created records are not deleted, and an action declared
-with `reversible=False` cannot be compensated.
+the compensation's rationale. Created records are not deleted, a delete cannot be undone,
+and an action declared with `reversible=False` cannot be compensated. An action that
+[writes several records](#several-writes-in-one-action) can be compensated when all the
+writes it made are updates, also when it stopped before making all of them.
 
 ## Crashes
 
@@ -552,6 +558,81 @@ normally has given up its write by then. A worker that stalled past its claim, i
 pause for example, can still send its write late. Whether the target then refuses it
 depends on what the target offers: [Writes to other systems](../architecture/guarantees.md#writes-to-other-systems)
 has the cases.
+
+## Deletes
+
+`Write.delete(record_id)` deletes a record:
+
+```python
+--8<-- "examples/write-back/merge_duplicates.py:delete"
+```
+
+A delete goes through the same stages as any other write. What is different:
+
+- **The preview lists what will be gone.** The plane reads the record, and the diff names
+  each field with the value it holds. That is what an approver sees, on the approvals
+  page and in Slack.
+- **A person approves it.** `default_policy()` asks for approval of every delete, with
+  the rule `delete`, because a delete cannot be undone. A rule of your own can test
+  `"delete" in request.operations()`.
+- **The approval is bound to the record as it was.** If the record changes after the
+  preview, the delete is previewed and decided again. Salesforce takes no condition on a
+  delete, so its connector reads the record's last modified date right before it
+  deletes, and an edit made between that read and the delete is not seen.
+- **A record that is already gone ends as `noop`.** After a lost answer the plane reads
+  the record: gone means deleted.
+- **It cannot be compensated.**
+
+The connector must be a `DeleteConnector`: a [connector](#connectors) with a `delete`
+method. `SimulatedCrm` and the [Salesforce connector](#salesforce) are. The example in
+the next section shows a delete waiting for approval, what the approver sees, and the
+same delete proposed again later.
+
+## Several writes in one action
+
+Some changes are several writes that belong together. Merging two duplicate leads is one:
+rate the lead that stays, move the other lead's task to it, and delete the other lead.
+`Write.several(...)` makes such writes one action:
+
+```python
+--8<-- "examples/write-back/merge_duplicates.py:merge"
+```
+
+- **One decision, one approval.** Policy decides on all the writes together, and one
+  approval covers them all; the approver sees them as a numbered list.
+  `request.operations()` gives a policy rule the operations of all the writes, and
+  `request.writes()` their number.
+- **Other object types of the same system.** A write names another object type with
+  `object_type=`, and its fields go on the action's allowlist as `"Type.Field"`, like
+  `"Task.WhoId"` above.
+- **Rules over all the records.** An invariant gets each record as it is now in
+  `check.records`, in the order of the writes.
+- **In order, each one recorded.** The writes are made in the order given, each with its
+  own idempotency key: the action's id, a colon and the write's number. Each write is
+  recorded in the ledger, as the stage `part_written`, before the next one is sent. After
+  a crash the plane finds out about the one write that may have been in flight, as in
+  [reconciliation](#reconciliation), and goes on from there. A write whose record already
+  holds its values is skipped.
+- **Not atomic.** Most systems cannot change several records in one transaction, so a
+  write that is refused leaves the earlier ones in place. The action ends as `failed`, and
+  its reasons say which writes were made. When those were updates, `compensate` writes the
+  previous values back, the last write first. Created and deleted records stay as they
+  are, so put a delete last.
+- **Counted per record.** One action writes at most `MAX_WRITES` records, 50, and a
+  `Write.several` cannot hold another one. The blast-radius caps count each record. The
+  result's `receipt.parts` holds the receipt of each write made.
+
+`examples/write-back/merge_duplicates.py` deletes a lead, merges two duplicates, has a
+merge refused by the invariant, and has a merge stopped at its last write, which is then
+compensated:
+
+```bash
+uv run python examples/write-back/merge_duplicates.py
+```
+
+```text
+--8<-- "examples/write-back/expected/merge_duplicates.txt"
+```
 
 ## Runs that end early
 
@@ -619,6 +700,48 @@ it at once.
 The stages of an action that belongs to a run are also written to the run's journal, so
 `runtime.trace(run_id).action_stages()` shows them next to the model and tool calls.
 
+## The ledger's hash chain
+
+The ledger's stage log is append-only: database triggers refuse to change or delete an
+entry. Someone allowed to drop a trigger can still rewrite it, and without the chain
+nothing would show it. With the chain, every stage entry is also linked into its
+tenant's hash chain, in the same transaction: a hash of the entry and of the link before
+it, made with HMAC-SHA256 and a key kept outside the database. Verifying the chain finds
+an entry that was changed, removed other than by a prune, or added by hand, and a link
+that was changed or removed.
+
+The chain is off until you turn it on. Give every process that writes actions (workers,
+`honeyguide serve`, `honeyguide prune`) the same key in `HONEYGUIDE_LEDGER_KEY`, at least
+16 bytes, and run `honeyguide db migrate`, which adds the chain's two tables. In code:
+
+```python
+import os
+
+from honeyguide.actions import ActionPlane, LedgerChain
+
+plane = ActionPlane(
+    db, registry=actions, connectors={"crm": crm}, ledger_chain=LedgerChain(os.environ["HONEYGUIDE_LEDGER_KEY"])
+)
+for report in await plane.ledger.verify():
+    print(report.tenant_id, report.links, report.ok)
+```
+
+[`honeyguide ledger verify`](commands.md#ledger) does the same from a terminal and exits
+with 1 when it finds a problem. `honeyguide ledger head` prints where each chain ends;
+heads kept somewhere the database's administrators cannot change show a chain that was
+rebuilt or cut short since.
+
+- **A process with another key cannot add to the chain**, so its writes fail. A process
+  without the chain refuses to prune a tenant that has one.
+- **`HONEYGUIDE_LEDGER_CHAIN=on` makes a chain without a key.** Anyone who can write to
+  the database can then recompute the hashes after an edit, so verify against heads kept
+  outside it.
+- **What it covers.** The stage log, where every proposal, decision, approval, write and
+  check is recorded, from the moment the chain was turned on. Each action's row in
+  `hg_actions`, which says where the action stands now, is not covered.
+- **What it costs.** In a benchmark on a local Postgres, about 0.35 ms per stage entry, or
+  3 ms for a write of nine entries.
+
 ## Connectors
 
 A connector is the adapter to one external system. The plane needs six things from it:
@@ -653,6 +776,12 @@ it governs any write, but it cannot preview a field-level change or read the res
 A call whose outcome is unknown goes to a person, unless the target de-duplicates by
 idempotency key and can be sent the same call again. `MCPServer` is such a connector; the
 [MCP guide](mcp.md) shows it.
+
+A connector that deletes records implements `DeleteConnector`: one more method,
+`delete(scope, object_type, record_id, expected_version=, idempotency_key=)`, which
+raises `NotFoundError` for a record that does not exist and `VersionConflictError` when
+the record no longer has the expected version. [Deletes](#deletes) says what the plane
+does with it.
 
 Secrets for a connector come from a `CredentialBroker`, which fetches a credential at
 the moment of a call, scoped to the tenant, and caches it until shortly before it
@@ -761,6 +890,10 @@ What the connector does with what the REST API offers:
   and tries again later.
 - **Expired tokens.** After a 401 the connector asks the credential source for a fresh
   token and sends the request once more.
+- **Deletes.** Salesforce takes no condition on a `DELETE`, so the connector reads the
+  record's `LastModifiedDate` right before it deletes. A record that changed since the
+  preview is a version conflict, and the delete is previewed and decided again. An edit
+  made between that read and the delete is not seen.
 
 How the answers of Salesforce reach the plane:
 
@@ -797,8 +930,9 @@ the limit header, the token endpoint and the error responses. It has not been ru
 against a live org yet. `tests/live/test_live_salesforce.py` runs it against a sandbox
 of yours: it gets a token, creates a Lead twice with one key, makes a conditional update
 and a stale one, writes through the action plane, and deletes the Leads again. How to set
-the sandbox up is at the top of that file. It reads and writes single records. The
-composite and bulk APIs are not used, and it does not delete.
+the sandbox up is at the top of that file. The connector reads and writes single records:
+the composite and bulk APIs are not used, so an action with several writes sends one
+request per write.
 
 ## Settings
 
@@ -832,7 +966,9 @@ composite and bulk APIs are not used, and it does not delete.
   tested against a mocked org on every commit, and against a sandbox by a live test that
   needs the sandbox's secrets. For any other system you implement the six members above,
   or reach it through an [MCP server's tools](mcp.md), which the plane cannot read back.
-- **Updates and creates only.** There is no delete, and an action writes one record.
+- **Several writes are not atomic.** An action with several writes makes them one after
+  the other. A write that is refused leaves the earlier ones in place, and only updates
+  can be compensated.
 - **A target with no safety features can be written twice.** If the target has neither
   conditional writes nor idempotency keys, a worker that stalls for longer than
   `claim_seconds` in the middle of a write and then wakes up can send the same values a

@@ -54,10 +54,11 @@ exchanges, and live tests check them against the real APIs when the keys are set
 
 ## Does my code have to be async?
 
-Not for a first agent. A tool can be a plain function, which runs in a worker thread, and
+No. A tool can be a plain function, which runs in a worker thread, and
 `agent.run_sync(...)` runs an agent from code that is not async. Nodes and steps of a
-workflow are `async def` functions, and Honeyguide refuses a plain one with an error that
-names it; call blocking code there with `asyncio.to_thread`.
+workflow may be [plain functions](../guides/workflows.md#plain-functions) too: a plain
+node runs in a worker thread and calls the context without `await`, and it is journaled
+and resumed like an async one. Only calls side by side need an async node.
 
 ## What happens when a worker crashes?
 

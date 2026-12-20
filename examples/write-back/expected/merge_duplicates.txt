@@ -1,0 +1,24 @@
+== A delete ==
+delete L4: awaiting_approval (a delete cannot be undone, so a person approves it)
+the approver sees: delete Lead/L4, gone: Company='Test Inc', Rating='cold', Status='new'
+after dana approved: succeeded
+L4 is in the CRM: False
+the same delete, proposed again: noop (the record does not exist)
+
+== Two duplicates merged in one action ==
+merge L2 into L1: awaiting_approval (a delete cannot be undone, so a person approves it)
+one approval for 3 writes: update Lead/L1 (Rating: 'warm' -> 'hot'); update Task/T1 (WhoId: 'L2' -> 'L1'); delete Lead/L2
+after dana approved: succeeded
+receipts: Lead/L1, Task/T1, Lead/L2
+stages after the approval: approved, reserved, executing, part_written, part_written, written, verified
+T1 belongs to L1, L2 is in the CRM: False
+
+== A rule over all the writes ==
+merge L3 into L1: invalid (L1 and L3 are leads of different companies)
+
+== A write refused halfway ==
+merge L6 into L5: failed (the target rejected write 3 of 3 (delete Lead/L6): crm: simulated 400, L6 is locked by a workflow; 2 of 3 writes were made before the action stopped, and stay in place: 1. update Lead/L5 (Rating: 'warm' -> 'hot'); 2. update Task/T6 (WhoId: 'L6' -> 'L5'))
+compensation: succeeded
+it wrote: 2 writes: update Task/T6 (WhoId: 'L5' -> 'L6'); update Lead/L5 (Rating: 'hot' -> 'warm')
+
+writes the CRM received: 8

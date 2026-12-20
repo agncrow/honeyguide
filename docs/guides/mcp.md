@@ -14,7 +14,8 @@ Honeyguide works with MCP in two directions, and in both the writes go through t
   tools. The other tools become actions: the agent can ask for them, and the plane decides.
 - **Any MCP client uses MCP servers through the governed proxy.** The client talks to the
   proxy instead of the servers. Reads pass through, and every write is decided by policy,
-  approved by a person when the policy asks for it, and sent once.
+  approved by a person when the policy asks for it, and sent once. The proxy can also
+  offer [your own workflows as tools](#your-workflows-as-tools).
 
 Both need the MCP SDK, which `pip install "honeyguide[mcp]"` installs.
 
@@ -219,6 +220,55 @@ text.
 
 In your own code, `proxy.running(db)` opens the servers and the plane, and
 `proxy.http_app()` gives the streamable HTTP service as an ASGI application.
+
+## Your workflows as tools
+
+The proxy can offer workflows of your application to MCP clients as tools, beside the
+tools of MCP servers or on their own. A call starts a durable run for the caller, with the
+call's arguments as the run's input, and answers with the run's result.
+
+```python
+--8<-- "examples/mcp/workflow_tools.py:proxy"
+```
+
+`app` is a function that takes the database and returns your runtime, as for
+[`--app`](commands.md#setup), or an object with a `runtime` attribute. `workflows` picks
+the workflows by name, or as a `WorkflowTool`; without it, every registered workflow is a
+tool. The runtime must use the database the proxy is given, because the proxy keeps
+the runs there.
+
+| `WorkflowTool` option | Meaning |
+|---|---|
+| `workflow` | The workflow's name, as it is registered. |
+| `name` | The tool's name. The workflow's name by default. |
+| `description` | What the tool does, for the client's model. The graph's description by default. |
+| `fields` | The state fields a client may give. Every field by default: name the inputs, so that a client's model does not fill in fields that the workflow sets itself. A field the state requires must be among them. |
+| `version` | The workflow's version. The default version when not given. |
+
+What a call does:
+
+- **It answers with the result** when the run ends within `wait` seconds. A run that
+  waits longer, for a person or a signal, answers with its run id, and the proxy's
+  `honeyguide_run_status` tool tells the client later how the run ended. A run that
+  failed, stopped, escalated or was cancelled answers as an error that says why.
+- **The same call is the same run.** A call with the same arguments from the same caller
+  within `repeat_window` seconds gets the first call's run, unless that run failed,
+  stopped or was cancelled; then the call starts a new one.
+- **It acts for the caller.** The run's scope is the proxy's `user` over stdio, or the
+  key's tenant and principal over HTTP, and the run's tag `mcp_proxy` holds the proxy's
+  name.
+- **The proxy executes the runs** in its own process. With `worker=False` it only starts
+  them, and [workers](commands.md#worker) of your own on the same database execute them.
+
+```bash
+uv run python examples/mcp/workflow_tools.py
+```
+
+```text
+--8<-- "examples/mcp/expected/workflow_tools.txt"
+```
+
+`honeyguide mcp-proxy --proxy module:proxy` serves such a proxy as it serves any other.
 
 ## Limits
 

@@ -46,7 +46,7 @@ type is rejected when the run is started.
 
 ## Nodes
 
-A node is an async function that takes the context and the state:
+A node is a function that takes the context and the state, usually an `async def`:
 
 ```python
 from typing import Any
@@ -69,6 +69,37 @@ What a node returns decides what happens next:
 | `Escalate(reason=..., to=...)` | End the run in the `escalated` state, for a person to take over. |
 
 An agent is also a node. See [Agents and tools](agents.md).
+
+### Plain functions
+
+A node may be a plain function. It runs in a worker thread, so blocking code in it holds
+up nothing else, and it gets a `SyncContext`: the methods of the context, called without
+`await`. A step may be a plain function too:
+
+```python
+from honeyguide.core import SyncContext, step
+
+
+@step
+def fetch_rate(currency: str) -> float:
+    return RATES[currency]  # a blocking call, such as requests.get(...)
+
+
+def price(ctx: SyncContext, state: Quote) -> dict[str, Any]:
+    rate = fetch_rate(ctx, state.currency)
+    return {"total": state.amount * rate}
+```
+
+Each call is carried to the run's event loop and journaled as the same call in an async
+node, so a plain node resumes after a crash in the same way. An async node calls a plain
+step with `await fetch_rate(ctx, ...)`; a plain step runs in a worker thread there too.
+
+A plain node makes its calls one after another; there is no `asyncio.gather`. Plain
+nodes share a pool of 64 threads per process. A thread cannot be stopped, so a plain node
+that runs out of time goes on until its next call to the context, which raises
+`asyncio.CancelledError`; nothing it does after the time limit reaches the journal. To
+test one, wrap a `LocalContext`: `price(SyncContext(LocalContext()), state)`, or in an
+async test `await asyncio.to_thread(price, SyncContext(ctx), state)`.
 
 ## Edges and routing
 
@@ -187,7 +218,8 @@ and a run that reaches it ends in the `stopped` state instead of looping forever
 
 ## Steps
 
-A step is a named unit of work whose result is journaled.
+A step is a named unit of work whose result is journaled. It is an `async def` or, as
+in [plain functions](#plain-functions), a plain function that runs in a worker thread.
 
 ```python
 from honeyguide.core import RetryPolicy, step

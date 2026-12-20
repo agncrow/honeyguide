@@ -109,7 +109,7 @@ class Live:
         return receipt
 
     async def delete_leads(self) -> None:
-        """Delete what the test made. The connector does not delete, so this uses the REST API itself."""
+        """Delete what the test made, with the REST API itself, so that cleaning up does not depend on the connector."""
         if not self.made:
             return
         credential = await self.tokens.fetch(self.tokens.credential, SCOPE)

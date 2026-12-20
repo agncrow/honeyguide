@@ -17,7 +17,9 @@ The times are targets for a first read. They were not measured with readers.
 
 ## After that
 
-The [tutorials](../tutorials/index.md) each add one capability to what you have built.
+For a project of your own, [`honeyguide new`](../guides/commands.md#new) writes one to
+start from, with tests that pass. The [tutorials](../tutorials/index.md) each add one
+capability to what you have built.
 [A learning path](../tutorials/index.md#a-learning-path) puts every page in order, from
 the first workflow to production, with the concepts and the API each one uses.
 

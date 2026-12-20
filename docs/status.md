@@ -1,8 +1,9 @@
 # Status
 
-This page describes Honeyguide 0.2.0, an early release: what is in it, what is not,
-and the limits to know before you build on it. The rest of the documentation describes
-only what is listed here as available.
+This page describes Honeyguide 0.2.0, an early release, and what has been added on
+`main` since then for the next release: what is in them, what is not, and the limits to
+know before you build on it. The rest of the documentation describes only what is listed
+here as available.
 
 ## Capabilities at a glance
 
@@ -16,6 +17,7 @@ approvals page and the governed MCP proxy are in `honeyguide.server`, part of th
 | Area | Capability | In 0.2.0 | Tested against |
 |---|---|---|---|
 | Workflows | Graphs, typed state, steps, parallel branches, subgraphs | Yes | SQLite and Postgres |
+| Workflows | Plain functions as nodes and steps | On `main` | SQLite and Postgres, with crashes and time limits |
 | Workflows | Recovery after a worker dies | Yes | Worker processes killed at crash points |
 | Workflows | Timers, signals and waits for approval | Yes | SQLite and Postgres, with a fake clock |
 | Workflows | Versions of a workflow, side by side | Yes | SQLite and Postgres |
@@ -25,12 +27,16 @@ approvals page and the governed MCP proxy are in `honeyguide.server`, part of th
 | Agents | One agent without a graph, a model named by one string, plain functions as tools | Yes | Scripted models, and the provider adapters over mocked HTTP |
 | Agents | Tools from MCP servers, with the write tools as actions | Yes | MCP servers in process and as subprocesses over stdio |
 | Agents | A governed MCP proxy for any MCP client | Yes | The MCP SDK's client, in process, over streamable HTTP and over stdio |
+| Agents | Workflows as tools of the MCP proxy | On `main` | The MCP SDK's client, in process, over streamable HTTP and over stdio |
+| Agents | Answer checks that send a failed answer back to the model | On `main` | Scripted models, with crashes |
+| Agents | Hooks around model calls, and redaction of personal data | On `main` | Scripted models, with crashes and retries |
 | Safe actions | Actions, policy, approval, guards, a ledger | Yes | The simulated CRM, with injected failures and crashes on both sides of a write |
 | Safe actions | Policy in Open Policy Agent | Yes | A stand-in OPA server |
 | Safe actions | Policy in Cedar | Yes | The Cedar library |
 | Safe actions | Approvals over HTTP, on a page and in Slack | Yes | The service in process; the page by hand in Chromium; a mocked Slack API |
 | Safe actions | Salesforce connector, with its own tokens | Yes | A mocked Salesforce org; a nightly live test for a sandbox, when its secrets are set |
-| Safe actions | Deletes, and writes that span records | No | |
+| Safe actions | Deletes, and writes that span records | On `main` | The simulated CRM, with injected failures and crashes between writes; a mocked Salesforce org |
+| Safe actions | A hash chain over the ledger, and a command that verifies it | On `main` | SQLite and Postgres, with rows changed behind its back |
 | Memory | Keyword and vector search, access lists, accounts | Yes | SQLite and Postgres |
 | Memory | pgvector and an approximate index | Yes | Postgres with pgvector in CI |
 | Memory | Row-level security | Yes, on the memory tables | Postgres, as a role that is not a superuser |
@@ -44,8 +50,10 @@ approvals page and the governed MCP proxy are in `honeyguide.server`, part of th
 | Routing | A gateway service in Go | No | |
 | Evaluation | Suites, checks, pass rates with intervals, a baseline and a gate | Yes | Scripted systems; the reference application's suites run in CI |
 | Evaluation | Recorded runs as cases, replay, judges, reviews | Yes | Scripted models and judges |
-| Evaluation | Comparison on live traffic | No | |
+| Evaluation | Live evals: a sample of production runs scored with a suite's checks | On `main` | SQLite and Postgres, through the webhook dispatcher |
+| Evaluation | Two versions compared on the same live traffic | No | |
 | Operations | The `honeyguide` command line | Yes | Tests that drive the commands, on SQLite and Postgres |
+| Operations | New projects from templates, `honeyguide new` | On `main` | Each template's project runs its own tests in CI |
 | Operations | Traces sent to an OpenTelemetry collector | Yes | A stand-in collector, over OTLP with HTTP and JSON |
 | Operations | Packages on PyPI | Yes | `pip install honeyguide`; the release workflow uploads all seven with trusted publishing |
 | Operations | Load tests | On one machine | Four workers and one Postgres database on four cores, with workers killed under load: [Load tests](deployment/load-tests.md) |
@@ -229,6 +237,48 @@ walks through it.
 data depend on: actions, handoffs, workflow state, the trace and the evaluation records.
 Each has example files that the tests check against the code.
 
+## On `main`, for the next release
+
+These are on `main` and are not in a release yet. The
+[changelog](https://github.com/agncrow/honeyguide/blob/main/CHANGELOG.md) lists them
+under Unreleased. Each has tests that run in CI, on SQLite and on Postgres where it
+touches the database.
+
+**Plain functions.** A node or a step may be a plain function instead of an `async def`.
+It runs in a worker thread, calls the context without `await`, and is journaled and
+resumed like an async one. See [Plain functions](guides/workflows.md#plain-functions).
+
+**New projects.** `honeyguide new PATH` writes a project to start from: an agent, a
+workflow, or a workflow that writes to a system through the action plane, each with its
+tests. See [the command](guides/commands.md#new).
+
+**Answer checks.** An agent's answer can be checked by code of your own, and a failed
+check goes back to the model with what was wrong, a set number of times, before the run
+stops or goes to a person. See [Answer checks](guides/agents.md#answer-checks).
+
+**A ledger that shows changes.** With a key set, every entry of the action ledger is
+chained to the one before it with an HMAC, and `honeyguide ledger verify` finds an entry
+that was changed, removed or added afterwards. See
+[The ledger's hash chain](guides/write-back.md#the-ledgers-hash-chain).
+
+**Workflows as tools.** The governed MCP proxy can serve workflows of your own as tools:
+each call is a durable run, and a call sent again joins the run it started. See
+[Your workflows as tools](guides/mcp.md#your-workflows-as-tools).
+
+**Deletes and several writes.** An action can delete a record, with an approval by
+default, and one action can write up to 50 records of one system in order, each once,
+after one approval. See [Deletes](guides/write-back.md#deletes) and
+[Several writes in one action](guides/write-back.md#several-writes-in-one-action).
+
+**Hooks around model calls.** Code of your own sees each model request before it is
+sent and each answer before the node gets it. `RedactPII` replaces e-mail addresses,
+phone numbers and US social security numbers with placeholders and puts the values back
+in the answer. See [Hooks around model calls](guides/agents.md#hooks-around-model-calls).
+
+**Live evals.** A sample of the runs that end in production is scored with the checks of
+an eval suite, after personal data is masked, and `honeyguide eval live` shows each
+workflow version's pass rate. See [Evals on live traffic](guides/evals.md#evals-on-live-traffic).
+
 ## Not available yet
 
 The [roadmap](project/roadmap.md) says which of these come next.
@@ -266,13 +316,12 @@ backend on another durable execution engine such as Temporal or DBOS.
 **Resources and prompts of MCP servers.** Agents and the proxy use the servers' tools
 only.
 
-**Deletes, and writes that span records.** An action updates or creates one record.
-
 **Images and streaming in a workflow.** A model request carries text and data, and a
 node gets a complete answer. The router can stream to code that calls it directly.
 
-**Evaluation on live traffic.** Suites run before a release. A recorded run can become
-a case, and nothing compares two versions on production traffic.
+**Comparing versions on live traffic.** Live evals score a sample of production runs,
+version by version. Nothing sends one request to two versions to compare them, and no
+alert fires when a pass rate drops.
 
 **Pruning on a schedule.** `honeyguide prune` deletes what ended long ago when it is run.
 The worker does not prune on its own, so run the command from a scheduler.
@@ -303,6 +352,7 @@ production yet. Each guide ends with the limits of its area. The ones that matte
 | Model routing | Health, cool-downs and caches live in one process. The gateway service is the way to share them. | [Routing](guides/routing.md#limits) |
 | Model routing | On every commit the adapters for model APIs are tested against recorded exchanges. The live tests need the providers' keys, and Claude on Vertex AI has none. | [Model providers](guides/real-models.md) |
 | Evaluation | The gate can only see what the number of attempts allows. A small fall in a pass rate needs many attempts to show. | [Evaluation](guides/evals.md#limits) |
+| Evaluation | Live evals do not ask people and do not alert, and their scores stay until you delete them. | [Evaluation](guides/evals.md#limits) |
 
 ## Compatibility
 

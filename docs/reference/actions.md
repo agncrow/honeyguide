@@ -33,6 +33,8 @@ The types that cross package boundaries, such as `ActionResult`, `ActionDiff`, t
 
 ::: honeyguide.actions.registry.Write
 
+::: honeyguide.actions.registry.MAX_WRITES
+
 ::: honeyguide.actions.registry.Check
 
 ## Policy

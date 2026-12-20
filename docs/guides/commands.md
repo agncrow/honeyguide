@@ -114,19 +114,27 @@ column of the memory tables when the extension can be used.
 
 ```console
 $ honeyguide db migrate
-applied 7 migrations:
+applied 15 migrations:
   core:1:controls
   core:2:model_quality
   runtime:1:runs_and_journal
+  runtime:2:ended_runs
   actions:1:ledger_and_approvals
+  actions:2:approval_events
+  actions:3:retention
+  actions:4:ledger_chain
+  actions:5:action_writes
   context:1:memory
   routing:1:spend
   evals:1:reviews
-in place: core 2, runtime 1, actions 1, context 1, routing 1, evals 1
+  evals:2:live_scores
+  server:1:webhooks
+  server:2:slack_messages
+in place: core 2, runtime 2, actions 5, context 1, routing 1, evals 2, server 2
 
 $ honeyguide db migrate
 the database is up to date
-in place: core 2, runtime 1, actions 1, context 1, routing 1, evals 1
+in place: core 2, runtime 2, actions 5, context 1, routing 1, evals 2, server 2
 ```
 
 `--simulated-crm` also creates the tables of the simulated CRM, which is for development
@@ -272,6 +280,10 @@ Approvals are decided with `honeyguide approvals` on the same database, or on th
 `honeyguide serve`. A call that is approved while it waits answers with the tool's result;
 otherwise it answers that it waits, and the proxy's `honeyguide_action_status` tool tells
 the client later how it ended.
+
+A proxy made with `app=` also offers workflows of your application as tools: a call starts
+a run and answers with its result, or with its run id for the `honeyguide_run_status`
+tool. [Your workflows as tools](mcp.md#your-workflows-as-tools) shows how.
 
 | Option | Meaning |
 |---|---|

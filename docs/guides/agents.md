@@ -42,6 +42,7 @@ The options of `Agent`:
 | `handoffs` | Other nodes the agent may hand work to, each with the type of message it sends. |
 | `accepts` | The type of handoff this agent takes. |
 | `output_type` | A pydantic model the final answer must match. |
+| `checks`, `check_retries`, `on_check_failure` | Checks of the answer beyond its shape, how many times the model may try again after one fails, and what happens when it still fails. See [Answer checks](#answer-checks). |
 | `output_key` | The state field that receives the answer. Without it the answer is not stored. |
 | `budget` | Limits for the loop. See [Budgets](#budgets). |
 | `on_budget` | `"stop"` (the default) or `"escalate"` when the budget runs out. |
@@ -197,6 +198,66 @@ The runtime needs an action plane for this: `Runtime(db, actions=plane, ...)`. T
 With `output_type`, the agent's final answer must be JSON that matches the model. If it
 does not, the agent tells the model what was wrong and asks again. Each attempt counts
 against the budget, so a model that never produces valid output ends the loop.
+
+## Answer checks
+
+A typed answer has the right shape, and it can still be wrong for your business: a refund
+above what policy allows, a reply that promises a delivery date. `checks` are functions
+that look at each answer once it parses. When one fails, the agent tells the model what is
+wrong and asks again.
+
+```python
+def within_policy(answer: Reply) -> str | None:
+    if answer.refund_usd > 500:
+        return "a refund above 500 USD needs a person; offer at most 500."
+    return None
+
+
+async def no_promised_dates(ctx: Context, state: Any, answer: Reply) -> bool:
+    verdict = await ctx.model(
+        ModelRequest(
+            messages=[Message.user(f"Does this reply promise a date? Answer yes or no.\n\n{answer.text}")],
+            task_type="judge",
+        )
+    )
+    return verdict.content.strip().lower() == "no"
+
+
+desk = Agent(
+    "desk",
+    instructions="Answer the customer.",
+    output_type=Reply,
+    checks=[within_policy, no_promised_dates],
+    check_retries=2,
+    on_check_failure="escalate",
+)
+```
+
+A check is one of two kinds:
+
+- **A plain function of the answer**, for a rule you can write in code.
+- **An async function of the context, the state and the answer**, for a check that needs
+  the state or calls something through the context, such as a model as a judge. Its model
+  call is journaled like the agent's own.
+
+It returns `None` or `True` when the answer passes, and a sentence that says what is wrong,
+or `False`, when it does not. The checks run in the order given, and the first one that
+fails decides. Its sentence is what the model reads, so write it for the model:
+
+```text
+Your answer did not pass the check 'within_policy': a refund above 500 USD needs a person; offer at most 500. Reply again with valid JSON only.
+```
+
+`check_retries`, 2 by default, is how many times in its loop the model may try again after
+an answer fails a check. When the answers keep failing, the agent ends its loop with
+`Stop`, or with `Escalate` when it was built with `on_check_failure="escalate"`, and the
+reason names the check and what it said. Each failed check also writes an
+`agent.check_failed` event to the journal, with the agent, the check, the sentence and the
+attempt, so you can see how often a check fails. Each attempt counts against the budget.
+
+Without `output_type`, a check gets the answer's text. A check runs again when the run
+resumes after a crash, so it gives the same verdict for the same answer; the model calls
+it made come from the journal.
 
 ## When the model declines or is cut off
 
@@ -389,6 +450,92 @@ method.
 A run keeps each kind of task on the model it first used for it, even when the run is
 resumed later by another worker. Set `RuntimeSettings(pin_models=False)` to turn that
 off. [Pins](routing.md#pins) has the details.
+
+## Hooks around model calls
+
+A hook is code that sees every model request before it is sent, and every answer before
+the node gets it. Give hooks to the runtime, and every model call of every run goes
+through them, an agent's and a node's `ctx.model` calls alike:
+
+```python
+from honeyguide.core import RedactPII
+
+runtime = await Runtime.open(model=router, model_hooks=[RedactPII()])
+```
+
+**`RedactPII` keeps personal data away from the model.** Before a call it replaces every
+e-mail address, phone number and US social security number in the messages (their text,
+their data blocks and the arguments of their tool calls) with a placeholder such as
+`[EMAIL_1]`. One value keeps one placeholder throughout the request, so the model can
+still tell two customers apart. After the call it puts the values back into the answer's
+text, tool calls and structured output, so tools and the node get the real ones. An agent
+whose state holds `Mail ana@example.com about ACC-12345678, or call 415-555-0100.` sends
+the model this:
+
+```text
+Mail [EMAIL_1] about [ACCOUNT_NUMBER_1], or call [PHONE_1].
+```
+
+The account number is there because the patterns can be your own. `patterns` maps a kind
+to a regular expression and replaces the default patterns, so add yours to them:
+
+```python
+from honeyguide.core.redaction import PII_PATTERNS
+
+redact = RedactPII(patterns={**PII_PATTERNS, "account number": r"\bACC-\d{8}\b"})
+```
+
+Patterns find what they describe and nothing else: names and street addresses in free
+text are not found. With `restore=False`, the answer keeps its placeholders. A provider's
+own record of an answer (`Message.native`) is left as the model wrote it.
+
+**The journal holds what the model saw.** The request it records for a call is the
+request as the hooks left it, and the answer is the answer as the model gave it, both
+with placeholders. A `model.hooks` event names each hook that changed something, with
+what it noted, never the values themselves:
+
+```json
+{"call": 1, "hooks": [
+  {"hook": "redact_pii", "stage": "before", "changed": true, "notes": {"replaced": {"email": 1, "phone": 1, "account_number": 1}}},
+  {"hook": "redact_pii", "stage": "after", "changed": true, "notes": {"restored": 3}}
+]}
+```
+
+The node gets the values back, so the state, the run's result and the actions it proposes
+hold them. Use a [redactor](../architecture/compliance.md) on what you export or show.
+
+**A hook of your own** is a `ModelHook` with a `before` method, an `after` method or both.
+`before` changes `call.request` by assigning a new one, `after` changes `call.response`,
+and what `before` returns is handed to `after`. `call.note(...)` adds facts to the
+journal entry. A hook that raises stops the call: nothing is sent, and the node fails
+with that error.
+
+```python
+from honeyguide.core import ModelCall, ModelHook
+
+
+class NoConfidential(ModelHook):
+    """Refuses to send a conversation that holds a message marked CONFIDENTIAL."""
+
+    name = "no_confidential"
+
+    async def before(self, call: ModelCall) -> None:
+        if any("CONFIDENTIAL" in message.content for message in call.request.messages):
+            raise PermissionError("a message marked CONFIDENTIAL cannot go to a model")
+```
+
+A few rules hold for every hook:
+
+- **Order.** Before a call the hooks run in the order given, and after it in the reverse
+  order, so the first hook is the outermost. Put `RedactPII` first, so that no other hook
+  sees the values.
+- **Same request, same result.** Hooks run again when a run resumes, and the request they
+  produce must be the one in the journal, or the run fails with `NonDeterminismError`. No
+  clocks or random numbers in a hook.
+- **A hook's own model call skips the hooks.** A hook that needs a model calls
+  `call.ctx.model(...)`. That call is journaled like any other, and it is sent as it is,
+  which is one more reason to put `RedactPII` first.
+- **In tests**, give the hooks to `LocalContext(model=..., model_hooks=[...])`.
 
 ## Memory
 

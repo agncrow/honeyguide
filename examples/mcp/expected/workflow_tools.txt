@@ -1,0 +1,11 @@
+== What the client sees ==
+refund_order: takes amount_cents, order_id
+honeyguide_run_status: takes run_id
+
+== A small refund ==
+refund_order answers: {'order_id': 'A-100', 'amount_cents': 4200, 'refund_id': 'R-A-100'}
+the same call again is the same run: True
+
+== A large refund waits for a person ==
+refund_order answers: Not done yet: the run is waiting, waiting for go-ahead (run run_...). Call honeyguide_run_status with this run_id to see how it ended.
+honeyguide_run_status answers: {'order_id': 'A-200', 'amount_cents': 50000, 'refund_id': 'R-A-200'}

@@ -83,6 +83,14 @@ tested with, for example `honeyguide[postgres]==0.2.0`. Each
 [release on GitHub](https://github.com/agncrow/honeyguide/releases) also has the wheels
 and the source archives attached.
 
+To start a project instead, [`honeyguide new`](../guides/commands.md#new) writes one to a
+new folder: an agent, a durable workflow or a governed write, with tests that pass and a
+README with the commands to run it. It is on `main`, for the next release.
+
+```bash
+honeyguide new refunds --template workflow
+```
+
 ## Extras { #extras }
 
 | Extra of `honeyguide` | What it installs | Needed for |

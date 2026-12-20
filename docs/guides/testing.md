@@ -154,14 +154,16 @@ and no model call that the journal had recorded was made again.
 ## One node on its own
 
 `LocalContext` is an in-memory context. With it a node is an ordinary async function
-that you call directly, with no runtime and no database.
+that you call directly, with no runtime and no database. A
+[plain node](workflows.md#plain-functions) gets `SyncContext(LocalContext(...))`.
 
 ```python
 --8<-- "examples/testing/test_invoice_workflow.py:node"
 ```
 
 `LocalContext` takes the things a node may need: `signals`, a `model`, a `handoff`, a
-`clock`. It records what the node did in `ctx.effects`.
+`clock`, and `model_hooks` such as [`RedactPII`](agents.md#hooks-around-model-calls). It
+records what the node did in `ctx.effects`.
 
 ## Agents
 
@@ -252,6 +254,11 @@ The action plane has crash points of its own, on both sides of the write:
 | `actions.after_write` | after the target applied the write, before the ledger knows |
 | `actions.after_ledger_written` | after the ledger recorded the write, before it is verified |
 | `runtime.after_action_submitted` | in a run, after the plane answered and before the run recorded the answer |
+
+In an action that [writes several records](write-back.md#several-writes-in-one-action),
+`actions.before_write` and `actions.after_write` are reached once for each write, so
+`crash_at("actions.after_write", on_hit=2)` kills the worker right after the second write.
+`actions.after_ledger_written` is reached once, after the last.
 
 ```python
 --8<-- "examples/testing/test_lead_actions.py:crash"

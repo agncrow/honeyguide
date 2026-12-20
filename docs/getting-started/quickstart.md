@@ -38,7 +38,8 @@ Steps
     the workflow moves on. A step is where you call an API, read a file or run a query.
 
 Nodes
-:   `price` and `confirm` are plain async functions that take the context and the state.
+:   `price` and `confirm` are async functions that take the context and the state. A
+    node may also be a [plain function](../guides/workflows.md#plain-functions).
     Everything a node does through the context (`ctx`) is recorded.
 
 The graph

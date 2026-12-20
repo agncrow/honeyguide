@@ -40,6 +40,7 @@ EXAMPLES: dict[str, list[object]] = {
         "constrained_values",
         "outside_a_workflow",
         "when_the_target_misbehaves",
+        "merge_duplicates",
         pytest.param("crash_during_a_write", marks=pytest.mark.crash),
     ],
     "memory": [
@@ -80,6 +81,7 @@ EXAMPLES: dict[str, list[object]] = {
     "mcp": [
         "governed_tools",
         "governed_proxy",
+        "workflow_tools",
     ],
     "server": [
         "runs_and_approvals",

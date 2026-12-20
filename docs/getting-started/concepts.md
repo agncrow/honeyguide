@@ -21,8 +21,9 @@ State
     what is there.
 
 Node
-:   An async function that takes the context and the state, or an agent. It returns an
-    update of the state, a `Command` that says where to go next, `Stop` or `Escalate`.
+:   A function that takes the context and the state, or an agent: an `async def`, or a
+    plain function that runs in a worker thread. It returns an update of the state, a
+    `Command` that says where to go next, `Stop` or `Escalate`.
 
 Edge
 :   Says which node runs next: a plain edge, a conditional edge that reads the state, or
@@ -46,7 +47,7 @@ Call
     completed is answered from the journal instead of being made again.
 
 Step
-:   An async function marked with `@step`: a unit of work whose result is journaled
+:   A function marked with `@step`, async or plain: a unit of work whose result is journaled
     before the run moves on. A step runs at least once, so make it idempotent.
 
 Agent

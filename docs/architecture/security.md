@@ -113,11 +113,13 @@ For a write that goes through the action plane:
 | Kill switches | Stop writes for everything, one tenant, one connector, one workflow or one action. They live in the database, and are checked before an action reserves its place and again just before the write. |
 | Blast radius | Caps how many records may be changed per tenant per hour, per workflow per hour and per run. |
 | Conditional write | The target refuses the write if the record changed since the preview. The plane reads the record back to verify, and finds out what happened before it tries again. |
+| Hash chain | Optional. Every stage entry of the ledger is linked into a hash chain per tenant, with a key kept outside the database, so [`honeyguide ledger verify`](../guides/commands.md#ledger) finds an entry changed, removed or added afterwards. |
 
 The default policy, `default_policy()`:
 
 - denies critical actions;
 - asks a person for high-risk actions;
+- asks a person for every delete;
 - asks a person when the data behind the change was flagged as a suspected injection;
 - asks a person for medium-risk actions influenced by free text from outside the tenant;
 - allows everything else.
@@ -178,6 +180,14 @@ the public network.
 tool results, records read from systems of record, retrieved memory. Call inputs,
 including prompts, are recorded too unless `RuntimeSettings(journal_inputs=False)` keeps
 only their hashes. Protect the database like the systems the data came from.
+
+**What models see.** With [`RedactPII`](../guides/agents.md#hooks-around-model-calls)
+among the runtime's model hooks, e-mail addresses, phone numbers and US social security
+numbers are replaced with placeholders before a request leaves the process, so model
+providers do not get them, and neither does the journal's record of model calls. The
+answer gets the values back, so the state, tool calls and proposed actions still hold
+them. The patterns find what they describe: names and street addresses in free text are
+not found.
 
 - The journal is append-only. Only [`honeyguide prune`](../guides/commands.md#prune)
   deletes it, for runs that ended before the time you give, and nothing prunes it on its

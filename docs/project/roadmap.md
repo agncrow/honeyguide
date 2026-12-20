@@ -47,10 +47,10 @@ it for.
 
 | Area | What is missing today |
 |---|---|
-| Durable workflows | Nodes and steps written as plain functions; today they are `async def`. Pruning on a schedule, inside the worker; today it is a command. A journal on another durable execution engine, such as Temporal or DBOS. |
-| Safe actions | Connectors to more systems. Deletes, and writes that change several records at once. |
+| Durable workflows | Pruning on a schedule, inside the worker; today it is a command. A journal on another durable execution engine, such as Temporal or DBOS. |
+| Safe actions | Connectors to more systems. Writes across several systems in one action; one action writes to one system today. |
 | Memory and retrieval | A screen for reviewing writes to memory, which is an API today. |
-| Evaluation | Comparing two versions of a workflow on live traffic. Suites run before a release today. |
+| Evaluation | Comparing two versions of a workflow on the same live traffic. Live evals score a sample of production runs today. Alerts when a live pass rate drops, and people reviewing live runs. |
 | Model routing | Adapters for more model APIs. |
 | Agents and tools | Images in a model request, and streaming answers inside a workflow. Resources and prompts of MCP servers; only their tools are used today. |
 | Operations | An event when an approval escalates. Sign-in to the HTTP API with single sign-on, rather than through a proxy in front of it. |
@@ -59,6 +59,13 @@ it for.
 
 ## Done recently
 
+- **On `main`, for the next release** (20 December 2026): nodes and steps as
+  [plain functions](../guides/workflows.md#plain-functions), project templates with
+  `honeyguide new`, answer checks for agents, a hash chain over the action ledger with
+  `honeyguide ledger verify`, workflows as tools of the MCP proxy, deletes and actions
+  that write several records, hooks around model calls that keep personal data from the
+  model, and [live evals](../guides/evals.md#evals-on-live-traffic) on a sample of
+  production runs. The [status page](../status.md#on-main-for-the-next-release) lists them.
 - **0.2.0** (20 December 2026): Honeyguide in front of other programs. The tools of MCP
   servers for agents, and a [governed MCP proxy](../guides/mcp.md) that puts any MCP
   client's writes behind policy and approval. An [HTTP API](../guides/server.md) for runs
