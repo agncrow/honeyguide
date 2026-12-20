@@ -10,7 +10,7 @@
       
       
       
-        <link rel="canonical" href="https://agncrow.github.io/honeyguide/0.1/reference/core/">
+        <link rel="canonical" href="https://agncrow.github.io/honeyguide/0.2/reference/core/">
       
       
         <link rel="prev" href="../../deployment/operations/">
@@ -1011,6 +1011,10 @@
       
         
       
+        
+      
+        
+      
     
     
     
@@ -1127,6 +1131,34 @@
     
   
     Safe actions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MCP servers and clients
   
 
     
@@ -1287,6 +1319,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../guides/server/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    HTTP API and approvals
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../guides/debugging/" class="md-nav__link">
         
   
@@ -1354,6 +1414,8 @@
       
         
           
+        
+      
         
       
         
@@ -1569,6 +1631,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../architecture/compliance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Security and compliance mapping
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../architecture/trade-offs/" class="md-nav__link">
         
   
@@ -1608,6 +1698,10 @@
       
         
           
+        
+      
+        
+      
         
       
         
@@ -1837,6 +1931,62 @@
     
   
     Evaluation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MCP
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/server/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    HTTP API
   
 
     
@@ -5545,6 +5695,17 @@
     <span class="md-ellipsis">
       
         idempotent_replay
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.core.connectors.WriteReceipt.output" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        output
       
     </span>
   </a>
@@ -10536,6 +10697,17 @@
     <span class="md-ellipsis">
       
         idempotent_replay
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.core.connectors.WriteReceipt.output" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        output
       
     </span>
   </a>
@@ -18669,6 +18841,8 @@ status: if the run is retried, the action starts over.</p>
         <p>The exact field-level change an action would make, bound to a record version.</p>
 <p>A human approval is given for one diff hash. If the record changes after the preview,
 the diff (and its hash) changes and the approval no longer applies.</p>
+<p>A <code>call</code> is a write that leaves no record to read, such as a tool on an MCP server:
+<code>object_type</code> names the operation and <code>changes</code> hold its arguments.</p>
 
 
 
@@ -19757,6 +19931,31 @@ writes send it back so the target can refuse the write if the record changed.</p
     <div class="doc doc-contents ">
 
         <p>True when the target recognised the idempotency key and returned the original result.</p>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="honeyguide.core.connectors.WriteReceipt.output" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">output</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-class-attribute"><code>class-attribute</code></small>
+      <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
+  </span>
+
+<a href="#honeyguide.core.connectors.WriteReceipt.output" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">output</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>What the target answered to a call, as JSON. <code>None</code> for record writes.</p>
 
     </div>
 

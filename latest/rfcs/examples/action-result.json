@@ -33,7 +33,8 @@
       "OwnerId"
     ],
     "created": false,
-    "idempotent_replay": false
+    "idempotent_replay": false,
+    "output": null
   },
   "approval_id": null,
   "retry_after": null,

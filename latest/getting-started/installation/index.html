@@ -10,7 +10,7 @@
       
       
       
-        <link rel="canonical" href="https://agncrow.github.io/honeyguide/0.1/getting-started/installation/">
+        <link rel="canonical" href="https://agncrow.github.io/honeyguide/0.2/getting-started/installation/">
       
       
         <link rel="prev" href="../">
@@ -1140,6 +1140,10 @@
       
         
       
+        
+      
+        
+      
     
     
     
@@ -1256,6 +1260,34 @@
     
   
     Safe actions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MCP servers and clients
   
 
     
@@ -1416,6 +1448,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../guides/server/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    HTTP API and approvals
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../guides/debugging/" class="md-nav__link">
         
   
@@ -1483,6 +1543,8 @@
       
         
           
+        
+      
         
       
         
@@ -1698,6 +1760,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../architecture/compliance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Security and compliance mapping
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../architecture/trade-offs/" class="md-nav__link">
         
   
@@ -1737,6 +1827,10 @@
       
         
           
+        
+      
+        
+      
         
       
         
@@ -1966,6 +2060,62 @@
     
   
     Evaluation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MCP
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/server/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    HTTP API
   
 
     
@@ -3173,7 +3323,7 @@ with the examples next to it.
 <p>Check it:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>honeyguide<span class="w"> </span>--version
 </code></pre></div>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>honeyguide, version 0.1.2
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>honeyguide, version 0.2.0
 </code></pre></div>
 <h2 id="install">Install from the repository<a class="headerlink" href="#install" title="Permanent link">&para;</a></h2>
 <p>The examples, the tutorials and the commands on these pages run from a clone of the
@@ -3243,7 +3393,7 @@ extras you need:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"honeyguide[postgres]"</span>
 </code></pre></div>
 <p>Before 1.0, a minor version may change public interfaces, so pin the version you
-tested with, for example <code>honeyguide[postgres]==0.1.2</code>. Each
+tested with, for example <code>honeyguide[postgres]==0.2.0</code>. Each
 <a href="https://github.com/agncrow/honeyguide/releases">release on GitHub</a> also has the wheels
 and the source archives attached.</p>
 <h2 id="extras">Extras<a class="headerlink" href="#extras" title="Permanent link">&para;</a></h2>
@@ -3272,15 +3422,35 @@ and the source archives attached.</p>
 <td>Claude, through <code>AnthropicProvider</code> or a model named <code>anthropic:...</code></td>
 </tr>
 <tr>
+<td><code>bedrock</code></td>
+<td>The <code>anthropic</code> client library, with the AWS libraries</td>
+<td><a href="../../guides/real-models/#claude-on-a-cloud-platform">Claude in Amazon Bedrock</a></td>
+</tr>
+<tr>
+<td><code>vertex</code></td>
+<td>The <code>anthropic</code> client library, with Google's authentication library</td>
+<td><a href="../../guides/real-models/#claude-on-a-cloud-platform">Claude on Vertex AI</a></td>
+</tr>
+<tr>
+<td><code>mcp</code></td>
+<td>The MCP SDK</td>
+<td><a href="../../guides/mcp/">MCP servers' tools and the governed proxy</a></td>
+</tr>
+<tr>
+<td><code>server</code></td>
+<td>uvicorn</td>
+<td><a href="../../guides/server/"><code>honeyguide serve</code></a></td>
+</tr>
+<tr>
 <td><code>all</code></td>
-<td>The three above</td>
+<td><code>postgres</code>, <code>cedar</code>, <code>anthropic</code>, <code>mcp</code> and <code>server</code></td>
 <td></td>
 </tr>
 </tbody>
 </table>
-<p>OpenAI and other servers that speak the OpenAI chat format need no extra. Routing
+<p>OpenAI, Gemini and other servers that speak the OpenAI chat format need no extra. Routing
 configuration in YAML needs the <code>yaml</code> extra of <code>honeyguide-routing</code>. <code>uv sync</code> in the
-repository installs all of them.</p>
+repository installs all but <code>bedrock</code> and <code>vertex</code>.</p>
 <h2 id="next">Next<a class="headerlink" href="#next" title="Permanent link">&para;</a></h2>
 <p><a href="../quickstart/">Five-minute quickstart</a>: run a first workflow.</p>
 

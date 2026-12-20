@@ -10,7 +10,7 @@
       
       
       
-        <link rel="canonical" href="https://agncrow.github.io/honeyguide/0.1/deployment/operations/">
+        <link rel="canonical" href="https://agncrow.github.io/honeyguide/0.2/deployment/operations/">
       
       
         <link rel="prev" href="../configuration/">
@@ -1011,6 +1011,10 @@
       
         
       
+        
+      
+        
+      
     
     
     
@@ -1127,6 +1131,34 @@
     
   
     Safe actions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MCP servers and clients
   
 
     
@@ -1287,6 +1319,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../guides/server/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    HTTP API and approvals
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../guides/debugging/" class="md-nav__link">
         
   
@@ -1354,6 +1414,8 @@
       
         
           
+        
+      
         
       
         
@@ -1569,6 +1631,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../architecture/compliance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Security and compliance mapping
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../architecture/trade-offs/" class="md-nav__link">
         
   
@@ -1608,6 +1698,10 @@
       
         
           
+        
+      
+        
+      
         
       
         
@@ -1837,6 +1931,62 @@
     
   
     Evaluation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MCP
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/server/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    HTTP API
   
 
     
@@ -3147,8 +3297,10 @@ example, comes from <code>honeyguide.runtime</code>.</p>
 <h2 id="traces">Traces<a class="headerlink" href="#traces" title="Permanent link">&para;</a></h2>
 <p>A run's journal is its trace. <code>honeyguide trace export &lt;run id&gt; --tenant &lt;t&gt; -o run.json</code>
 writes it to a file, <code>honeyguide trace view</code> turns that file into a page, and
-<code>trace.to_otlp()</code> converts it for an OpenTelemetry backend. Honeyguide does not send
-spans by itself. <a href="../../guides/debugging/">Debugging and tracing</a> walks through each.</p>
+<code>trace.to_otlp()</code> converts it for an OpenTelemetry backend. <code>honeyguide worker</code> and
+<code>honeyguide serve</code> send the trace of every run that ends to an OpenTelemetry collector
+when <code>OTEL_EXPORTER_OTLP_ENDPOINT</code> is set. <a href="../../guides/debugging/#logs-and-spans">Debugging and tracing</a>
+walks through each.</p>
 <h2 id="troubleshooting">Troubleshooting<a class="headerlink" href="#troubleshooting" title="Permanent link">&para;</a></h2>
 <table>
 <thead>

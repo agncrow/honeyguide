@@ -10,7 +10,7 @@
       
       
       
-        <link rel="canonical" href="https://agncrow.github.io/honeyguide/0.1/deployment/load-tests/">
+        <link rel="canonical" href="https://agncrow.github.io/honeyguide/0.2/deployment/load-tests/">
       
       
         <link rel="prev" href="../workers/">
@@ -1011,6 +1011,10 @@
       
         
       
+        
+      
+        
+      
     
     
     
@@ -1127,6 +1131,34 @@
     
   
     Safe actions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MCP servers and clients
   
 
     
@@ -1287,6 +1319,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../guides/server/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    HTTP API and approvals
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../guides/debugging/" class="md-nav__link">
         
   
@@ -1354,6 +1414,8 @@
       
         
           
+        
+      
         
       
         
@@ -1569,6 +1631,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../architecture/compliance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Security and compliance mapping
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../architecture/trade-offs/" class="md-nav__link">
         
   
@@ -1608,6 +1698,10 @@
       
         
           
+        
+      
+        
+      
         
       
         
@@ -1837,6 +1931,62 @@
     
   
     Evaluation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MCP
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/server/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    HTTP API
   
 
     
@@ -3844,8 +3994,8 @@ the same test completed.</p>
   start together in step; two tests vary the times. Nothing tested rate limits, errors,
   retries or streaming from a provider.</li>
 <li>Short tests, 60 to 200 seconds each after a warm-up, on empty tables. Hours of load,
-  with the journal growing (nothing prunes it yet) and autovacuum at work, were not
-  tested.</li>
+  with the journal growing (the tests did not prune it) and autovacuum at work, were
+  not tested.</li>
 <li>Only workers were killed. Postgres was not restarted, failed over or cut off.</li>
 <li>SQLite was not load-tested. It is meant for one process.</li>
 </ul>

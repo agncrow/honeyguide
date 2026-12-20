@@ -1,0 +1,43 @@
+{
+  "action_id": "act_a72daae8e42025fc9939612c0ba979d5",
+  "action": "lead.assign_owner",
+  "status": "succeeded",
+  "reasons": [],
+  "diff": {
+    "connector": "crm",
+    "object_type": "Lead",
+    "record_id": "L2",
+    "operation": "update",
+    "record_version": "1",
+    "changes": [
+      {
+        "field": "OwnerId",
+        "before": null,
+        "after": "u1"
+      }
+    ]
+  },
+  "decision": {
+    "effect": "allow",
+    "reasons": [],
+    "rule_ids": [],
+    "approvers": [],
+    "required_approvals": 1,
+    "engine": "default"
+  },
+  "receipt": {
+    "object_type": "Lead",
+    "id": "L2",
+    "version": "2",
+    "changed_fields": [
+      "OwnerId"
+    ],
+    "created": false,
+    "idempotent_replay": false,
+    "output": null
+  },
+  "approval_id": null,
+  "retry_after": null,
+  "attempts": 1,
+  "shadow": false
+}

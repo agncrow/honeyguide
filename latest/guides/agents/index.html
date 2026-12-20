@@ -10,7 +10,7 @@
       
       
       
-        <link rel="canonical" href="https://agncrow.github.io/honeyguide/0.1/guides/agents/">
+        <link rel="canonical" href="https://agncrow.github.io/honeyguide/0.2/guides/agents/">
       
       
         <link rel="prev" href="../workflows/">
@@ -1013,6 +1013,10 @@
       
         
       
+        
+      
+        
+      
     
     
     
@@ -1382,6 +1386,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MCP servers and clients
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../memory/" class="md-nav__link">
         
   
@@ -1522,6 +1554,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../server/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    HTTP API and approvals
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../debugging/" class="md-nav__link">
         
   
@@ -1589,6 +1649,8 @@
       
         
           
+        
+      
         
       
         
@@ -1804,6 +1866,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../architecture/compliance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Security and compliance mapping
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../architecture/trade-offs/" class="md-nav__link">
         
   
@@ -1843,6 +1933,10 @@
       
         
           
+        
+      
+        
+      
         
       
         
@@ -2072,6 +2166,62 @@
     
   
     Evaluation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MCP
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/server/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    HTTP API
   
 
     
@@ -3623,6 +3773,9 @@ model gets the error as the tool's result and can try again. The agent does not 
 <p>Tools read and compute. Anything that changes an external system is an action and goes
 through the action plane as a safe action, not through a tool. See
 <a href="#proposing-changes">Proposing changes</a>.</p>
+<p>An MCP server's tools follow the same split. <code>MCPServer(...).tools()</code> gives its read tools
+as tools for an agent, labelled with the server's trust, and its other tools become actions
+the agent may propose. <a href="../mcp/">MCP servers and clients</a> shows both.</p>
 <h3 id="trust-levels">Trust levels<a class="headerlink" href="#trust-levels" title="Permanent link">&para;</a></h3>
 <p>Every tool result is labelled with a trust level, and the runtime carries those labels
 along with the data as it moves through the state, through handoffs and into anything
@@ -3967,7 +4120,8 @@ The <a href="../memory/#agents">memory guide</a> shows what the model is sent.</
 <h2 id="limits">Limits<a class="headerlink" href="#limits" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Tool calls of one turn run one after the other</strong>, in the order the model gave them.</li>
-<li><strong>Tools are Python functions.</strong> Tools from MCP servers are not supported.</li>
+<li><strong>Tools are Python functions or the read tools of MCP servers.</strong> An MCP server's write
+  tools are actions, which the agent proposes.</li>
 <li><strong>Text only.</strong> A message carries text and data blocks. Images are not part of a
   request yet.</li>
 <li><strong>No streaming.</strong> The loop works on complete answers, and so does the node after it.</li>

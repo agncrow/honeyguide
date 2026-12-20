@@ -10,7 +10,7 @@
       
       
       
-        <link rel="canonical" href="https://agncrow.github.io/honeyguide/0.1/project/faq/">
+        <link rel="canonical" href="https://agncrow.github.io/honeyguide/0.2/project/faq/">
       
       
         <link rel="prev" href="../roadmap/">
@@ -1011,6 +1011,10 @@
       
         
       
+        
+      
+        
+      
     
     
     
@@ -1127,6 +1131,34 @@
     
   
     Safe actions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MCP servers and clients
   
 
     
@@ -1287,6 +1319,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../guides/server/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    HTTP API and approvals
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../guides/debugging/" class="md-nav__link">
         
   
@@ -1354,6 +1414,8 @@
       
         
           
+        
+      
         
       
         
@@ -1569,6 +1631,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../architecture/compliance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Security and compliance mapping
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../architecture/trade-offs/" class="md-nav__link">
         
   
@@ -1608,6 +1698,10 @@
       
         
           
+        
+      
+        
+      
         
       
         
@@ -1837,6 +1931,62 @@
     
   
     Evaluation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MCP
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/server/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    HTTP API
   
 
     
@@ -3305,13 +3455,14 @@ record. All of it runs in your processes on your database.
 <p>It is a first release. Its tests check correctness on SQLite and Postgres, with killed
 workers, injected failures and planted instructions. It has been load-tested on one
 machine, as <a href="../../deployment/load-tests/">Load tests</a> describes, and it has not run in
-production yet. The <a href="../../status/">status page</a> lists what is in 0.1.2,
+production yet. The <a href="../../status/">status page</a> lists what is in 0.2.0,
 what is not, and the known limits, and the <a href="../roadmap/">roadmap</a> what comes next.</p>
 <h2 id="is-there-a-server-to-run">Is there a server to run?<a class="headerlink" href="#is-there-a-server-to-run" title="Permanent link">&para;</a></h2>
 <p>No. Honeyguide is a library that your application and your workers import. To start, it
 needs no service at all: runs are kept in a SQLite file that it sets up itself. In
-production, Postgres is the only service it needs. A gateway service for model calls is
-optional.
+production, Postgres is the only service it needs. A gateway service for model calls, the
+<a href="../../guides/server/">HTTP API</a> for runs and approvals, and the
+<a href="../../guides/mcp/">governed MCP proxy</a> are optional.
 <a href="../../deployment/">Deploying Honeyguide</a> shows the parts.</p>
 <h2 id="which-databases-does-it-support">Which databases does it support?<a class="headerlink" href="#which-databases-does-it-support" title="Permanent link">&para;</a></h2>
 <p>SQLite, which needs no server and keeps runs durable on one machine, and Postgres, for a
@@ -3319,12 +3470,13 @@ service with many workers, several machines or many tenants. Both run the same c
 pgvector is optional and gives memory vector search inside Postgres.
 <a href="../../deployment/database/#postgres-and-sqlite">Database</a> compares them.</p>
 <h2 id="which-models-can-i-use">Which models can I use?<a class="headerlink" href="#which-models-can-i-use" title="Permanent link">&para;</a></h2>
-<p>Claude, through the Anthropic SDK, and any server that speaks the OpenAI chat format,
-which covers many hosted services and local model servers. The quickest way is a name
-such as <code>model="anthropic:claude-opus-5-5"</code> or <code>"openai:&lt;model&gt;"</code>. An adapter of your own
-is a small class. The adapters are tested against recorded and stand-in exchanges, not against
-the live services; <a href="../../guides/real-models/">Model providers</a> explains what to check before
-you rely on one.</p>
+<p>Claude, through the Anthropic SDK, on the Claude API or through Amazon Bedrock and
+Vertex AI, and any server that speaks the OpenAI chat format, which covers OpenAI, Gemini,
+many other hosted services and local model servers. The quickest way is a name such as
+<code>model="anthropic:claude-opus-5-5"</code> or <code>"openai:&lt;model&gt;"</code>. An adapter of your own is a
+small class. On every commit the adapters are tested against recorded and stand-in
+exchanges, and live tests check them against the real APIs when the keys are set;
+<a href="../../guides/real-models/">Model providers</a> explains what to check before you rely on one.</p>
 <h2 id="does-my-code-have-to-be-async">Does my code have to be async?<a class="headerlink" href="#does-my-code-have-to-be-async" title="Permanent link">&para;</a></h2>
 <p>Not for a first agent. A tool can be a plain function, which runs in a worker thread, and
 <code>agent.run_sync(...)</code> runs an agent from code that is not async. Nodes and steps of a
@@ -3343,9 +3495,10 @@ is fixed by your code, policy is deterministic, and text from outside the tenant
 label that makes a person approve the changes it influenced. The
 <a href="../../architecture/security/">security model</a> has the details.</p>
 <h2 id="does-honeyguide-send-data-anywhere">Does Honeyguide send data anywhere?<a class="headerlink" href="#does-honeyguide-send-data-anywhere" title="Permanent link">&para;</a></h2>
-<p>Only where you point it: the model providers, connectors, policy servers and gateway
-service you configure. It has no telemetry. Traces stay in your database until you export
-them.</p>
+<p>Only where you point it: the model providers, connectors, policy servers, gateway
+service, webhooks, Slack channel and OpenTelemetry collector you configure. It has no
+telemetry of its own. Traces stay in your database unless you export them or set an
+OpenTelemetry endpoint.</p>
 <h2 id="how-do-i-install-it">How do I install it?<a class="headerlink" href="#how-do-i-install-it" title="Permanent link">&para;</a></h2>
 <p>From PyPI: <code>pip install honeyguide</code>. To run the examples and tutorials, clone the
 repository and run <code>uv sync</code>. <a href="../../getting-started/installation/">Installation</a> shows

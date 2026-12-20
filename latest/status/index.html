@@ -10,7 +10,7 @@
       
       
       
-        <link rel="canonical" href="https://agncrow.github.io/honeyguide/0.1/status/">
+        <link rel="canonical" href="https://agncrow.github.io/honeyguide/0.2/status/">
       
       
         <link rel="prev" href="../reference/evals/">
@@ -1011,6 +1011,10 @@
       
         
       
+        
+      
+        
+      
     
     
     
@@ -1127,6 +1131,34 @@
     
   
     Safe actions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MCP servers and clients
   
 
     
@@ -1287,6 +1319,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../guides/server/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    HTTP API and approvals
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guides/debugging/" class="md-nav__link">
         
   
@@ -1354,6 +1414,8 @@
       
         
           
+        
+      
         
       
         
@@ -1569,6 +1631,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../architecture/compliance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Security and compliance mapping
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../architecture/trade-offs/" class="md-nav__link">
         
   
@@ -1608,6 +1698,10 @@
       
         
           
+        
+      
+        
+      
         
       
         
@@ -1837,6 +1931,62 @@
     
   
     Evaluation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../examples/mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MCP
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../examples/server/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    HTTP API
   
 
     
@@ -3112,20 +3262,22 @@
 
 
 <h1 id="status">Status<a class="headerlink" href="#status" title="Permanent link">&para;</a></h1>
-<p>This page describes Honeyguide 0.1.2, an early release: what is in it, what is not,
+<p>This page describes Honeyguide 0.2.0, an early release: what is in it, what is not,
 and the limits to know before you build on it. The rest of the documentation describes
 only what is listed here as available.</p>
 <h2 id="capabilities-at-a-glance">Capabilities at a glance<a class="headerlink" href="#capabilities-at-a-glance" title="Permanent link">&para;</a></h2>
-<p>All five areas are in 0.1.2, in these packages: orchestration and durable execution in
+<p>All five areas are in 0.2.0, in these packages: orchestration and durable execution in
 <code>honeyguide-core</code> and <code>honeyguide-runtime</code>, safe actions in <code>honeyguide-actions</code>,
 memory and retrieval in <code>honeyguide-context</code>, model routing in <code>honeyguide-routing</code>, and
-evaluation and trace debugging in <code>honeyguide-evals</code>.</p>
+evaluation and trace debugging in <code>honeyguide-evals</code>. The HTTP API, webhooks, the
+approvals page and the governed MCP proxy are in <code>honeyguide.server</code>, part of the
+<code>honeyguide</code> package.</p>
 <table>
 <thead>
 <tr>
 <th>Area</th>
 <th>Capability</th>
-<th>In 0.1.2</th>
+<th>In 0.2.0</th>
 <th>Tested against</th>
 </tr>
 </thead>
@@ -3156,9 +3308,15 @@ evaluation and trace debugging in <code>honeyguide-evals</code>.</p>
 </tr>
 <tr>
 <td>Workflows</td>
-<td>An HTTP API for runs</td>
-<td>No</td>
-<td></td>
+<td>An HTTP API for runs, with run events and webhooks</td>
+<td>Yes</td>
+<td>The service in process, on SQLite and Postgres</td>
+</tr>
+<tr>
+<td>Workflows</td>
+<td>Pruning the journal of runs that ended long ago</td>
+<td>Yes</td>
+<td>SQLite and Postgres</td>
 </tr>
 <tr>
 <td>Agents</td>
@@ -3174,9 +3332,15 @@ evaluation and trace debugging in <code>honeyguide-evals</code>.</p>
 </tr>
 <tr>
 <td>Agents</td>
-<td>Tools from MCP servers</td>
-<td>No</td>
-<td></td>
+<td>Tools from MCP servers, with the write tools as actions</td>
+<td>Yes</td>
+<td>MCP servers in process and as subprocesses over stdio</td>
+</tr>
+<tr>
+<td>Agents</td>
+<td>A governed MCP proxy for any MCP client</td>
+<td>Yes</td>
+<td>The MCP SDK's client, in process, over streamable HTTP and over stdio</td>
 </tr>
 <tr>
 <td>Safe actions</td>
@@ -3198,9 +3362,15 @@ evaluation and trace debugging in <code>honeyguide-evals</code>.</p>
 </tr>
 <tr>
 <td>Safe actions</td>
-<td>Salesforce connector</td>
+<td>Approvals over HTTP, on a page and in Slack</td>
 <td>Yes</td>
-<td>A mocked Salesforce org, not a live one</td>
+<td>The service in process; the page by hand in Chromium; a mocked Slack API</td>
+</tr>
+<tr>
+<td>Safe actions</td>
+<td>Salesforce connector, with its own tokens</td>
+<td>Yes</td>
+<td>A mocked Salesforce org; a nightly live test for a sandbox, when its secrets are set</td>
 </tr>
 <tr>
 <td>Safe actions</td>
@@ -3242,7 +3412,19 @@ evaluation and trace debugging in <code>honeyguide-evals</code>.</p>
 <td>Routing</td>
 <td>The Claude adapter</td>
 <td>Yes</td>
-<td>The Anthropic SDK over recorded HTTP exchanges, not the live API</td>
+<td>The Anthropic SDK over recorded HTTP exchanges; a nightly live test, when its key is set</td>
+</tr>
+<tr>
+<td>Routing</td>
+<td>Claude on Amazon Bedrock and Vertex AI</td>
+<td>Yes</td>
+<td>The SDK's platform clients over mocked HTTP; a nightly live test for Bedrock, when its key is set</td>
+</tr>
+<tr>
+<td>Routing</td>
+<td>Gemini, through its OpenAI-compatible endpoint</td>
+<td>Yes</td>
+<td>Mocked HTTP; a nightly live test, when its key is set</td>
 </tr>
 <tr>
 <td>Routing</td>
@@ -3288,6 +3470,12 @@ evaluation and trace debugging in <code>honeyguide-evals</code>.</p>
 </tr>
 <tr>
 <td>Operations</td>
+<td>Traces sent to an OpenTelemetry collector</td>
+<td>Yes</td>
+<td>A stand-in collector, over OTLP with HTTP and JSON</td>
+</tr>
+<tr>
+<td>Operations</td>
 <td>Packages on PyPI</td>
 <td>Yes</td>
 <td><code>pip install honeyguide</code>; the release workflow uploads all seven with trusted publishing</td>
@@ -3306,8 +3494,10 @@ evaluation and trace debugging in <code>honeyguide-evals</code>.</p>
 </tr>
 </tbody>
 </table>
-<p>"Scripted" means the test decides what a model or a provider answers. Nothing in the test
-suite calls a live model API.</p>
+<p>"Scripted" means the test decides what a model or a provider answers. Nothing in the tests
+that run on every commit calls a live service. The live tests in <code>tests/live</code> call the
+model APIs and a Salesforce sandbox every night, for each service whose key is set as a
+secret of the repository, and are skipped everywhere else.</p>
 <h2 id="in-this-release">In this release<a class="headerlink" href="#in-this-release" title="Permanent link">&para;</a></h2>
 <p>Everything in this list has tests that run in CI. Everything that touches the database
 is tested on SQLite and on Postgres.</p>
@@ -3324,6 +3514,15 @@ that survive restarts. Signals can be de-duplicated.</p>
 <p><strong>Operating runs.</strong> Idempotent start, cancel, retry, priorities, delayed start, fair
 claiming across tenants with per-tenant concurrency limits, tenant isolation on every
 read.</p>
+<p><strong>Over HTTP.</strong> An ASGI service, <code>api_app</code>, served by <code>honeyguide serve</code>: start, read,
+signal, cancel and retry runs, publish events, and follow a run's journal as server-sent
+events that resume after a broken connection. Keys belong to a tenant and a principal, and
+a front end that signs its users in can act for them.</p>
+<p><strong>Webhooks.</strong> Signed notifications when a run ends and when an approval is asked for or
+decided, found by reading the database so that every worker's runs are seen, recorded
+before they are sent, and sent again for about a day until the receiver accepts them.</p>
+<p><strong>Retention.</strong> <code>honeyguide prune</code> deletes the journal of runs that ended before a time you
+give, never a run tagged <code>legal_hold</code>, and the action ledger only after a time of its own.</p>
 <p><strong>Bounds.</strong> Budgets for iterations, time, tokens, cost and tool calls on agents, graphs
 and runs, and a step limit on every graph.</p>
 <p><strong>Triggers.</strong> Application events with de-duplication, and schedules by interval or cron.</p>
@@ -3339,8 +3538,13 @@ a plain function.</p>
 state into every proposal. A quarantine block and a constrained handoff let such text
 inform a change without reaching it: only values of a declared type get out.</p>
 <p><strong>Traces and replay.</strong> The journal as a trace with calls, visits, usage and
-OpenTelemetry spans. Recorded replay, partial replay, forking a run at one call, and
-comparing two traces.</p>
+OpenTelemetry spans, sent to an OpenTelemetry collector as each run ends when
+<code>OTEL_EXPORTER_OTLP_ENDPOINT</code> is set. Recorded replay, partial replay, forking a run at one
+call, and comparing two traces.</p>
+<p><strong>MCP.</strong> An agent uses an MCP server's read tools as its tools, and its write tools as
+actions. The governed MCP proxy serves the tools of MCP servers to any MCP client, over
+stdio or streamable HTTP: reads pass through, writes are decided by policy, approved by a
+person when policy asks, and sent once even when the client sends them again.</p>
 <p><strong>Actions.</strong> Typed actions with a field allowlist, a risk class and business rules,
 proposed from a node, from an agent or from code outside a workflow. Every proposal is
 validated and previewed as an exact field-level change.</p>
@@ -3349,7 +3553,8 @@ Policy sees the change, the risk, how much was changed recently and where the da
 behind the proposal came from. Policy engines fail closed.</p>
 <p><strong>Approval.</strong> A person approves one exact change. Quorums, delegation, batches, timeouts
 that expire or escalate, and a run that pauses without a worker while it waits. An
-approval does not carry over to a record that has changed.</p>
+approval does not carry over to a record that has changed. People decide through the
+API, on a page served at <code>/inbox</code>, in Slack, or on the command line.</p>
 <p><strong>Safe execution.</strong> A ledger with one row per action, idempotency keys, conditional
 writes, read-back verification, and reconciliation of a write whose outcome is unknown.
 A worker that dies during a write does not cause a second write. Compensation undoes a
@@ -3389,8 +3594,9 @@ answer without a model, an exact cache and a semantic cache.</p>
 <p><strong>Model output.</strong> Answers checked against a JSON Schema and against checks of your own,
 with fallback to another model when an answer is not accepted. Measured pass rates per
 model and task type as a score and as a floor, used with their confidence interval.</p>
-<p><strong>Providers.</strong> Adapters for the Claude API and for servers that speak the OpenAI chat
-format, a scripted provider, and a one-method interface for an adapter of your own.
+<p><strong>Providers.</strong> Adapters for Claude, on the Claude API or through Amazon Bedrock and
+Vertex AI, and for servers that speak the OpenAI chat format, which covers OpenAI and
+Gemini, a scripted provider, and a one-method interface for an adapter of your own.
 Streaming and embeddings. The gateway in-process or as an HTTP service, configured in
 Python or from a TOML, JSON or YAML file.</p>
 <p><strong>Evaluation.</strong> Suites of cases in Python or in YAML, run against a workflow, one model
@@ -3408,9 +3614,10 @@ the quality store that model routing decides on.</p>
 <p><strong>Pages to look at.</strong> The result of a suite, one run, and two runs side by side, each as
 a single HTML file.</p>
 <p><strong>The command line.</strong> The <code>honeyguide</code> command creates the tables, starts runs and
-workers, lists and steers runs, sends signals, decides approvals, sets kill switches,
-exports, shows and compares traces, replays a recorded run on today's code, and runs,
-gates and reports eval suites. The <a href="../guides/commands/">commands page</a> has every command.</p>
+workers, serves the HTTP API and the MCP proxy, lists and steers runs, sends signals,
+decides approvals, sets kill switches, exports, shows and compares traces, replays a
+recorded run on today's code, prunes what ended long ago, and runs, gates and reports
+eval suites. The <a href="../guides/commands/">commands page</a> has every command.</p>
 <p><strong>Testing.</strong> A scripted model, a scripted model provider, a fake clock, crash points that
 can kill a real process, a simulated CRM that fails on request, a memory fixture, and
 pytest fixtures for all of them.</p>
@@ -3425,40 +3632,41 @@ data depend on: actions, handoffs, workflow state, the trace and the evaluation 
 Each has example files that the tests check against the code.</p>
 <h2 id="not-available-yet">Not available yet<a class="headerlink" href="#not-available-yet" title="Permanent link">&para;</a></h2>
 <p>The <a href="../project/roadmap/">roadmap</a> says which of these come next.</p>
-<p><strong>More model providers.</strong> There are adapters for the Claude API and for servers that
-speak the OpenAI chat format. Both are tested against recorded HTTP exchanges, not
-against the live services. Another API needs an
+<p><strong>More model providers.</strong> There are adapters for Claude, also through Amazon Bedrock and
+Vertex AI, and for servers that speak the OpenAI chat format, which covers OpenAI and
+Gemini. Another API, such as Bedrock's Converse API for other models, needs an
 <a href="../guides/routing/#your-own-adapter">adapter of your own</a>.</p>
 <p><strong>A gateway service in Go.</strong> The <a href="../guides/routing/#the-gateway-service">gateway service</a>
 in the repository is written in Python. A Go service for deployments with many workers is
 planned for a later release.</p>
-<p><strong>More connectors.</strong> There is one connector to a real system, for Salesforce's REST API
-(<code>honeyguide.actions.SalesforceConnector</code>): conditional updates, writes that are stamped
-with their idempotency key, per-tenant credentials and the org's API allowance. It is
-tested against a mocked org that answers the way Salesforce's REST API documentation
-describes, not against a live org. For another system you implement the
-<a href="../guides/write-back/#connectors">connector interface</a>.</p>
-<p><strong>A screen for approvals and reviews.</strong> Approvals of writes and reviews of memory are
-APIs, and the command line lists and decides approvals. An application builds its own
-inbox on them.</p>
-<p><strong>An HTTP API for runs.</strong> Runs are started, signalled and read from Python or with the
-<a href="../guides/commands/">command line</a>. There is no server for runs, no event stream and no
-development server.</p>
+<p><strong>More connectors.</strong> There is one connector to a system of record, for Salesforce's REST
+API (<code>honeyguide.actions.SalesforceConnector</code>): conditional updates, writes that are
+stamped with their idempotency key, per-tenant credentials with tokens from the client
+credentials flow, and the org's API allowance. It is tested against a mocked org that
+answers the way Salesforce's REST API documentation describes, and a live test runs it
+against a sandbox when the repository has the sandbox's secrets. The tools of an MCP server
+reach many more systems, as calls the plane governs but cannot read back. For another
+system you implement the <a href="../guides/write-back/#connectors">connector interface</a>.</p>
+<p><strong>A screen for runs and reviews.</strong> Approvals have a page. Runs are read through the API
+and the command line, or as single HTML files, and reviews of memory writes are an API.
+There is no web screen for either.</p>
 <p><strong>Adapters for other agent frameworks.</strong> Safe actions and evaluation can be called
-from code outside a Honeyguide workflow. Ready-made adapters for LangGraph, Pydantic AI
-and the OpenAI Agents SDK are planned and are not in this release.</p>
+from code outside a Honeyguide workflow, and an agent that calls tools over MCP can go
+through the governed proxy. Ready-made adapters for LangGraph, Pydantic AI and the OpenAI
+Agents SDK are planned and are not in this release.</p>
 <p><strong>Other stores for the journal.</strong> The journal lives in Postgres or SQLite. There is no
 backend on another durable execution engine such as Temporal or DBOS.</p>
-<p><strong>Tools from MCP servers.</strong> An agent's tools are Python functions.</p>
+<p><strong>Resources and prompts of MCP servers.</strong> Agents and the proxy use the servers' tools
+only.</p>
 <p><strong>Deletes, and writes that span records.</strong> An action updates or creates one record.</p>
 <p><strong>Images and streaming in a workflow.</strong> A model request carries text and data, and a
 node gets a complete answer. The router can stream to code that calls it directly.</p>
 <p><strong>Evaluation on live traffic.</strong> Suites run before a release. A recorded run can become
 a case, and nothing compares two versions on production traffic.</p>
-<p><strong>Pruning the journal.</strong> The journal is append-only, and no job removes the journal of
-runs that ended long ago.</p>
+<p><strong>Pruning on a schedule.</strong> <code>honeyguide prune</code> deletes what ended long ago when it is run.
+The worker does not prune on its own, so run the command from a scheduler.</p>
 <h2 id="known-limits">Known limits<a class="headerlink" href="#known-limits" title="Permanent link">&para;</a></h2>
-<p>0.1.2 is an early release. Its tests check correctness on SQLite and Postgres, with killed
+<p>0.2.0 is an early release. Its tests check correctness on SQLite and Postgres, with killed
 workers, injected failures and planted instructions. It has been load-tested on one
 machine, as <a href="../deployment/load-tests/">Load tests</a> describes, and it has not run in
 production yet. Each guide ends with the limits of its area. The ones that matter most:</p>
@@ -3503,8 +3711,23 @@ production yet. Each guide ends with the limits of its area. The ones that matte
 </tr>
 <tr>
 <td>Safe actions</td>
-<td>The Salesforce connector is tested against a mocked org, not a live one.</td>
+<td>The Salesforce connector is tested against a mocked org on every commit. Its live test needs a sandbox's secrets.</td>
 <td><a href="../guides/write-back/#limits">Safe actions</a></td>
+</tr>
+<tr>
+<td>Safe actions</td>
+<td>A write tool of an MCP server is a call: the plane cannot preview or read back what it changed, and a call cut off goes to a person.</td>
+<td><a href="../guides/mcp/#limits">MCP</a></td>
+</tr>
+<tr>
+<td>Safe actions</td>
+<td>The governed MCP proxy has been tested with the MCP SDK's client, not yet with Claude Desktop, Claude Code or Cursor themselves.</td>
+<td><a href="../guides/mcp/#limits">MCP</a></td>
+</tr>
+<tr>
+<td>Operations</td>
+<td>The HTTP API checks fixed keys and has no rate limit of its own. Slack approvals are tested against a mocked Slack API.</td>
+<td><a href="../guides/server/#limits">HTTP API</a></td>
 </tr>
 <tr>
 <td>Safe actions</td>
@@ -3533,8 +3756,8 @@ production yet. Each guide ends with the limits of its area. The ones that matte
 </tr>
 <tr>
 <td>Model routing</td>
-<td>The adapters for model APIs are tested against recorded exchanges, not the live services.</td>
-<td><a href="../guides/routing/#limits">Routing</a></td>
+<td>On every commit the adapters for model APIs are tested against recorded exchanges. The live tests need the providers' keys, and Claude on Vertex AI has none.</td>
+<td><a href="../guides/real-models/">Model providers</a></td>
 </tr>
 <tr>
 <td>Evaluation</td>

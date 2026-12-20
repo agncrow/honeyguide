@@ -10,7 +10,7 @@
       
       
       
-        <link rel="canonical" href="https://agncrow.github.io/honeyguide/0.1/architecture/guarantees/">
+        <link rel="canonical" href="https://agncrow.github.io/honeyguide/0.2/architecture/guarantees/">
       
       
         <link rel="prev" href="../lifecycle/">
@@ -1011,6 +1011,10 @@
       
         
       
+        
+      
+        
+      
     
     
     
@@ -1127,6 +1131,34 @@
     
   
     Safe actions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MCP servers and clients
   
 
     
@@ -1287,6 +1319,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../guides/server/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    HTTP API and approvals
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../guides/debugging/" class="md-nav__link">
         
   
@@ -1356,6 +1416,8 @@
       
         
           
+        
+      
         
       
         
@@ -1687,6 +1749,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../compliance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Security and compliance mapping
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../trade-offs/" class="md-nav__link">
         
   
@@ -1726,6 +1816,10 @@
       
         
           
+        
+      
+        
+      
         
       
         
@@ -1955,6 +2049,62 @@
     
   
     Evaluation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MCP
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/server/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    HTTP API
   
 
     
@@ -3131,12 +3281,12 @@
 
 
 <h1 id="reliability-guarantees">Reliability guarantees<a class="headerlink" href="#reliability-guarantees" title="Permanent link">&para;</a></h1>
-<p>This page says what Honeyguide 0.1.2 promises about a run, what it does not, and which
+<p>This page says what Honeyguide 0.2.0 promises about a run, what it does not, and which
 tests check each promise. The tests run in CI on every commit, on SQLite and on Postgres,
 on Python 3.11 and 3.13. Some of them kill real worker processes.</p>
 <div class="admonition note">
 <p class="admonition-title">Validated, not proven in production</p>
-<p>Each guarantee below is checked by the tests named next to it. 0.1.2 has been
+<p>Each guarantee below is checked by the tests named next to it. 0.2.0 has been
 load-tested on one machine only (<a href="../../deployment/load-tests/">Load tests</a>) and has not
 run in production yet. The <a href="../../status/#known-limits">status page</a> lists the known
 limits.</p>

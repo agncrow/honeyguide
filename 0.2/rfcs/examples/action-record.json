@@ -1,0 +1,117 @@
+{
+  "action_id": "act_a72daae8e42025fc9939612c0ba979d5",
+  "tenant_id": "acme",
+  "principal": {
+    "id": "system",
+    "kind": "service",
+    "roles": [],
+    "groups": [],
+    "attributes": {}
+  },
+  "account_id": null,
+  "action": "lead.assign_owner",
+  "connector": "crm",
+  "object_type": "Lead",
+  "record_id": "L2",
+  "operation": "update",
+  "state": "succeeded",
+  "proposal": {
+    "schema_version": "honeyguide.action/v1",
+    "action": "lead.assign_owner",
+    "params": {
+      "lead_id": "L2",
+      "owner_id": "u1"
+    },
+    "rationale": "Ada covers EMEA.",
+    "evidence": [],
+    "provenance": {
+      "labels": [
+        {
+          "source": "crm:Lead/L2#Region",
+          "trust": 2,
+          "constrained": false,
+          "flags": []
+        },
+        {
+          "source": "crm:Lead/L2#Status",
+          "trust": 2,
+          "constrained": false,
+          "flags": []
+        },
+        {
+          "source": "input",
+          "trust": 1,
+          "constrained": false,
+          "flags": []
+        }
+      ]
+    },
+    "proposed_by": "assign"
+  },
+  "proposal_hash": "f09a30c53edd21ac02a584f039f4338f2aaa60817a2d40130397d53b6c4135b5",
+  "origin": {
+    "run_id": "run_example",
+    "workflow": "route_lead",
+    "workflow_version": "3",
+    "node": "assign",
+    "visit": "1.0:assign",
+    "call_seq": 1,
+    "mode": "live"
+  },
+  "run_id": "run_example",
+  "workflow": "route_lead",
+  "mode": "live",
+  "risk": 2,
+  "diff": {
+    "connector": "crm",
+    "object_type": "Lead",
+    "record_id": "L2",
+    "operation": "update",
+    "record_version": "1",
+    "changes": [
+      {
+        "field": "OwnerId",
+        "before": null,
+        "after": "u1"
+      }
+    ]
+  },
+  "diff_hash": "ae27402d05e91bfb0bd58291985ff1ff462898c51f51b1d901f76b0a12458d5b",
+  "decision": {
+    "effect": "allow",
+    "reasons": [],
+    "rule_ids": [],
+    "approvers": [],
+    "required_approvals": 1,
+    "engine": "default"
+  },
+  "approval_id": null,
+  "idempotency_key": "act_a72daae8e42025fc9939612c0ba979d5",
+  "receipt": {
+    "object_type": "Lead",
+    "id": "L2",
+    "version": "2",
+    "changed_fields": [
+      "OwnerId"
+    ],
+    "created": false,
+    "idempotent_replay": false,
+    "output": null
+  },
+  "reasons": [],
+  "attempts": 1,
+  "conflicts": 0,
+  "retry_after": null,
+  "claim_owner": null,
+  "claim_expires_at": null,
+  "previewed_at": 1766000000.0,
+  "ready_at": 1766000000.0,
+  "reserved_at": 1766000000.0,
+  "wrote_at": 1766000000.0,
+  "compensates": null,
+  "compensated_by": null,
+  "resolution": null,
+  "created_at": 1766000000.0,
+  "updated_at": 1766000000.0,
+  "completed_at": 1766000000.0
+}
