@@ -260,6 +260,14 @@ ACTION_MIGRATIONS = MigrationSet(
                 """,
             ),
         ),
+        Migration(
+            version=5,
+            name="action_writes",
+            statements=(
+                # How many records an action changes: more than one for Write.several(...).
+                "ALTER TABLE hg_actions ADD COLUMN writes INTEGER NOT NULL DEFAULT 1",
+            ),
+        ),
     ),
 )
 

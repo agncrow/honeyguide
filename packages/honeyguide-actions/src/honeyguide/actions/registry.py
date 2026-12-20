@@ -46,39 +46,71 @@ from honeyguide.core.errors import ConfigurationError, NotFoundError
 from honeyguide.core.scope import Scope
 from honeyguide.core.tools import _clean_schema
 
-__all__ = ["ActionRegistry", "ActionSpec", "Check", "Invariant", "Write"]
+__all__ = ["MAX_WRITES", "ActionRegistry", "ActionSpec", "Check", "Invariant", "Write"]
 
 P = TypeVar("P", bound=BaseModel)
+
+
+MAX_WRITES = 50
+"""The most records one action may write with :meth:`Write.several`."""
 
 
 @dataclass(frozen=True)
 class Write:
     """The write an action wants to make: which record, and which field values.
 
-    For a call, ``changes`` holds the arguments and there is no record.
+    For a call, ``changes`` holds the arguments and there is no record. ``object_type`` is
+    ``None`` for a write to the action's own object type. A write made with
+    :meth:`several` holds its writes in ``parts``.
     """
 
-    operation: Literal["update", "create", "call"]
+    operation: Literal["update", "create", "call", "delete", "several"]
     record_id: str | None
     changes: Mapping[str, Any]
+    object_type: str | None = None
+    parts: tuple[Write, ...] = ()
 
     @classmethod
-    def update(cls, record_id: str, changes: Mapping[str, Any]) -> Write:
-        """Change fields of an existing record."""
-        return cls("update", record_id, dict(changes))
+    def update(cls, record_id: str, changes: Mapping[str, Any], *, object_type: str | None = None) -> Write:
+        """Change fields of an existing record. ``object_type`` names another object type of
+        the same system than the action's, for a write that is part of :meth:`several`."""
+        return cls("update", record_id, dict(changes), object_type)
 
     @classmethod
-    def create(cls, fields: Mapping[str, Any], *, record_id: str | None = None) -> Write:
+    def create(
+        cls, fields: Mapping[str, Any], *, record_id: str | None = None, object_type: str | None = None
+    ) -> Write:
         """Create a record. Choose ``record_id`` yourself when the target allows it: a create
         with a known id can be checked after a lost response."""
-        return cls("create", record_id, dict(fields))
+        return cls("create", record_id, dict(fields), object_type)
 
     @classmethod
-    def call(cls, arguments: Mapping[str, Any]) -> Write:
+    def delete(cls, record_id: str, *, object_type: str | None = None) -> Write:
+        """Delete a record. The target's connector must be a
+        :class:`~honeyguide.core.connectors.DeleteConnector`. A delete cannot be compensated."""
+        return cls("delete", record_id, {}, object_type)
+
+    @classmethod
+    def call(cls, arguments: Mapping[str, Any], *, operation: str | None = None) -> Write:
         """Run an operation that leaves no record to read back, such as a tool on an MCP
-        server. The action's ``object_type`` names the operation. The target's connector
-        must be a :class:`~honeyguide.core.connectors.CallConnector`."""
-        return cls("call", None, dict(arguments))
+        server. The action's ``object_type`` names the operation, unless ``operation``
+        names another one. The target's connector must be a
+        :class:`~honeyguide.core.connectors.CallConnector`."""
+        return cls("call", None, dict(arguments), operation)
+
+    @classmethod
+    def several(cls, *writes: Write) -> Write:
+        """Write several records of the same system, one after the other, as one action.
+
+        Policy decides on all of them together and a person approves all of them at once.
+        The writes are made in the order given, each with its own idempotency key, and
+        after a crash the action goes on from the first write that is not known to have
+        been made. Most systems cannot change several records atomically, so a write that
+        is refused leaves the earlier ones in place: the action ends saying which writes
+        were made, and updates among them can be compensated. Put writes that cannot be
+        undone, such as a delete, last.
+        """
+        return cls("several", None, {}, None, tuple(writes))
 
 
 @dataclass
@@ -88,11 +120,14 @@ class Check(Generic[P]):
     params: P
     write: Write
     record: Record | None
-    """The record as it is now (``None`` for a create)."""
+    """The record as it is now (``None`` for a create, and for an action that writes several records)."""
     scope: Scope
     proposal: ActionProposal
     connector: Connector
     object_type: str
+    records: Sequence[Record | None] = ()
+    """For an action that writes several records: each record as it is now, in the order of
+    the writes (``None`` for a create or a call)."""
 
     async def read(
         self, object_type: str, record_id: str, *, fields: Sequence[str] | None = None
@@ -171,8 +206,8 @@ class ActionSpec:
             result = await result
         if not isinstance(result, Write):
             raise ConfigurationError(
-                f"action {self.name!r} must return Write.update(...) or Write.create(...), "
-                f"not {type(result).__name__}"
+                f"action {self.name!r} must return Write.update(...), Write.create(...), "
+                f"Write.delete(...), Write.call(...) or Write.several(...), not {type(result).__name__}"
             )
         return result
 

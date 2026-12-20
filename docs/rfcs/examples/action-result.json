@@ -15,7 +15,8 @@
         "before": null,
         "after": "u1"
       }
-    ]
+    ],
+    "parts": []
   },
   "decision": {
     "effect": "allow",
@@ -34,7 +35,8 @@
     ],
     "created": false,
     "idempotent_replay": false,
-    "output": null
+    "output": null,
+    "parts": []
   },
   "approval_id": null,
   "retry_after": null,

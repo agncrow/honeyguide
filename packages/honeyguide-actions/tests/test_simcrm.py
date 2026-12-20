@@ -261,6 +261,46 @@ async def test_references_are_not_checked_when_that_is_switched_off(
     assert (await loose.read(A, "Lead", "L1")).get("OwnerId") == "u404"
 
 
+async def test_a_delete_removes_the_record_and_the_audit_log_keeps_what_it_held(
+    world: SimulatedCrm,
+) -> None:
+    receipt = await world.delete(A, "Lead", "L2", expected_version="1", idempotency_key="key-1")
+
+    assert (receipt.object_type, receipt.id, receipt.version) == ("Lead", "L2", "")
+    assert await world.get("tenant-a", "Lead", "L2") is None
+    with pytest.raises(NotFoundError):
+        await world.read(A, "Lead", "L2")
+    (write,) = await world.writes("tenant-a", "Lead", "L2")
+    assert (write.operation, write.changes["Company"], write.version_before, write.version_after) == (
+        "delete",
+        "Globex",
+        1,
+        0,
+    )
+    again = await world.delete(A, "Lead", "L2", idempotency_key="key-1")
+    assert again == receipt.model_copy(update={"idempotent_replay": True})
+    assert await world.find_by_idempotency_key(A, "key-1") == receipt
+    with pytest.raises(NotFoundError):
+        await world.delete(A, "Lead", "L2")
+
+
+async def test_a_conditional_delete_is_refused_when_the_record_has_moved_on(world: SimulatedCrm) -> None:
+    await world.human_edit("tenant-a", "Lead", "L2", {"Rating": "hot"})
+
+    with pytest.raises(VersionConflictError, match="Lead/L2 is at version 2, not 1"):
+        await world.delete(A, "Lead", "L2", expected_version="1")
+
+    assert await world.get("tenant-a", "Lead", "L2") is not None
+    await world.inject("dropped_request", operation="delete")
+    with pytest.raises(TimeoutError, match="never arrived"):
+        await world.delete(A, "Lead", "L2")
+    assert await world.get("tenant-a", "Lead", "L2") is not None
+    await world.inject("lost_response", operation="delete")
+    with pytest.raises(TimeoutError, match="after the record was deleted"):
+        await world.delete(A, "Lead", "L2")
+    assert await world.get("tenant-a", "Lead", "L2") is None
+
+
 async def test_a_record_is_created_with_a_given_or_a_generated_id(world: SimulatedCrm) -> None:
     task = {"Subject": "Call Acme", "OwnerId": "u1", "WhoId": "L1", "Status": "open"}
 

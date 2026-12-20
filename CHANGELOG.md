@@ -19,6 +19,37 @@ interfaces.
   raises `asyncio.CancelledError`, and nothing it does after the timeout is journaled.
 - Test a plain node with `SyncContext(LocalContext(...))`.
 
+### Deletes, and actions that write several records
+
+- `Write.delete(record_id)` deletes a record. The preview reads the record and lists
+  every field that will be gone, the approval is bound to that version of the record, a
+  delete of a record that is already gone ends as `noop`, and after a lost answer the
+  plane reads the record: gone means deleted. A delete cannot be compensated. The
+  connector must be a `DeleteConnector`; `SimulatedCrm` and `SalesforceConnector` are.
+  Salesforce takes no condition on a delete, so its connector compares the record's
+  last modified date just before it deletes.
+- `default_policy()` asks a person to approve every delete (rule `delete`).
+- `Write.several(...)` writes several records of one system as one action, for jobs such
+  as merging duplicates. Policy decides on all the writes together and one approval
+  covers them all. The writes are made in order, each with its own idempotency key (the
+  action id, a colon and the write's number), and each is recorded before the next is
+  sent: after a crash the plane finds out about the one write that may have been in
+  flight and goes on from there. A write that already holds its values is skipped. A
+  write that is refused leaves the earlier ones in place, and the action ends saying
+  which; `compensate()` undoes those updates, last first. One action writes at most
+  `MAX_WRITES` (50) records.
+- `Write.update`, `Write.create` and `Write.delete` take `object_type=` for a write to
+  another object type of the same system, and `Write.call` takes `operation=`. A field of
+  another object type is put on an action's allowlist as `"Type.Field"`.
+- `ActionDiff` has `parts` and the operations `delete` and `several`; `WriteReceipt` has
+  `parts`. The hash of a diff for one record is unchanged. `PolicyInput.operations()`
+  and `writes()`, and `operations`, `writes` in the input that OPA and Cedar see, tell a
+  policy what an action does. Invariants see each record in `Check.records`.
+- The blast-radius caps count each record an action writes. The ledger has a new
+  `writes` column (migration `actions:5`).
+- Slack and the approvals page show a delete with the values that will be gone, and
+  several writes as a numbered list.
+
 ### Workflows as tools of the MCP proxy
 
 - `MCPProxy(app=build_app, workflows=[...])` offers workflows of your application to MCP

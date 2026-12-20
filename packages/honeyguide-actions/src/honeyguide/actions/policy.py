@@ -58,10 +58,13 @@ class PolicyInput(BaseModel):
     object_type: str
     record_id: str | None = None
     operation: str = "update"
+    """``update``, ``create``, ``call``, ``delete``, or ``several`` for an action that writes
+    several records (see :meth:`operations` for what those writes are)."""
     params: dict[str, Any] = Field(default_factory=dict)
     diff: ActionDiff | None = None
     record: dict[str, Any] = Field(default_factory=dict)
-    """Current field values of the record being changed (empty for a create)."""
+    """Current field values of the record being changed (empty for a create, and for an
+    action that writes several records: their diffs are in ``diff.parts``)."""
     provenance: Provenance = Field(default_factory=Provenance.empty)
     """Labels of the data that influenced the proposal, as observed by the runtime."""
     origin: ActionOrigin = Field(default_factory=ActionOrigin)
@@ -74,10 +77,28 @@ class PolicyInput(BaseModel):
     now: float = 0.0
 
     def changed_fields(self) -> frozenset[str]:
-        """The names of the fields the write would change."""
-        return (
-            frozenset(change.field for change in self.diff.changes) if self.diff is not None else frozenset()
+        """The names of the fields the write would change, over all writes of the action.
+
+        The fields of a record being deleted are not changed fields: see :meth:`operations`.
+        """
+        if self.diff is None:
+            return frozenset()
+        return frozenset(
+            change.field
+            for write in self.diff.each_write()
+            if write.operation != "delete"
+            for change in write.changes
         )
+
+    def operations(self) -> frozenset[str]:
+        """What the action does: the operation of each of its writes, such as ``{"delete"}``."""
+        if self.diff is None:
+            return frozenset({self.operation})
+        return frozenset(write.operation for write in self.diff.each_write())
+
+    def writes(self) -> int:
+        """How many records the action changes."""
+        return self.diff.writes if self.diff is not None else 1
 
     def document(self) -> dict[str, Any]:
         """The input as plain JSON, for engines that live outside Python."""
@@ -92,8 +113,20 @@ class PolicyInput(BaseModel):
             "object_type": self.object_type,
             "record_id": self.record_id,
             "operation": self.operation,
+            "operations": sorted(self.operations()),
             "params": self.params,
             "changes": [c.model_dump(mode="json") for c in self.diff.changes]
+            if self.diff is not None
+            else [],
+            "writes": [
+                {
+                    "operation": write.operation,
+                    "object_type": write.object_type,
+                    "record_id": write.record_id,
+                    "changes": [c.model_dump(mode="json") for c in write.changes],
+                }
+                for write in self.diff.each_write()
+            ]
             if self.diff is not None
             else [],
             "changed_fields": sorted(self.changed_fields()),
@@ -257,6 +290,7 @@ def default_policy(*, approvers: Sequence[str] = ("role:approver",)) -> RulePoli
 
     * critical actions are denied;
     * high-risk actions need approval;
+    * deletes need approval;
     * anything influenced by data a detector flagged as a suspected injection needs approval;
     * medium-risk actions need approval when free text from outside the tenant influenced them;
     * everything else is allowed.
@@ -271,6 +305,12 @@ def default_policy(*, approvers: Sequence[str] = ("role:approver",)) -> RulePoli
         "high-risk",
         when=lambda r: r.risk >= RiskClass.HIGH,
         reason="high-risk actions need a person's approval",
+        approvers=approvers,
+    )
+    policy.require_approval(
+        "delete",
+        when=lambda r: "delete" in r.operations(),
+        reason="a delete cannot be undone, so a person approves it",
         approvers=approvers,
     )
     policy.require_approval(
@@ -459,6 +499,8 @@ class CedarPolicy:
                 "connector": request.connector,
                 "object_type": request.object_type,
                 "operation": request.operation,
+                "operations": sorted(request.operations()),
+                "writes": request.writes(),
                 "changed_fields": sorted(request.changed_fields()),
                 "has_untrusted_text": bool(summary["has_untrusted_text"]),
                 "min_trust": int(request.provenance.min_trust),

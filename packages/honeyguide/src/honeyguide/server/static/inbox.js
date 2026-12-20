@@ -96,25 +96,41 @@
   }
 
   function change(diff) {
-    const verb = { update: "Update", create: "Create", call: "Call" }[diff.operation] || diff.operation;
+    if (diff.operation !== "several") return write(diff, ` in ${diff.connector}`);
+    const heading = el(
+      "p",
+      { className: "target" },
+      el("strong", { text: `${diff.parts.length} writes` }),
+      ` in ${diff.connector}, made in this order`,
+    );
+    const items = diff.parts.map((part) => el("li", {}, write(part, "")));
+    return [heading, el("ol", { className: "writes" }, items)];
+  }
+
+  function write(diff, where) {
+    const verb = { update: "Update", create: "Create", call: "Call", delete: "Delete" }[diff.operation] || diff.operation;
     const target = diff.record_id ? `${diff.object_type} ${diff.record_id}` : diff.object_type;
-    const heading = el("p", { className: "target" }, el("strong", { text: `${verb} ${target}` }), ` in ${diff.connector}`);
-    if (!diff.changes.length) return [heading];
+    const removal = diff.operation === "delete";
     const update = diff.operation === "update";
+    let note = "";
+    if (removal && diff.record_version === null) note = " (already gone)";
+    else if (update && !diff.changes.length) note = " (already holds these values)";
+    const heading = el("p", { className: "target" }, el("strong", { text: `${verb} ${target}` }), `${where}${note}`);
+    if (!diff.changes.length) return [heading];
     const head = el(
       "tr",
       {},
       el("th", { scope: "col", text: "Field" }),
-      update ? el("th", { scope: "col", text: "Now" }) : null,
-      el("th", { scope: "col", text: update ? "After" : "Value" }),
+      update || removal ? el("th", { scope: "col", text: removal ? "Now (deleted)" : "Now" }) : null,
+      removal ? null : el("th", { scope: "col", text: update ? "After" : "Value" }),
     );
     const rows = diff.changes.map((item) =>
       el(
         "tr",
         {},
         el("th", { scope: "row", text: item.field }),
-        update ? el("td", { className: "before" }, el("code", { text: shown(item.before) })) : null,
-        el("td", { className: "after" }, el("code", { text: shown(item.after) })),
+        update || removal ? el("td", { className: "before" }, el("code", { text: shown(item.before) })) : null,
+        removal ? null : el("td", { className: "after" }, el("code", { text: shown(item.after) })),
       ),
     );
     return [heading, el("div", { className: "scroll" }, el("table", { className: "diff" }, el("thead", {}, head), el("tbody", {}, rows)))];

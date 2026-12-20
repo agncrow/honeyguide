@@ -5,7 +5,8 @@ Honeyguide uses, so it works in one process, across processes (the crash tests k
 worker and resume in another) and in CI without any external service. It behaves like a
 real CRM where that matters for write-back safety:
 
-* records carry a version, and conditional writes are refused when it no longer matches;
+* records carry a version, and conditional writes and deletes are refused when it no
+  longer matches;
 * writes can carry an idempotency key, and a repeated key returns the original receipt;
 * fields have a schema, and a write to an unknown or read-only field is rejected;
 * every applied write is appended to an audit table, which is what the tests count to
@@ -429,6 +430,99 @@ class SimulatedCrm:
             )
         return receipt
 
+    async def delete(
+        self,
+        scope: Scope,
+        object_type: str,
+        record_id: str,
+        *,
+        expected_version: str | None = None,
+        idempotency_key: str | None = None,
+    ) -> WriteReceipt:
+        tenant = scope.tenant_id
+        await self._charge_quota(tenant)
+        fault = await self._take_fault(tenant, "delete", object_type, record_id)
+        await self._raise_for(fault)
+        use_key = idempotency_key if self.capabilities.idempotency_keys else None
+        actor = f"api:{scope.principal.id}"
+        async with self.db.transaction():
+            await self.db.advisory_lock(f"simcrm:{self.name}:{tenant}:{object_type}:{record_id}")
+            now = self.clock.now()
+            if use_key is not None:
+                stored = await self.db.fetch_val(
+                    """
+                    SELECT receipt FROM hg_sim_idempotency
+                    WHERE connector = :connector AND tenant_id = :tenant_id AND idem_key = :key
+                    """,
+                    {"connector": self.name, "tenant_id": tenant, "key": use_key},
+                )
+                if stored is not None:
+                    receipt = WriteReceipt.model_validate(from_json(stored))
+                    await self._audit(
+                        tenant,
+                        object_type,
+                        record_id,
+                        "delete",
+                        {},
+                        use_key,
+                        None,
+                        0,
+                        actor,
+                        now,
+                        replay=True,
+                    )
+                    return receipt.model_copy(update={"idempotent_replay": True})
+            if self.object_spec(object_type) is None:
+                raise PermanentError(f"{self.name}: unknown object type {object_type!r}")
+            row = await self._row(tenant, object_type, record_id)
+            if row is None:
+                raise NotFoundError(f"{self.name}: no {object_type} with id {record_id!r}")
+            current = from_json(row["fields"]) or {}
+            version_before = int(row["version"])
+            current_token = self._token(version_before, float(row["updated_at"]), current)
+            if (
+                self.capabilities.conditional_writes
+                and expected_version is not None
+                and expected_version != current_token
+            ):
+                raise VersionConflictError(
+                    f"{self.name}: {object_type}/{record_id} is at version {current_token}, "
+                    f"not {expected_version}",
+                    expected=expected_version,
+                    actual=current_token,
+                )
+            await self.db.execute(
+                """
+                DELETE FROM hg_sim_records
+                WHERE connector = :connector AND tenant_id = :tenant_id AND object_type = :object_type AND id = :id
+                """,
+                {"connector": self.name, "tenant_id": tenant, "object_type": object_type, "id": record_id},
+            )
+            receipt = WriteReceipt(object_type=object_type, id=record_id, version="")
+            # The audit log keeps what was deleted, and version_after is 0: the record is gone.
+            await self._audit(
+                tenant, object_type, record_id, "delete", current, use_key, version_before, 0, actor, now
+            )
+            if use_key is not None:
+                await self.db.execute(
+                    """
+                    INSERT INTO hg_sim_idempotency (connector, tenant_id, idem_key, receipt, ts)
+                    VALUES (:connector, :tenant_id, :key, :receipt, :now)
+                    """,
+                    {
+                        "connector": self.name,
+                        "tenant_id": tenant,
+                        "key": use_key,
+                        "receipt": to_json(receipt),
+                        "now": now,
+                    },
+                )
+        if fault is not None and fault.kind == "lost_response":
+            raise TimeoutError(
+                f"{self.name}: simulated timeout, the response was lost after the record was deleted"
+            )
+        return receipt
+
     async def find_by_idempotency_key(self, scope: Scope, key: str) -> WriteReceipt | None:
         if not self.capabilities.idempotency_lookup:
             return None
@@ -733,7 +827,7 @@ class SimulatedCrm:
         tenant_id: str = "*",
         object_type: str | None = None,
         record_id: str | None = None,
-        operation: Literal["*", "read", "update", "create"] = "*",
+        operation: Literal["*", "read", "update", "create", "delete"] = "*",
         times: int = 1,
         **params: Any,
     ) -> None:

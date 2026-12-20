@@ -83,9 +83,10 @@ it.
 | Field | Meaning |
 |---|---|
 | `connector`, `object_type`, `record_id` | The record. `record_id` may be empty for a create, and is empty for a call. |
-| `operation` | `update`, `create` or `call`. A call runs an operation that leaves no record to read, such as a tool on an MCP server: `object_type` names the operation and `changes` hold its arguments. |
-| `record_version` | The version the record had when it was read. Empty for a create or a call. |
-| `changes` | One entry per field whose value would change: `field`, `before`, `after`. |
+| `operation` | `update`, `create`, `call`, `delete` or `several`. A call runs an operation that leaves no record to read, such as a tool on an MCP server: `object_type` names the operation and `changes` hold its arguments. `several` is an action that writes several records of one system. |
+| `record_version` | The version the record had when it was read. Empty for a create or a call, and for a delete whose record is already gone. |
+| `changes` | One entry per field whose value would change: `field`, `before`, `after`. A delete lists every field of the record, each with `after` empty. |
+| `parts` | For `several`: the diff of each write, in the order the writes are made. Empty otherwise. |
 
 Rules:
 
@@ -97,6 +98,11 @@ Rules:
    change, and the approval does not apply to the new diff.
 4. A call is never read back. When its outcome is unknown, it ends as `needs_human`,
    unless the target runs a call with the same idempotency key at most once.
+5. A delete of a record that is gone ends as `noop`. A delete whose outcome is unknown
+   is made when the record is gone, and not made when it is still there.
+6. `parts` is left out of the hash of a diff that has none, so a diff for one record
+   has the same hash as before diffs had parts. The writes of `several` are approved
+   together: one approval is given for the hash of the whole diff.
 
 ## The result
 
@@ -132,6 +138,11 @@ Rules:
 4. `reasons` are written for people and for models. Code does not parse them.
 5. For a call, `receipt.output` holds what the target answered. It comes from outside the
    tenant, so the runtime labels the node visit with it, as it labels a tool's result.
+6. For an action that writes several records, `receipt.parts` holds the receipt of each
+   write that was made, in order. Such an action can end early, as `failed`, `conflict`,
+   `blocked`, `rejected` or `needs_human`, after some of its writes were made: those stay
+   in place, and the last entry of `reasons` names them. Updates among them can be
+   compensated.
 
 ## The approval request
 
@@ -203,6 +214,7 @@ except for these, which say more about what happened:
 | `rebased` | The record changed in other fields only, and the decision still stands. |
 | `version_conflict`, `rate_limited`, `transient_error` | The target refused an attempt in a way that can be retried. |
 | `claim_expired` | The worker that claimed the write is gone. |
+| `part_written` | One write of an action that writes several records was made, and the next one is about to be sent. |
 | `reconciled` | The plane found out whether a write was applied. |
 | `verified`, `verification_failed` | The record was read back. |
 | `reopened` | A cancelled action was taken up again by its retried run. |
@@ -229,6 +241,13 @@ except for these, which say more about what happened:
    never arrived, and is made again. On a target with neither idempotency keys nor
    conditional writes, a writer that stalls for longer than its claim and then continues
    can send the same values a second time.
+8. An action that writes several records makes its writes in order, one at a time, each
+   with its own idempotency key (the action id, a colon and the write's number). Each
+   write is recorded before the next is sent, so at most one is in flight, and after a
+   crash the plane finds out about that one write and goes on from there. The records of
+   the writes not made yet are read again first, and if one of them changed, the rest is
+   decided again. The writes are not atomic: a write that is refused leaves the earlier
+   ones in place.
 
 ## Not covered
 

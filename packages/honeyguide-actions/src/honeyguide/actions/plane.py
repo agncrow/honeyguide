@@ -44,9 +44,16 @@ from honeyguide.core.actions import (
     PolicyEffect,
     StageEmitter,
 )
-from honeyguide.core.breaker import BreakerConfig, BreakerRegistry, BreakerState, TokenBucket
+from honeyguide.core.breaker import BreakerConfig, BreakerRegistry, BreakerState, CircuitBreaker, TokenBucket
 from honeyguide.core.clock import Clock, SystemClock
-from honeyguide.core.connectors import CallConnector, Connector, ObjectSpec, Record, WriteReceipt
+from honeyguide.core.connectors import (
+    CallConnector,
+    Connector,
+    DeleteConnector,
+    ObjectSpec,
+    Record,
+    WriteReceipt,
+)
 from honeyguide.core.controls import CORE_MIGRATIONS, ControlStore, control_keys
 from honeyguide.core.crashpoints import crashpoint
 from honeyguide.core.db import Database, migrate
@@ -73,7 +80,7 @@ from .approvals import ApprovalRequest, ApprovalStatus, ApprovalStore
 from .chain import LedgerChain
 from .ledger import ActionEvent, ActionPruneReport, ActionRecord, ActionState, Ledger, proposal_fingerprint
 from .policy import PolicyEngine, PolicyInput, default_policy
-from .registry import ActionRegistry, ActionSpec, Check, Write
+from .registry import MAX_WRITES, ActionRegistry, ActionSpec, Check, Write
 from .schema import ACTION_MIGRATIONS
 
 __all__ = ["ActionPlane", "BlastRadius", "PlaneSettings", "RunSignaller"]
@@ -82,6 +89,12 @@ log = logging.getLogger("honeyguide.actions")
 
 _MAX_TRANSITIONS = 64
 _SCAN_PAGE = 200
+
+# Why an action ends in ``noop``, by operation (an update says it in its own words).
+_NOTHING_TO_DO = {
+    "delete": "the record does not exist",
+    "several": "nothing to write: every record is already as this action would leave it",
+}
 
 # States in which an action waits and no write is in flight.
 _WAITING = (
@@ -160,11 +173,65 @@ class RunSignaller(Protocol):
         ...
 
 
+class _CompensationPart(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    object_type: str
+    record_id: str
+    changes: dict[str, Any]
+
+
 class _CompensationParams(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    record_id: str
-    changes: dict[str, Any]
+    record_id: str | None = None
+    changes: dict[str, Any] = Field(default_factory=dict)
+    parts: list[_CompensationPart] = Field(default_factory=list)
+    """For an action that wrote several records: the updates to write back, in order."""
+
+
+@dataclass(frozen=True)
+class _Reconciled:
+    """What reconciliation found out about one write: made (``True``), not made (``False``)
+    or unknown (``None``)."""
+
+    applied: bool | None
+    how: str
+    receipt: WriteReceipt | None = None
+
+
+def _bound(diff: ActionDiff) -> tuple[Any, ...]:
+    """What an approval with ``approval_binding="fields"`` is bound to: the changes of each write."""
+    return tuple(
+        (part.operation, part.object_type, part.record_id, part.changes) for part in diff.each_write()
+    )
+
+
+def _unchanged(part: ActionDiff) -> WriteReceipt:
+    """The receipt of a write that had nothing to change, so it was not sent."""
+    return WriteReceipt(
+        object_type=part.object_type, id=part.record_id or "", version=part.record_version or ""
+    )
+
+
+def _made(diff: ActionDiff | None, receipt: WriteReceipt | None) -> list[tuple[int, ActionDiff]]:
+    """The writes of an action that writes several records that were made: (index, diff) pairs."""
+    if diff is None or diff.operation != "several" or receipt is None:
+        return []
+    return [
+        (index, diff.parts[index])
+        for index in range(min(len(receipt.parts), len(diff.parts)))
+        if not diff.parts[index].is_empty
+    ]
+
+
+def _partly_written(diff: ActionDiff | None, receipt: WriteReceipt | None) -> str | None:
+    """Says which writes stay in place when an action that writes several records ends early."""
+    made = _made(diff, receipt)
+    if not made or diff is None:
+        return None
+    listed = "; ".join(f"{index + 1}. {part.describe()}" for index, part in made)
+    return f"{len(made)} of {len(diff.parts)} writes were made before the action stopped, and stay in place: {listed}"
 
 
 @dataclass
@@ -436,6 +503,13 @@ class ActionPlane:
         recorded with the move or not at all, so two workers racing through the same stage
         leave one set of entries.
         """
+        diff = changes.get("diff", record.diff)
+        if changes.get("diff") is not None:
+            changes["writes"] = changes["diff"].writes
+        if to.terminal and to is not ActionState.SUCCEEDED:
+            partly = _partly_written(diff, changes.get("receipt", record.receipt))
+            if partly is not None:
+                changes["reasons"] = [*(changes.get("reasons") or []), partly]
         payload = dict(data or {})
         if changes.get("reasons"):
             payload["reasons"] = list(changes["reasons"])
@@ -557,7 +631,17 @@ class ActionPlane:
             except Exception as exc:
                 return [f"invalid compensation: {exc}"]
             params = compensation
-            write = Write.update(compensation.record_id, compensation.changes)
+            if compensation.parts:
+                write = Write.several(
+                    *(
+                        Write.update(p.record_id, p.changes, object_type=p.object_type)
+                        for p in compensation.parts
+                    )
+                )
+            elif compensation.record_id is not None:
+                write = Write.update(compensation.record_id, compensation.changes)
+            else:
+                return ["invalid compensation: it names no record"]
         else:
             if spec is None:
                 return [f"no action named {record.action!r} is registered"]
@@ -572,16 +656,58 @@ class ActionPlane:
             except Exception as exc:
                 return [f"the action could not plan its write: {type(exc).__name__}: {exc}"]
 
-        if write.operation == "call" and not isinstance(connector, CallConnector):
-            return [f"connector {connector_name!r} does not take calls"]
-        problems = self._check_fields(spec, connector.object_spec(object_type), write)
+        problems = self._check_write(spec, connector, connector_name, object_type, write)
         if problems:
             return problems
         sub.plan = _Plan(spec=spec, connector=connector, object_type=object_type, write=write, params=params)
         return sub.plan
 
+    def _check_write(
+        self,
+        spec: ActionSpec | None,
+        connector: Connector,
+        connector_name: str,
+        object_type: str,
+        write: Write,
+    ) -> list[str]:
+        if write.operation != "several":
+            return self._check_one(spec, connector, connector_name, object_type, write)
+        if not write.parts:
+            return ["the action asks for several writes and gives none"]
+        if len(write.parts) > MAX_WRITES:
+            return [f"the action asks for {len(write.parts)} writes; one action makes at most {MAX_WRITES}"]
+        problems: list[str] = []
+        for number, part in enumerate(write.parts, 1):
+            if part.operation == "several":
+                problems.append(
+                    f"write {number} is several writes itself: list them all in one Write.several(...)"
+                )
+                continue
+            problems.extend(
+                f"write {number}: {problem}"
+                for problem in self._check_one(spec, connector, connector_name, object_type, part)
+            )
+        return problems
+
+    def _check_one(
+        self,
+        spec: ActionSpec | None,
+        connector: Connector,
+        connector_name: str,
+        object_type: str,
+        write: Write,
+    ) -> list[str]:
+        if write.operation == "call" and not isinstance(connector, CallConnector):
+            return [f"connector {connector_name!r} does not take calls"]
+        if write.operation == "delete" and not isinstance(connector, DeleteConnector):
+            return [f"connector {connector_name!r} does not delete records"]
+        kind = write.object_type or object_type
+        return self._check_fields(spec, connector.object_spec(kind), write, kind, object_type)
+
     @staticmethod
-    def _check_fields(spec: ActionSpec | None, schema: ObjectSpec | None, write: Write) -> list[str]:
+    def _check_fields(
+        spec: ActionSpec | None, schema: ObjectSpec | None, write: Write, kind: str, own_type: str
+    ) -> list[str]:
         problems: list[str] = []
         if write.operation == "call":
             # The arguments of a call are checked against the operation's own schema when
@@ -589,12 +715,22 @@ class ActionPlane:
             return problems
         if write.operation == "update" and not write.record_id:
             problems.append("an update needs a record id")
+        if write.operation == "delete":
+            if not write.record_id:
+                problems.append("a delete needs a record id")
+            if write.changes:
+                problems.append("a delete takes no field changes")
+            return problems
         if not write.changes:
             problems.append("the action asks for no field changes")
         allowed = spec.fields if spec is not None else None
         for name, value in write.changes.items():
-            if allowed is not None and name not in allowed:
-                problems.append(f"field {name!r} is not on this action's allowlist")
+            # A plain name on the allowlist is a field of the action's own object type; a field
+            # of another object type is listed as "Type.Field".
+            listed = f"{kind}.{name}"
+            if allowed is not None and listed not in allowed and (kind != own_type or name not in allowed):
+                shown = name if kind == own_type else listed
+                problems.append(f"field {shown!r} is not on this action's allowlist")
                 continue
             if schema is None:
                 continue
@@ -625,32 +761,82 @@ class ActionPlane:
                     problems.append(f"{schema.name}.{field.name} is required")
         return problems
 
-    async def _preview(self, plan: _Plan, scope: Scope) -> tuple[ActionDiff, Record | None]:
-        """Read the record and compute the exact change the write would make."""
+    async def _preview(
+        self, plan: _Plan, scope: Scope, *, keep: Sequence[ActionDiff] = ()
+    ) -> tuple[ActionDiff, Record | None, list[Record | None]]:
+        """Read the records and compute the exact change the write would make.
+
+        Returns the diff, the record of a write to one record, and the record of each write.
+        For an action that writes several records, ``keep`` holds the diffs of the writes
+        that were already made: those records are not read again.
+        """
         write = plan.write
+        if write.operation != "several":
+            diff, current = await self._preview_one(plan.connector, scope, plan.object_type, write)
+            return diff, current, [current]
+        parts = list(keep)
+        records: list[Record | None] = [None] * len(parts)
+        for part in write.parts[len(parts) :]:
+            part_diff, current = await self._preview_one(plan.connector, scope, plan.object_type, part)
+            parts.append(part_diff)
+            records.append(current)
+        diff = ActionDiff(
+            connector=plan.connector.name,
+            object_type=plan.object_type,
+            record_id=None,
+            operation="several",
+            parts=tuple(parts),
+        )
+        return diff, None, records
+
+    async def _preview_one(
+        self, connector: Connector, scope: Scope, own_type: str, write: Write
+    ) -> tuple[ActionDiff, Record | None]:
+        kind = write.object_type or own_type
         if write.operation in ("create", "call"):
             changes = tuple(
                 FieldChange(field=name, before=None, after=value)
                 for name, value in sorted(write.changes.items())
             )
             diff = ActionDiff(
-                connector=plan.connector.name,
-                object_type=plan.object_type,
+                connector=connector.name,
+                object_type=kind,
                 record_id=write.record_id,
                 operation=write.operation,
                 changes=changes,
             )
             return diff, None
         assert write.record_id is not None
-        current = await self._read(plan.connector, scope, plan.object_type, write.record_id)
+        if write.operation == "delete":
+            try:
+                current = await self._read(connector, scope, kind, write.record_id)
+            except NotFoundError:
+                # Already gone: a delete without a version has nothing left to do.
+                return ActionDiff(
+                    connector=connector.name, object_type=kind, record_id=write.record_id, operation="delete"
+                ), None
+            gone = tuple(
+                FieldChange(field=name, before=value, after=None)
+                for name, value in sorted(current.fields.items())
+            )
+            diff = ActionDiff(
+                connector=connector.name,
+                object_type=kind,
+                record_id=write.record_id,
+                operation="delete",
+                record_version=current.version,
+                changes=gone,
+            )
+            return diff, current
+        current = await self._read(connector, scope, kind, write.record_id)
         changes = tuple(
             FieldChange(field=name, before=current.fields.get(name), after=value)
             for name, value in sorted(write.changes.items())
             if current.fields.get(name) != value
         )
         diff = ActionDiff(
-            connector=plan.connector.name,
-            object_type=plan.object_type,
+            connector=connector.name,
+            object_type=kind,
             record_id=write.record_id,
             operation="update",
             record_version=current.version,
@@ -659,7 +845,12 @@ class ActionPlane:
         return diff, current
 
     async def _invariants(
-        self, record: ActionRecord, plan: _Plan, sub: _Submission, target: Record | None
+        self,
+        record: ActionRecord,
+        plan: _Plan,
+        sub: _Submission,
+        target: Record | None,
+        records: Sequence[Record | None] = (),
     ) -> list[str]:
         if plan.spec is None or record.compensates is not None:
             return []
@@ -671,6 +862,7 @@ class ActionPlane:
             proposal=record.proposal,
             connector=plan.connector,
             object_type=plan.object_type,
+            records=list(records),
         )
         problems: list[str] = []
         for invariant in plan.spec.invariants:
@@ -779,7 +971,7 @@ class ActionPlane:
         if isinstance(plan, list):
             return await self._move(record, ActionState.INVALID, sub, reasons=plan)
         try:
-            diff, target = await self._preview(plan, sub.scope)
+            diff, target, records = await self._preview(plan, sub.scope)
         except NotFoundError as exc:
             return await self._move(
                 record, ActionState.INVALID, sub, reasons=[f"the record does not exist: {exc}"]
@@ -814,10 +1006,10 @@ class ActionPlane:
                 ActionState.NOOP,
                 sub,
                 notes=notes,
-                reasons=["the record already has these values"],
+                reasons=[_NOTHING_TO_DO.get(diff.operation, "the record already has these values")],
                 **seen,
             )
-        problems = await self._invariants(record, plan, sub, target)
+        problems = await self._invariants(record, plan, sub, target, records)
         if problems:
             return await self._move(record, ActionState.INVALID, sub, notes=notes, reasons=problems, **seen)
         notes.append(
@@ -936,8 +1128,12 @@ class ActionPlane:
         sub.fresh_preview = False
         if not fresh:
             # Time has passed since the preview (an approval, a retry, a restart). Look again.
+            # The writes an action that writes several records has already made are not
+            # looked at again: the action goes on from the first write it has not made.
+            made = len(record.receipt.parts) if record.receipt is not None else 0
+            keep = record.diff.parts[:made] if record.diff is not None and made else ()
             try:
-                diff, target = await self._preview(plan, sub.scope)
+                diff, target, records = await self._preview(plan, sub.scope, keep=keep)
             except NotFoundError:
                 return await self._move(
                     record, ActionState.FAILED, sub, reasons=["the record no longer exists"]
@@ -954,16 +1150,20 @@ class ActionPlane:
                     retry_at=self.clock.now() + self.settings.retry.delay(1),
                     give_up=ActionState.FAILED,
                 )
-            if diff.is_empty:
+            left = diff.parts[len(keep) :] if diff.operation == "several" else (diff,)
+            if all(part.is_empty for part in left):
                 return await self._already_there(record, sub, diff, target)
             if diff.hash != record.diff_hash:
                 outcome = await self._diff_changed(record, sub, diff, target)
                 if outcome.state is not ActionState.READY:
                     return outcome
                 record = outcome
-            problems = await self._invariants(record, plan, sub, target)
-            if problems:
-                return await self._move(record, ActionState.INVALID, sub, reasons=problems)
+            if not keep:
+                # Business rules are checked before anything is written. Once some writes of
+                # the action are made, the rest is checked against the approved diff only.
+                problems = await self._invariants(record, plan, sub, target, records)
+                if problems:
+                    return await self._move(record, ActionState.INVALID, sub, reasons=problems)
         sub.conflict_counted = False
 
         engaged = await self._kill_switches(record)
@@ -1024,23 +1224,38 @@ class ActionPlane:
     ) -> ActionRecord:
         """The record holds the intended values before this attempt wrote anything."""
         sent = record.diff
-        if record.attempts > 0 and sent is not None and target is not None:
+        now = self.clock.now()
+        receipt: WriteReceipt | None = None
+        how = "the record holds the values an earlier attempt sent"
+        if sent is not None and sent.operation == "several":
+            made = list(record.receipt.parts) if record.receipt is not None else []
+            if record.attempts > 0 or made:
+                # The writes not made yet are in place already: by an earlier attempt that
+                # nobody could tell had arrived, or by someone else.
+                rest = [_unchanged(part) for part in diff.parts[len(made) :]]
+                receipt = WriteReceipt(object_type=sent.object_type, id="", version="", parts=[*made, *rest])
+                how = "the records hold the values this action writes"
+        elif record.attempts > 0 and sent is not None and sent.operation == "delete":
+            # A delete was sent before and nobody could tell whether it arrived. It did.
+            receipt = WriteReceipt(object_type=sent.object_type, id=sent.record_id or "", version="")
+            how = "the record is gone after an earlier attempt sent the delete"
+        elif record.attempts > 0 and sent is not None and target is not None:
             # A write was sent before and nobody could tell whether it arrived. It did.
-            now = self.clock.now()
             receipt = WriteReceipt(
                 object_type=sent.object_type,
                 id=target.id,
                 version=target.version,
                 changed_fields=sorted(sent.after_values()),
             )
+        if receipt is not None:
             return await self._move(
                 record,
                 ActionState.WRITTEN,
                 sub,
                 stage="reconciled",
-                data={"outcome": "applied", "how": "the record holds the values an earlier attempt sent"},
+                data={"outcome": "applied", "how": how},
                 receipt=receipt,
-                record_id=receipt.id,
+                record_id=receipt.id or None,
                 reserved_at=record.reserved_at if record.reserved_at is not None else now,
                 wrote_at=record.wrote_at if record.wrote_at is not None else now,
             )
@@ -1048,7 +1263,7 @@ class ActionPlane:
             record,
             ActionState.NOOP,
             sub,
-            reasons=["the record already has the intended values"],
+            reasons=[_NOTHING_TO_DO.get(diff.operation, "the record already has the intended values")],
             diff=diff,
             diff_hash=diff.hash,
         )
@@ -1063,7 +1278,7 @@ class ActionPlane:
         """
         old = record.diff
         counted, sub.conflict_counted = sub.conflict_counted, False
-        if self.settings.approval_binding == "fields" and old is not None and diff.changes == old.changes:
+        if self.settings.approval_binding == "fields" and old is not None and _bound(diff) == _bound(old):
             # Only other fields changed. Policy looks at the record as it is now. An approval of
             # exactly these field changes stands unless policy has become stricter.
             radius = await self.ledger.blast_radius(
@@ -1123,22 +1338,25 @@ class ActionPlane:
 
     @staticmethod
     def _cap_exceeded(record: ActionRecord, caps: BlastRadius, radius: Mapping[str, int]) -> str | None:
-        if caps.per_run is not None and record.run_id and radius["run"] >= caps.per_run:
+        weight = record.diff.writes if record.diff is not None else 1
+        more = f", and this action writes {weight} records" if weight > 1 else ""
+        if caps.per_run is not None and record.run_id and radius["run"] + weight > caps.per_run:
             return (
-                f"blast-radius cap: this run has already made {radius['run']} writes (limit {caps.per_run})"
+                f"blast-radius cap: this run has already made {radius['run']} writes{more} "
+                f"(limit {caps.per_run})"
             )
         if (
             caps.workflow_per_hour is not None
             and record.workflow
-            and radius["workflow_last_hour"] >= caps.workflow_per_hour
+            and radius["workflow_last_hour"] + weight > caps.workflow_per_hour
         ):
             return (
                 f"blast-radius cap: workflow {record.workflow} made {radius['workflow_last_hour']} writes "
-                f"in the last hour (limit {caps.workflow_per_hour})"
+                f"in the last hour{more} (limit {caps.workflow_per_hour})"
             )
-        if caps.tenant_per_hour is not None and radius["tenant_last_hour"] >= caps.tenant_per_hour:
+        if caps.tenant_per_hour is not None and radius["tenant_last_hour"] + weight > caps.tenant_per_hour:
             return (
-                f"blast-radius cap: the tenant made {radius['tenant_last_hour']} writes in the last hour "
+                f"blast-radius cap: the tenant made {radius['tenant_last_hour']} writes in the last hour{more} "
                 f"(limit {caps.tenant_per_hour})"
             )
         return None
@@ -1209,15 +1427,32 @@ class ActionPlane:
         return await self._execute(claimed, sub)
 
     async def _send(
-        self, connector: Connector, record: ActionRecord, diff: ActionDiff, scope: Scope
+        self,
+        connector: Connector,
+        record: ActionRecord,
+        diff: ActionDiff,
+        scope: Scope,
+        *,
+        key: str | None = None,
     ) -> WriteReceipt:
         caps = connector.capabilities
-        key = record.idempotency_key if caps.idempotency_keys else None
+        key = (key or record.idempotency_key) if caps.idempotency_keys else None
         call: Awaitable[WriteReceipt]
         if diff.operation == "call":
             if not isinstance(connector, CallConnector):
                 raise PermanentError(f"connector {connector.name!r} does not take calls")
             call = connector.call(scope, diff.object_type, diff.after_values(), idempotency_key=key)
+        elif diff.operation == "delete":
+            if not isinstance(connector, DeleteConnector):
+                raise PermanentError(f"connector {connector.name!r} does not delete records")
+            assert diff.record_id is not None
+            call = connector.delete(
+                scope,
+                diff.object_type,
+                diff.record_id,
+                expected_version=diff.record_version if caps.conditional_writes else None,
+                idempotency_key=key,
+            )
         elif diff.operation == "create":
             call = connector.create(
                 scope, diff.object_type, diff.after_values(), record_id=diff.record_id, idempotency_key=key
@@ -1257,10 +1492,51 @@ class ActionPlane:
         if engaged:
             breaker.release()
             return await self._move(record, ActionState.BLOCKED, sub, guard=guard, reasons=engaged, **release)
+        if diff.operation == "several":
+            return await self._execute_parts(record, sub, connector, diff, breaker)
         crashpoint("actions.before_write")
         try:
             receipt = await self._send(connector, record, diff, sub.scope)
-        except VersionConflictError as exc:
+        except Exception as exc:
+            if diff.operation == "delete" and isinstance(exc, NotFoundError):
+                breaker.record_success()
+                return await self._move(
+                    record,
+                    ActionState.NOOP,
+                    sub,
+                    guard=guard,
+                    reasons=["someone else deleted the record before this action did"],
+                    **release,
+                )
+            return await self._write_failed(record, sub, exc, breaker)
+        breaker.record_success()
+        crashpoint("actions.after_write")
+        written = await self._move(
+            record,
+            ActionState.WRITTEN,
+            sub,
+            guard=guard,
+            data={"version": receipt.version, "idempotent_replay": receipt.idempotent_replay},
+            receipt=receipt,
+            record_id=receipt.id or None,
+            wrote_at=self.clock.now(),
+            **release,
+        )
+        crashpoint("actions.after_ledger_written")
+        return written
+
+    async def _write_failed(
+        self,
+        record: ActionRecord,
+        sub: _Submission,
+        exc: Exception,
+        breaker: CircuitBreaker,
+        what: str = "the write",
+    ) -> ActionRecord:
+        """Move an action whose write raised ``exc``. The caller holds the claim on ``record``."""
+        guard = {"claim_owner": sub.claim}
+        release: dict[str, Any] = {"claim_owner": None, "claim_expires_at": None}
+        if isinstance(exc, VersionConflictError):
             breaker.record_success()
             conflicts = record.conflicts + 1
             data = {"expected": exc.expected, "actual": exc.actual}
@@ -1290,7 +1566,7 @@ class ActionPlane:
                 reserved_at=None,
                 **release,
             )
-        except RateLimitedError as exc:
+        if isinstance(exc, RateLimitedError):
             breaker.record_success()
             delay = exc.retry_after if exc.retry_after is not None else self.settings.rate_limit_backoff
             until = self.clock.now() + delay
@@ -1306,17 +1582,17 @@ class ActionPlane:
                 retry_after=until,
                 **release,
             )
-        except (PermanentError, NotFoundError, ValidationFailedError) as exc:
+        if isinstance(exc, PermanentError | NotFoundError | ValidationFailedError):
             breaker.record_success()  # the target answered; it is the request that is wrong
             return await self._move(
                 record,
                 ActionState.FAILED,
                 sub,
                 guard=guard,
-                reasons=[f"the target rejected the write: {exc}"],
+                reasons=[f"the target rejected {what}: {exc}"],
                 **release,
             )
-        except TransientError as exc:
+        if isinstance(exc, TransientError):
             breaker.record_failure()
             if record.attempts >= self._max_attempts(record):
                 return await self._move(
@@ -1324,7 +1600,7 @@ class ActionPlane:
                     ActionState.FAILED,
                     sub,
                     guard=guard,
-                    reasons=[f"the write failed {record.attempts} times, last with: {exc}"],
+                    reasons=[f"{what} failed {record.attempts} times, last with: {exc}"],
                     **release,
                 )
             delay = self.settings.retry.delay(record.attempts, _jitter(record.action_id, record.attempts))
@@ -1338,38 +1614,98 @@ class ActionPlane:
                 retry_after=self.clock.now() + delay,
                 **release,
             )
-        except (UncertainOutcomeError, TimeoutError, ConnectionError, OSError) as exc:
-            breaker.record_failure()
-            return await self._move(
-                record,
-                ActionState.UNCERTAIN,
-                sub,
-                guard=guard,
-                data={"error": f"{type(exc).__name__}: {exc}"},
-                **release,
-            )
-        except Exception as exc:
+        if not isinstance(exc, UncertainOutcomeError | TimeoutError | ConnectionError | OSError):
             # An error nobody planned for says nothing about whether the write was applied.
-            log.exception("write for %s failed in an unexpected way", record.action_id)
-            breaker.record_failure()
-            return await self._move(
+            log.error("write for %s failed in an unexpected way", record.action_id, exc_info=exc)
+        breaker.record_failure()
+        return await self._move(
+            record,
+            ActionState.UNCERTAIN,
+            sub,
+            guard=guard,
+            data={"error": f"{type(exc).__name__}: {exc}"},
+            **release,
+        )
+
+    def _part_key(self, record: ActionRecord, index: int) -> str:
+        """The idempotency key of one write of an action that writes several records."""
+        return f"{record.idempotency_key or record.action_id}:{index + 1}"
+
+    async def _execute_parts(
+        self,
+        record: ActionRecord,
+        sub: _Submission,
+        connector: Connector,
+        diff: ActionDiff,
+        breaker: CircuitBreaker,
+    ) -> ActionRecord | ActionResult:
+        """Make the writes of an action that writes several records, from the first one not made.
+
+        Each write is recorded in the ledger before the next one is sent, so that at most one
+        write is in flight: after a crash, reconciliation has one write to find out about.
+        """
+        guard = {"claim_owner": sub.claim}
+        release: dict[str, Any] = {"claim_owner": None, "claim_expires_at": None}
+        made = list(record.receipt.parts) if record.receipt is not None else []
+        total = len(diff.parts)
+        sent_one = False
+        for index in range(len(made), total):
+            part = diff.parts[index]
+            if part.is_empty:
+                made.append(_unchanged(part))
+                continue
+            if sent_one:
+                # A kill switch engaged while the earlier writes were made stops the rest.
+                engaged = await self._kill_switches(record)
+                if engaged:
+                    breaker.release()
+                    return await self._move(
+                        record, ActionState.BLOCKED, sub, guard=guard, reasons=engaged, **release
+                    )
+            what = f"write {index + 1} of {total} ({part.describe()})"
+            crashpoint("actions.before_write")
+            try:
+                receipt = await self._send(
+                    connector, record, part, sub.scope, key=self._part_key(record, index)
+                )
+            except Exception as exc:
+                if part.operation == "delete" and isinstance(exc, NotFoundError):
+                    # Someone else deleted it first: what this write was for holds.
+                    receipt = WriteReceipt(object_type=part.object_type, id=part.record_id or "", version="")
+                else:
+                    return await self._write_failed(record, sub, exc, breaker, what)
+            else:
+                crashpoint("actions.after_write")
+            breaker.record_success()
+            sent_one = True
+            made.append(receipt)
+            if index + 1 == total:
+                break
+            data = {"write": index + 1, "of": total, "record_id": receipt.id, "version": receipt.version}
+            moved = await self.ledger.transition(
                 record,
-                ActionState.UNCERTAIN,
-                sub,
+                ActionState.EXECUTING,
+                stage="part_written",
+                data=data,
                 guard=guard,
-                data={"error": f"{type(exc).__name__}: {exc}"},
-                **release,
+                receipt=WriteReceipt(object_type=diff.object_type, id="", version="", parts=made),
+                # The next write has its own attempts, and the claim lasts for it as well.
+                attempts=1,
+                claim_expires_at=self.clock.now() + self.settings.claim_seconds,
             )
-        breaker.record_success()
-        crashpoint("actions.after_write")
+            if moved is None:
+                # The claim expired and someone else took over. They find out what happened
+                # to this write from the target, as after a crash.
+                return await self.ledger.get(record.action_id)
+            await self._emit(sub, moved, "part_written", data)
+            record = moved
         written = await self._move(
             record,
             ActionState.WRITTEN,
             sub,
             guard=guard,
-            data={"version": receipt.version, "idempotent_replay": receipt.idempotent_replay},
-            receipt=receipt,
-            record_id=receipt.id or None,
+            data={"writes": diff.writes},
+            receipt=WriteReceipt(object_type=diff.object_type, id="", version="", parts=made),
             wrote_at=self.clock.now(),
             **release,
         )
@@ -1408,86 +1744,11 @@ class ActionPlane:
                 sub,
                 reasons=["the action cannot be reconciled: its diff or connector is gone"],
             )
-        caps = connector.capabilities
-        key = record.idempotency_key
+        if diff.operation == "several":
+            return await self._reconcile_parts(record, sub, connector, diff)
         now = self.clock.now()
-
-        def applied(receipt: WriteReceipt, how: str) -> Awaitable[ActionRecord]:
-            return self._move(
-                record,
-                ActionState.WRITTEN,
-                sub,
-                stage="reconciled",
-                data={"outcome": "applied", "how": how},
-                receipt=receipt,
-                record_id=receipt.id,
-                wrote_at=record.wrote_at or now,
-            )
-
-        def not_applied(how: str) -> Awaitable[ActionRecord]:
-            sub.fresh_preview = False
-            return self._move(
-                record,
-                ActionState.READY,
-                sub,
-                stage="reconciled",
-                data={"outcome": "not_applied", "how": how},
-                retry_after=None,
-                reserved_at=None,
-            )
-
-        def unknown(why: str) -> Awaitable[ActionRecord]:
-            return self._move(
-                record,
-                ActionState.NEEDS_HUMAN,
-                sub,
-                stage="reconciled",
-                data={"outcome": "unknown"},
-                reasons=[why],
-            )
-
         try:
-            if caps.idempotency_lookup and key:
-                lookup = connector.find_by_idempotency_key(sub.scope, key)
-                timeout = self.settings.read_timeout
-                found = await asyncio.wait_for(lookup, timeout) if timeout is not None else await lookup
-                if found is not None:
-                    return await applied(found, "the target has a write with this idempotency key")
-                if caps.idempotency_keys:
-                    return await not_applied("the target has no write with this idempotency key")
-            if diff.operation == "call":
-                if caps.idempotency_keys:
-                    return await not_applied(
-                        "unclear; the target runs a call with this idempotency key at most once"
-                    )
-                return await unknown(
-                    f"it is not known whether the call to {diff.object_type} was run, and the target "
-                    "offers no way to check; look at the target and resolve this action"
-                )
-            if diff.operation == "create":
-                if diff.record_id is None:
-                    if caps.idempotency_keys:
-                        return await not_applied(
-                            "unclear; the target creates a record with this idempotency key at most once"
-                        )
-                    return await unknown(
-                        f"it is not known whether the {diff.object_type} was created, "
-                        "and the target offers no way to check; look for it and resolve this action"
-                    )
-                try:
-                    created = await self._read(connector, sub.scope, diff.object_type, diff.record_id)
-                except NotFoundError:
-                    return await not_applied("the record does not exist")
-                receipt = WriteReceipt(
-                    object_type=diff.object_type,
-                    id=created.id,
-                    version=created.version,
-                    changed_fields=sorted(diff.after_values()),
-                    created=True,
-                )
-                return await applied(receipt, "the record exists")
-            assert diff.record_id is not None
-            current = await self._read(connector, sub.scope, diff.object_type, diff.record_id)
+            found = await self._reconcile_one(connector, sub.scope, diff, record.idempotency_key)
         except NotFoundError:
             return await self._move(record, ActionState.FAILED, sub, reasons=["the record no longer exists"])
         except Exception as exc:
@@ -1498,7 +1759,95 @@ class ActionPlane:
                 retry_at=now + self.settings.retry.delay(1),
                 give_up=ActionState.NEEDS_HUMAN,
             )
+        if found.applied and found.receipt is not None:
+            return await self._move(
+                record,
+                ActionState.WRITTEN,
+                sub,
+                stage="reconciled",
+                data={"outcome": "applied", "how": found.how},
+                receipt=found.receipt,
+                record_id=found.receipt.id,
+                wrote_at=record.wrote_at or now,
+            )
+        if found.applied is False:
+            sub.fresh_preview = False
+            return await self._move(
+                record,
+                ActionState.READY,
+                sub,
+                stage="reconciled",
+                data={"outcome": "not_applied", "how": found.how},
+                retry_after=None,
+                reserved_at=None,
+            )
+        return await self._move(
+            record,
+            ActionState.NEEDS_HUMAN,
+            sub,
+            stage="reconciled",
+            data={"outcome": "unknown"},
+            reasons=[found.how],
+        )
 
+    async def _reconcile_one(
+        self, connector: Connector, scope: Scope, diff: ActionDiff, key: str | None
+    ) -> _Reconciled:
+        """Find out from the target whether one write was made.
+
+        Raises ``NotFoundError`` when the record an update was for no longer exists.
+        """
+        caps = connector.capabilities
+        if caps.idempotency_lookup and key:
+            lookup = connector.find_by_idempotency_key(scope, key)
+            timeout = self.settings.read_timeout
+            found = await asyncio.wait_for(lookup, timeout) if timeout is not None else await lookup
+            if found is not None:
+                return _Reconciled(True, "the target has a write with this idempotency key", found)
+            if caps.idempotency_keys:
+                return _Reconciled(False, "the target has no write with this idempotency key")
+        if diff.operation == "call":
+            if caps.idempotency_keys:
+                return _Reconciled(
+                    False, "unclear; the target runs a call with this idempotency key at most once"
+                )
+            return _Reconciled(
+                None,
+                f"it is not known whether the call to {diff.object_type} was run, and the target "
+                "offers no way to check; look at the target and resolve this action",
+            )
+        if diff.operation == "create":
+            if diff.record_id is None:
+                if caps.idempotency_keys:
+                    return _Reconciled(
+                        False, "unclear; the target creates a record with this idempotency key at most once"
+                    )
+                return _Reconciled(
+                    None,
+                    f"it is not known whether the {diff.object_type} was created, "
+                    "and the target offers no way to check; look for it and resolve this action",
+                )
+            try:
+                created = await self._read(connector, scope, diff.object_type, diff.record_id)
+            except NotFoundError:
+                return _Reconciled(False, "the record does not exist")
+            receipt = WriteReceipt(
+                object_type=diff.object_type,
+                id=created.id,
+                version=created.version,
+                changed_fields=sorted(diff.after_values()),
+                created=True,
+            )
+            return _Reconciled(True, "the record exists", receipt)
+        assert diff.record_id is not None
+        if diff.operation == "delete":
+            try:
+                await self._read(connector, scope, diff.object_type, diff.record_id)
+            except NotFoundError:
+                gone = WriteReceipt(object_type=diff.object_type, id=diff.record_id, version="")
+                return _Reconciled(True, "the record is gone", gone)
+            return _Reconciled(False, "the record still exists")
+        current = await self._read(connector, scope, diff.object_type, diff.record_id)
         # Compare field values, not versions: a version says that something changed, not what.
         holds_new = all(current.fields.get(name) == value for name, value in diff.after_values().items())
         holds_old = all(current.fields.get(name) == value for name, value in diff.before_values().items())
@@ -1509,17 +1858,107 @@ class ActionPlane:
                 version=current.version,
                 changed_fields=sorted(diff.after_values()),
             )
-            return await applied(receipt, "the record has the written values")
+            return _Reconciled(True, "the record has the written values", receipt)
         if holds_old:
-            return await not_applied("the record still has the values from before the write")
+            return _Reconciled(False, "the record still has the values from before the write")
         # The fields hold something else: someone changed them, before or after our write.
         if caps.idempotency_keys:
-            return await not_applied(
-                "unclear; the target applies a write with this idempotency key at most once"
+            return _Reconciled(
+                False, "unclear; the target applies a write with this idempotency key at most once"
             )
-        return await unknown(
+        return _Reconciled(
+            None,
             "the fields this action writes were changed by someone else, and it is not known "
-            "whether the write was applied before that; check the record and resolve this action"
+            "whether the write was applied before that; check the record and resolve this action",
+        )
+
+    async def _reconcile_parts(
+        self, record: ActionRecord, sub: _Submission, connector: Connector, diff: ActionDiff
+    ) -> ActionRecord | ActionResult:
+        """Reconcile an action that writes several records: find out about the one write that
+        may have been in flight, the first one the ledger does not hold as made."""
+        now = self.clock.now()
+        made = list(record.receipt.parts) if record.receipt is not None else []
+        index = len(made)
+        # Writes with nothing to change are not sent, and recorded only with the next write.
+        while index < len(diff.parts) and diff.parts[index].is_empty:
+            made.append(_unchanged(diff.parts[index]))
+            index += 1
+        total = len(diff.parts)
+        if index == total:
+            return await self._move(
+                record,
+                ActionState.WRITTEN,
+                sub,
+                stage="reconciled",
+                data={"outcome": "applied", "how": "the ledger holds every write as made"},
+                receipt=WriteReceipt(object_type=diff.object_type, id="", version="", parts=made),
+                wrote_at=record.wrote_at or now,
+            )
+        part = diff.parts[index]
+        what = f"write {index + 1} of {total} ({part.describe()})"
+        try:
+            found = await self._reconcile_one(connector, sub.scope, part, self._part_key(record, index))
+        except NotFoundError:
+            return await self._move(
+                record, ActionState.FAILED, sub, reasons=[f"the record of {what} no longer exists"]
+            )
+        except Exception as exc:
+            return await self._defer(
+                record,
+                sub,
+                f"the outcome of {what} could not be checked ({type(exc).__name__})",
+                retry_at=now + self.settings.retry.delay(1),
+                give_up=ActionState.NEEDS_HUMAN,
+            )
+        data = {"outcome": "unknown", "write": index + 1, "of": total}
+        if found.applied and found.receipt is not None:
+            made.append(found.receipt)
+            receipt = WriteReceipt(object_type=diff.object_type, id="", version="", parts=made)
+            data.update(outcome="applied", how=found.how)
+            if all(rest.is_empty for rest in diff.parts[index + 1 :]):
+                rest = [_unchanged(later) for later in diff.parts[index + 1 :]]
+                return await self._move(
+                    record,
+                    ActionState.WRITTEN,
+                    sub,
+                    stage="reconciled",
+                    data=data,
+                    receipt=receipt.model_copy(update={"parts": [*made, *rest]}),
+                    wrote_at=record.wrote_at or now,
+                )
+            # Look at the records of the writes not made yet again before going on.
+            sub.fresh_preview = False
+            return await self._move(
+                record,
+                ActionState.READY,
+                sub,
+                stage="reconciled",
+                data=data,
+                receipt=receipt,
+                attempts=0,
+                retry_after=None,
+                reserved_at=None,
+            )
+        if found.applied is False:
+            sub.fresh_preview = False
+            data.update(outcome="not_applied", how=found.how)
+            return await self._move(
+                record,
+                ActionState.READY,
+                sub,
+                stage="reconciled",
+                data=data,
+                retry_after=None,
+                reserved_at=None,
+            )
+        return await self._move(
+            record,
+            ActionState.NEEDS_HUMAN,
+            sub,
+            stage="reconciled",
+            data=data,
+            reasons=[f"{what}: {found.how}"],
         )
 
     async def _on_written(self, record: ActionRecord, sub: _Submission) -> ActionRecord | ActionResult:
@@ -1528,6 +1967,13 @@ class ActionPlane:
         connector = self._connector(record.connector)
         receipt = record.receipt
         record_id = receipt.id if receipt is not None else (diff.record_id if diff is not None else None)
+        if (
+            self.settings.verify
+            and diff is not None
+            and diff.operation in ("several", "delete")
+            and connector is not None
+        ):
+            return await self._verify_writes(record, sub, connector, diff)
         if (
             not self.settings.verify
             or diff is None
@@ -1570,6 +2016,89 @@ class ActionPlane:
             stage="verified",
             data={"verified": True, "changed_since": wrong},
             reasons=[f"written; changed again afterwards by someone else: {', '.join(wrong)}"],
+        )
+
+    async def _verify_one(
+        self, connector: Connector, scope: Scope, part: ActionDiff, receipt: WriteReceipt | None
+    ) -> tuple[str, str]:
+        """Read one write back. Returns a verdict (``ok``, ``changed``, ``wrong``, ``unread``
+        or ``skipped``) and what was found."""
+        if part.is_empty or part.operation == "call":
+            return "skipped", ""
+        record_id = (receipt.id if receipt is not None and receipt.id else None) or part.record_id
+        if not record_id:
+            return "skipped", ""
+        try:
+            current = await self._read(connector, scope, part.object_type, record_id)
+        except NotFoundError:
+            if part.operation == "delete":
+                return "ok", ""
+            return "changed", f"{part.object_type}/{record_id} was deleted by someone else since"
+        except Exception as exc:
+            return "unread", f"reading {part.object_type}/{record_id} back failed ({type(exc).__name__})"
+        if part.operation == "delete":
+            return (
+                "wrong",
+                f"the target acknowledged the delete, but {part.object_type}/{record_id} is still there",
+            )
+        wrong = sorted(
+            name for name, value in part.after_values().items() if current.fields.get(name) != value
+        )
+        if not wrong:
+            return "ok", ""
+        if receipt is not None and receipt.version and current.version == receipt.version:
+            return "wrong", (
+                f"the target acknowledged the write but these fields of {part.object_type}/{record_id} "
+                f"do not hold it: {', '.join(wrong)}"
+            )
+        return "changed", f"{part.object_type}/{record_id} changed again afterwards: {', '.join(wrong)}"
+
+    async def _verify_writes(
+        self, record: ActionRecord, sub: _Submission, connector: Connector, diff: ActionDiff
+    ) -> ActionRecord | ActionResult:
+        """Verify a delete, or each write of an action that writes several records."""
+        if diff.operation == "several":
+            receipts: list[WriteReceipt | None] = (
+                list(record.receipt.parts) if record.receipt is not None else []
+            )
+            writes = list(zip(diff.parts, receipts + [None] * (len(diff.parts) - len(receipts)), strict=True))
+        else:
+            writes = [(diff, record.receipt)]
+        verdicts = []
+        for number, (part, receipt) in enumerate(writes, 1):
+            verdict, found = await self._verify_one(connector, sub.scope, part, receipt)
+            prefix = f"write {number}: " if diff.operation == "several" else ""
+            verdicts.append((verdict, prefix + found))
+        wrong = [found for verdict, found in verdicts if verdict == "wrong"]
+        if wrong:
+            return await self._move(
+                record,
+                ActionState.NEEDS_HUMAN,
+                sub,
+                stage="verification_failed",
+                data={"problems": wrong},
+                reasons=wrong,
+            )
+        unread = [found for verdict, found in verdicts if verdict == "unread"]
+        changed = [found for verdict, found in verdicts if verdict == "changed"]
+        if unread:
+            return await self._move(
+                record,
+                ActionState.SUCCEEDED,
+                sub,
+                data={"verified": False},
+                reasons=[f"the target acknowledged the writes; {found}" for found in unread] + changed,
+            )
+        data: dict[str, Any] = {"verified": True}
+        if changed:
+            data["changed_since"] = changed
+        return await self._move(
+            record,
+            ActionState.SUCCEEDED,
+            sub,
+            stage="verified",
+            data=data,
+            reasons=[f"written; {found}" for found in changed],
         )
 
     # -- approvals and sweeps ---------------------------------------------------------------------
@@ -1863,17 +2392,38 @@ class ActionPlane:
         The compensation goes through policy, approval and the ledger like any other write.
         Calling again continues a compensation that is under way, and starts a new one if
         the last one ended without writing.
+
+        An action that writes several records is compensated when every write it made is an
+        update, also when it stopped before making all of them: the updates are written
+        back in the reverse order. A created record is not deleted, and a delete or a call
+        cannot be undone.
         """
         original = await self.get(action_id, scope=scope)
         if original.compensated_by:
             return (await self.get(original.compensated_by)).result()
-        if original.state is not ActionState.SUCCEEDED:
+        diff = original.diff
+        made = _made(diff, original.receipt)
+        if diff is not None and diff.operation == "several":
+            if original.state is not ActionState.SUCCEEDED and not (original.terminal and made):
+                raise ValidationFailedError(
+                    f"action {action_id} is {original.state.value} and made none of its writes; "
+                    "there is nothing to compensate"
+                )
+            stuck = [f"{index + 1}. {part.describe()}" for index, part in made if part.operation != "update"]
+            if stuck:
+                raise ValidationFailedError(
+                    "only updates can be compensated, and this action also made writes that cannot be "
+                    f"undone: {'; '.join(stuck)}"
+                )
+        elif original.state is not ActionState.SUCCEEDED:
             raise ValidationFailedError(
                 f"action {action_id} is {original.state.value}; only a succeeded action can be compensated"
             )
-        diff = original.diff
-        if diff is None or diff.operation != "update" or diff.record_id is None:
+        elif diff is not None and diff.operation == "delete":
+            raise ValidationFailedError("a delete cannot be compensated: the record is gone")
+        elif diff is None or diff.operation != "update" or diff.record_id is None:
             raise ValidationFailedError("only updates can be compensated; a created record is not deleted")
+        assert diff is not None
         spec = self.registry.find(original.action)
         if spec is not None and not spec.reversible:
             raise ValidationFailedError(f"action {original.action!r} is declared as not reversible")
@@ -1886,20 +2436,48 @@ class ActionPlane:
             if not attempt.terminal or attempt.state is ActionState.SUCCEEDED:
                 return await self.resume(attempt.action_id)
 
-        current = await self._read(connector, scope, diff.object_type, diff.record_id)
         revert: dict[str, Any] = {}
         kept: list[str] = []
-        for change in diff.changes:
-            value = current.fields.get(change.field)
-            if value == change.after:
-                revert[change.field] = change.before
-            elif value != change.before:
-                kept.append(change.field)
+        params: dict[str, Any]
+        if diff.operation == "several":
+            parts: list[dict[str, Any]] = []
+            for _index, part in reversed(made):
+                assert part.record_id is not None
+                try:
+                    current = await self._read(connector, scope, part.object_type, part.record_id)
+                except NotFoundError:
+                    kept.append(f"{part.object_type}/{part.record_id} (deleted since)")
+                    continue
+                undo: dict[str, Any] = {}
+                for change in part.changes:
+                    value = current.fields.get(change.field)
+                    if value == change.after:
+                        undo[change.field] = change.before
+                    elif value != change.before:
+                        kept.append(f"{part.object_type}/{part.record_id} {change.field}")
+                if undo:
+                    parts.append(
+                        {"object_type": part.object_type, "record_id": part.record_id, "changes": undo}
+                    )
+                    revert.update(
+                        {f"{part.object_type}/{part.record_id} {name}": v for name, v in undo.items()}
+                    )
+            params = {"parts": parts}
+        else:
+            assert diff.record_id is not None
+            current = await self._read(connector, scope, diff.object_type, diff.record_id)
+            for change in diff.changes:
+                value = current.fields.get(change.field)
+                if value == change.after:
+                    revert[change.field] = change.before
+                elif value != change.before:
+                    kept.append(change.field)
+            params = {"record_id": diff.record_id, "changes": revert}
         left_alone = f"not reverted, changed by someone else since: {', '.join(sorted(kept))}" if kept else ""
         rationale = " ".join(part for part in (f"Compensates {action_id}.", reason, left_alone) if part)
         proposal = ActionProposal(
             action=original.action,
-            params={"record_id": diff.record_id, "changes": revert},
+            params=params,
             rationale=rationale,
             proposed_by=f"user:{scope.principal.id}",
         )

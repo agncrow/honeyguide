@@ -2,7 +2,8 @@
 
 Agents never hold a connector. Reads go through ``ctx.lookup`` (journaled, labelled) and
 writes go through the action plane, which is the only component that calls
-:meth:`Connector.update` or :meth:`Connector.create`.
+:meth:`Connector.update`, :meth:`Connector.create`, :meth:`DeleteConnector.delete` or
+:meth:`CallConnector.call`.
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ __all__ = [
     "CallConnector",
     "Connector",
     "ConnectorCapabilities",
+    "DeleteConnector",
     "FieldSpec",
     "ObjectSpec",
     "Record",
@@ -107,6 +109,9 @@ class WriteReceipt(BaseModel):
     """True when the target recognised the idempotency key and returned the original result."""
     output: Any = None
     """What the target answered to a call, as JSON. ``None`` for record writes."""
+    parts: list[WriteReceipt] = Field(default_factory=list)
+    """For an action that writes several records: the receipt of each write made so far, in
+    the order of the action's writes. Empty for an action that writes one record."""
 
 
 class ConnectorCapabilities(BaseModel):
@@ -187,6 +192,34 @@ class Connector(Protocol):
 
     async def find_by_idempotency_key(self, scope: Scope, key: str) -> WriteReceipt | None:
         """Return the receipt of the write that carried ``key``, if the target remembers it."""
+        ...
+
+
+@runtime_checkable
+class DeleteConnector(Connector, Protocol):
+    """A connector that can also delete records.
+
+    The action plane previews a delete like any other write: it reads the record, shows the
+    values that will be gone, and binds the approval to that version of the record. After a
+    lost response it reads the record again: a record that is gone was deleted.
+    """
+
+    async def delete(
+        self,
+        scope: Scope,
+        object_type: str,
+        record_id: str,
+        *,
+        expected_version: str | None = None,
+        idempotency_key: str | None = None,
+    ) -> WriteReceipt:
+        """Delete one record.
+
+        Raises ``NotFoundError`` if the record does not exist, ``VersionConflictError`` if
+        ``expected_version`` no longer matches, ``RateLimitedError``/``TransientError`` for
+        retryable failures, ``UncertainOutcomeError`` when the outcome is unknown, and
+        ``PermanentError`` when the target refuses the delete.
+        """
         ...
 
 

@@ -25,6 +25,7 @@ from honeyguide.actions import (
     CallableCredentials,
     Credential,
     CredentialBroker,
+    RulePolicy,
     SalesforceClientCredentials,
     SalesforceConnector,
     SalesforceOrg,
@@ -138,6 +139,15 @@ class Org:
             return self.answer(
                 200, {"attributes": {"type": object_type}, **{name: record.get(name) for name in names}}
             )
+        if request.method == "DELETE":
+            # Salesforce takes no conditions on a delete.
+            assert "If-Unmodified-Since" not in request.headers
+            self.tick()
+            del table[record_id]
+            if self.lose_response_of_next_write:
+                self.lose_response_of_next_write = False
+                raise httpx.ReadTimeout("the answer never arrived", request=request)
+            return self.answer(204)
         assert request.method == "PATCH"
         condition = request.headers.get("If-Unmodified-Since")
         if condition and parsedate_to_datetime(condition) < dt.datetime.strptime(
@@ -343,6 +353,30 @@ async def test_a_record_that_changed_in_the_meantime_is_not_overwritten(sf: Setu
     assert conflict.value.expected == "2026-12-18T09:00:00.000+0000"
     assert conflict.value.actual == "2026-12-18T09:00:05.000+0000"
     assert sf.org.records["Lead"][LEAD_ID]["OwnerId"] is None
+
+
+async def test_a_delete_compares_the_version_first_since_salesforce_takes_no_condition(sf: Setup) -> None:
+    lead = await sf.connector.read(ACME, "Lead", LEAD_ID)
+
+    receipt = await sf.connector.delete(ACME, "Lead", LEAD_ID, expected_version=lead.version)
+
+    assert (receipt.object_type, receipt.id) == ("Lead", LEAD_ID)
+    assert [request.method for request in sf.org.requests] == ["GET", "GET", "DELETE"]
+    assert LEAD_ID not in sf.org.records["Lead"]
+    with pytest.raises(NotFoundError):
+        await sf.connector.read(ACME, "Lead", LEAD_ID)
+
+
+async def test_a_record_that_changed_is_not_deleted(sf: Setup) -> None:
+    lead = await sf.connector.read(ACME, "Lead", LEAD_ID)
+    sf.org.edit("Lead", LEAD_ID, Status="Working")
+
+    with pytest.raises(VersionConflictError) as conflict:
+        await sf.connector.delete(ACME, "Lead", LEAD_ID, expected_version=lead.version)
+
+    assert conflict.value.actual == "2026-12-18T09:00:05.000+0000"
+    assert LEAD_ID in sf.org.records["Lead"]
+    assert "DELETE" not in [request.method for request in sf.org.requests]
 
 
 async def test_an_update_that_is_sent_again_is_recognised_by_its_key(sf: Setup) -> None:
@@ -799,6 +833,43 @@ async def test_a_lost_answer_is_looked_up_in_salesforce_not_sent_again(
     assert result.status is ActionStatus.SUCCEEDED
     assert sf.org.records["Lead"][LEAD_ID]["OwnerId"] == USER_ID
     assert sum(request.method == "PATCH" for request in sf.org.requests) == 1
+
+
+class DropLead(BaseModel):
+    lead_id: str
+
+
+async def test_a_delete_whose_answer_was_lost_is_found_gone_not_sent_again(
+    sf: Setup, db: Database, fake_clock: FakeClock
+) -> None:
+    registry = ActionRegistry()
+
+    @registry.action("lead.delete", connector="salesforce", object_type="Lead")
+    def delete_lead(p: DropLead) -> Write:
+        """Delete a lead."""
+        return Write.delete(p.lead_id)
+
+    plane = ActionPlane(
+        db,
+        registry=registry,
+        connectors={"salesforce": sf.connector},
+        clock=fake_clock,
+        policy=RulePolicy(default="allow"),
+    )
+    await plane.migrate()
+    sf.org.lose_response_of_next_write = True
+
+    result = await plane.propose("lead.delete", {"lead_id": LEAD_ID}, scope=ACME, idempotency_key="delete-1")
+    for _ in range(5):
+        if result.status is ActionStatus.SUCCEEDED:
+            break
+        fake_clock.advance(120)
+        await plane.tick()
+        result = await plane.resume(result.action_id, scope=ACME)
+
+    assert result.status is ActionStatus.SUCCEEDED, result.reasons
+    assert LEAD_ID not in sf.org.records["Lead"]
+    assert sum(request.method == "DELETE" for request in sf.org.requests) == 1
 
 
 # -- the set-up that the write-back guide shows ---------------------------------------------------------

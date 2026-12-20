@@ -126,6 +126,7 @@ _COLUMNS = frozenset(
     {
         "record_id",
         "operation",
+        "writes",
         "diff",
         "diff_hash",
         "decision",
@@ -164,6 +165,8 @@ class ActionRecord(BaseModel):
     object_type: str = ""
     record_id: str | None = None
     operation: str = "update"
+    writes: int = 1
+    """How many records the action changes: more than one for an action that writes several."""
     state: ActionState
     proposal: ActionProposal
     proposal_hash: str
@@ -874,15 +877,16 @@ class Ledger:
     ) -> dict[str, int]:
         """How many writes were made, or are in flight, for this tenant, workflow and run.
 
-        ``tenant_last_hour`` and ``workflow_last_hour`` count reservations within the
-        window; ``run`` counts every reservation of the run.
+        ``tenant_last_hour`` and ``workflow_last_hour`` count the records of reservations
+        within the window; ``run`` counts the records of every reservation of the run. An
+        action that writes several records counts once for each of them.
         """
         clause, params = expand_in("s", [state.value for state in _COUNTED])
         cutoff = self.clock.now() - window_seconds
         counts = {"tenant_last_hour": 0, "workflow_last_hour": 0, "run": 0}
         counts["tenant_last_hour"] = int(
             await self.db.fetch_val(
-                f"SELECT COUNT(*) FROM hg_actions WHERE tenant_id = :tenant_id "  # noqa: S608
+                f"SELECT COALESCE(SUM(writes), 0) FROM hg_actions WHERE tenant_id = :tenant_id "  # noqa: S608
                 f"AND reserved_at >= :cutoff AND state IN ({clause})",
                 {**params, "tenant_id": tenant_id, "cutoff": cutoff},
             )
@@ -891,7 +895,7 @@ class Ledger:
         if workflow:
             counts["workflow_last_hour"] = int(
                 await self.db.fetch_val(
-                    f"SELECT COUNT(*) FROM hg_actions WHERE tenant_id = :tenant_id AND workflow = :workflow "  # noqa: S608
+                    f"SELECT COALESCE(SUM(writes), 0) FROM hg_actions WHERE tenant_id = :tenant_id AND workflow = :workflow "  # noqa: S608
                     f"AND reserved_at >= :cutoff AND state IN ({clause})",
                     {**params, "tenant_id": tenant_id, "workflow": workflow, "cutoff": cutoff},
                 )
@@ -900,7 +904,7 @@ class Ledger:
         if run_id:
             counts["run"] = int(
                 await self.db.fetch_val(
-                    f"SELECT COUNT(*) FROM hg_actions WHERE tenant_id = :tenant_id AND run_id = :run_id "  # noqa: S608
+                    f"SELECT COALESCE(SUM(writes), 0) FROM hg_actions WHERE tenant_id = :tenant_id AND run_id = :run_id "  # noqa: S608
                     f"AND reserved_at IS NOT NULL AND state IN ({clause})",
                     {**params, "tenant_id": tenant_id, "run_id": run_id},
                 )
@@ -957,6 +961,7 @@ class Ledger:
             object_type=str(row["object_type"] or ""),
             record_id=row["record_id"],
             operation=str(row["operation"] or "update"),
+            writes=int(row["writes"] or 1),
             state=ActionState(str(row["state"])),
             proposal=ActionProposal.model_validate(from_json(row["proposal"])),
             proposal_hash=str(row["proposal_hash"]),

@@ -94,6 +94,13 @@ class ActionDiff(BaseModel):
 
     A ``call`` is a write that leaves no record to read, such as a tool on an MCP server:
     ``object_type`` names the operation and ``changes`` hold its arguments.
+
+    A ``delete`` lists every field of the record as it was previewed, each going to
+    ``None``, so that an approver sees what will be gone. A delete whose record no longer
+    exists has no ``record_version`` and no changes: there is nothing left to do.
+
+    ``several`` is an action that writes several records, one after the other: ``parts``
+    holds the diff of each write, in order, and the approval covers all of them.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -101,17 +108,34 @@ class ActionDiff(BaseModel):
     connector: str
     object_type: str
     record_id: str | None
-    operation: Literal["update", "create", "call"] = "update"
+    operation: Literal["update", "create", "call", "delete", "several"] = "update"
     record_version: str | None = None
     changes: tuple[FieldChange, ...] = ()
+    parts: tuple[ActionDiff, ...] = ()
 
     @property
     def hash(self) -> str:
-        return content_hash(self.model_dump(mode="json"))
+        return content_hash(_hashable(self.model_dump(mode="json")))
 
     @property
     def is_empty(self) -> bool:
+        """True when the write would change nothing."""
+        if self.operation == "several":
+            return all(part.is_empty for part in self.parts)
+        if self.operation == "delete":
+            return self.record_version is None
         return self.operation == "update" and not self.changes
+
+    @property
+    def writes(self) -> int:
+        """How many records the action changes: one, or for ``several`` each part that changes something."""
+        if self.operation == "several":
+            return max(1, sum(1 for part in self.parts if not part.is_empty))
+        return 1
+
+    def each_write(self) -> tuple[ActionDiff, ...]:
+        """The single writes of this diff: its parts for ``several``, else the diff itself."""
+        return self.parts if self.operation == "several" else (self,)
 
     def after_values(self) -> dict[str, Any]:
         return {change.field: change.after for change in self.changes}
@@ -120,11 +144,27 @@ class ActionDiff(BaseModel):
         return {change.field: change.before for change in self.changes}
 
     def describe(self) -> str:
+        if self.operation == "several":
+            return f"{len(self.parts)} writes: " + "; ".join(part.describe() for part in self.parts)
+        if self.operation == "delete":
+            gone = " (already gone)" if self.record_version is None else ""
+            return f"delete {self.object_type}/{self.record_id}{gone}"
         if self.operation in ("create", "call"):
             fields = ", ".join(f"{c.field}={c.after!r}" for c in self.changes)
             return f"{self.operation} {self.object_type} ({fields})"
+        if not self.changes:
+            return f"update {self.object_type}/{self.record_id} (no change)"
         parts = ", ".join(f"{c.field}: {c.before!r} -> {c.after!r}" for c in self.changes)
         return f"update {self.object_type}/{self.record_id} ({parts})"
+
+
+def _hashable(dumped: dict[str, Any]) -> dict[str, Any]:
+    """A diff as it is hashed: without ``parts`` where it has none, so that the hash of a
+    diff that writes one record is the same as before diffs could have parts."""
+    parts = dumped.pop("parts", None)
+    if parts:
+        dumped["parts"] = [_hashable(part) for part in parts]
+    return dumped
 
 
 class PolicyEffect(enum.StrEnum):

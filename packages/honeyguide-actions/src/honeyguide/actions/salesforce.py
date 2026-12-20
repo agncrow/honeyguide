@@ -9,6 +9,11 @@ uses what the REST API offers for safe writes:
   raises ``VersionConflictError``. HTTP dates have a resolution of one second, so a
   second edit in the same second as the read is not seen by the condition. The action
   plane reads the record back after every write for that reason.
+* **Deletes.** Salesforce takes no conditions on a ``DELETE``, so the connector reads the
+  record's last modified date just before it deletes and raises ``VersionConflictError``
+  when the record changed since the preview. A change in the moment between that read and
+  the delete is not seen. A deleted record goes to the org's recycle bin and reads as
+  gone, which is how a delete whose response was lost is found to have been made.
 * **Writes that happen once.** Salesforce has no idempotency keys of its own. Give the
   connector a custom text field that is unique and an external ID (``key_field``), and it
   stamps every write with the action's idempotency key. A create that is sent twice is
@@ -507,6 +512,31 @@ class SalesforceConnector:
             changed_fields=sorted(fields),
             created=True,
         )
+
+    async def delete(
+        self,
+        scope: Scope,
+        object_type: str,
+        record_id: str,
+        *,
+        expected_version: str | None = None,
+        idempotency_key: str | None = None,
+    ) -> WriteReceipt:
+        """Delete a record. Salesforce takes no conditions on a delete: with
+        ``expected_version`` the connector compares the record's last modified date first."""
+        self._spec(object_type)
+        record_id = self._id(record_id)
+        if expected_version:
+            current = await self._stamp(scope, object_type, record_id, None)
+            version = str(current.get(self._version_field) or "")
+            if version != expected_version:
+                raise VersionConflictError(
+                    f"{self.name}: {object_type}/{record_id} changed since it was read",
+                    expected=expected_version,
+                    actual=version or None,
+                )
+        await self._request(scope, "DELETE", f"/sobjects/{object_type}/{record_id}", write=True)
+        return WriteReceipt(object_type=object_type, id=record_id, version="")
 
     async def _by_key(self, scope: Scope, object_type: str, key: tuple[str, str]) -> WriteReceipt | None:
         soql = (

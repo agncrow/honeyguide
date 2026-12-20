@@ -156,7 +156,10 @@ def test_the_ledger_states_map_to_the_statuses_the_rfc_gives() -> None:
 
 def test_the_diff_hash_is_the_sha256_of_the_canonical_json() -> None:
     record = load("action-record.json")
-    canonical = json.dumps(record["diff"], sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    # A diff without parts is hashed without the key, as the RFC says.
+    assert record["diff"]["parts"] == []
+    hashed = {key: value for key, value in record["diff"].items() if key != "parts"}
+    canonical = json.dumps(hashed, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     assert hashlib.sha256(canonical.encode()).hexdigest() == record["diff_hash"]
     diff = ActionRecord.model_validate(record).diff
     assert diff is not None

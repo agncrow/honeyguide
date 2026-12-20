@@ -334,3 +334,50 @@ def test_the_message_shows_untrusted_text_as_text() -> None:
     with pytest.raises(ConfigurationError, match="bot token"):
         SlackApprovals(token="", signing_secret=SECRET, channel="C1")
     assert "xoxb-test" not in repr(slack) and SECRET not in repr(slack)
+
+
+def test_the_message_shows_a_delete_and_several_writes() -> None:
+    from honeyguide.actions import ApprovalRequest
+    from honeyguide.core.actions import ActionDiff, FieldChange
+
+    slack = SlackApprovals(token="xoxb-test", signing_secret=SECRET, channel="C1")
+    update = ActionDiff(
+        connector="crm",
+        object_type="Lead",
+        record_id="L-1",
+        record_version="3",
+        changes=(FieldChange(field="Rating", before="cold", after="hot"),),
+    )
+    delete = ActionDiff(
+        connector="crm",
+        object_type="Lead",
+        record_id="L-2",
+        operation="delete",
+        record_version="7",
+        changes=(FieldChange(field="Company", before="Globex", after=None),),
+    )
+    gone = ActionDiff(connector="crm", object_type="Lead", record_id="L-3", operation="delete")
+    several = ActionDiff(
+        connector="crm", object_type="Lead", record_id=None, operation="several", parts=(update, delete, gone)
+    )
+
+    def shown(diff: ActionDiff) -> str:
+        request = ApprovalRequest(
+            approval_id="appr_1",
+            action_id="act_1",
+            tenant_id="default",
+            status=ApprovalStatus.PENDING,
+            action="lead.merge",
+            summary=diff.describe(),
+            diff=diff,
+            diff_hash=diff.hash,
+        )
+        return text_of(slack.render(request))
+
+    assert "*The change*\ndelete Lead L-2 in crm\n• Company: Globex (deleted)" in shown(delete)
+    assert (
+        "*The change*\n3 writes in crm, made in this order:\n"
+        "1. update Lead L-1\n• Rating: cold → hot\n"
+        "2. delete Lead L-2\n• Company: Globex (deleted)\n"
+        "3. delete Lead L-3 (already gone)"
+    ) in shown(several)

@@ -48,6 +48,7 @@ import httpx
 
 from honeyguide.actions import ApprovalRequest, ApprovalStatus, ApprovalStore
 from honeyguide.core import DEFAULT_TENANT
+from honeyguide.core.actions import ActionDiff
 from honeyguide.core.errors import ConfigurationError
 from honeyguide.core.scope import Principal
 
@@ -320,14 +321,30 @@ def _shown(value: Any) -> str:
 
 def _change(request: ApprovalRequest) -> str:
     diff = request.diff
+    if diff.operation == "several":
+        lines = [f"{len(diff.parts)} writes in {_escape(diff.connector)}, made in this order:"]
+        for number, part in enumerate(diff.parts, 1):
+            lines.extend(_write(part, f"{number}. ", ""))
+        return "\n".join(lines)
+    return "\n".join(_write(diff, "", f" in {_escape(diff.connector)}"))
+
+
+def _write(diff: ActionDiff, number: str, where: str) -> list[str]:
     target = f"{diff.object_type} {diff.record_id}" if diff.record_id else diff.object_type
-    lines = [f"{diff.operation} {_escape(target)} in {_escape(diff.connector)}"]
+    note = ""
+    if diff.operation == "delete" and diff.record_version is None:
+        note = " (already gone)"
+    elif diff.operation == "update" and not diff.changes:
+        note = " (already holds these values)"
+    lines = [f"{number}{diff.operation} {_escape(target)}{where}{note}"]
     for change in diff.changes:
         if diff.operation == "update":
             lines.append(f"• {_escape(change.field)}: {_shown(change.before)} → {_shown(change.after)}")
+        elif diff.operation == "delete":
+            lines.append(f"• {_escape(change.field)}: {_shown(change.before)} (deleted)")
         else:
             lines.append(f"• {_escape(change.field)}: {_shown(change.after)}")
-    return "\n".join(lines)
+    return lines
 
 
 def _date(timestamp: float) -> str:
