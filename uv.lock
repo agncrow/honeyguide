@@ -57,6 +57,15 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/4c/05/20169d4d7813040299754fe2a63bbbf6f99c00507a4fd9dfb804738d80a6/anthropic-2.22.0-py3-none-any.whl", hash = "sha256:0c32bd48c16284937c6965780c13ae0a4116e87c68edb91fe95aad726135d062", size = 3191347, upload-time = "2026-12-16T16:42:59.399Z" },
 ]
 
+[package.optional-dependencies]
+bedrock = [
+    { name = "boto3" },
+    { name = "botocore" },
+]
+vertex = [
+    { name = "google-auth", extra = ["requests"] },
+]
+
 [[package]]
 name = "anyio"
 version = "4.16.0"
@@ -248,6 +257,34 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/b7/07/c391f6a919c43907549bd1f61612eabde72fa0582d52fb8c2a940458797e/backrefs-8.3.2-py313-none-any.whl", hash = "sha256:4d8ab09ac3ab5929a4158f58c428bc4819e8666cc326d5ba1941c3852f01503e", size = 408086, upload-time = "2026-12-13T21:06:43.506Z" },
     { url = "https://files.pythonhosted.org/packages/da/d5/07137fbaa7661037a50be2a1facff777bcba31b519aff35a6e01adafb046/backrefs-8.3.2-py314-none-any.whl", hash = "sha256:1d9d792a7f1868fb2935408916f4515afc4e02456000d229b57983363712da38", size = 420251, upload-time = "2026-12-13T21:06:44.96Z" },
     { url = "https://files.pythonhosted.org/packages/53/c4/d6d5d3caf718942d0c595a827dbe886ce92ee4623b50f45f8e31a059c1ed/backrefs-8.3.2-py315-none-any.whl", hash = "sha256:30dea6686aaf96dfebb9ae788e23b0ca15213ea6ed92937fe10db703e53a9c49", size = 425684, upload-time = "2026-12-13T21:06:46.402Z" },
+]
+
+[[package]]
+name = "boto3"
+version = "1.45.5"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "botocore" },
+    { name = "jmespath" },
+    { name = "s3transfer" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/f7/ae/01dca337a56d8bd987b0c72e44774ab2614f00fb0cbb69f7feacefee9973/boto3-1.45.5.tar.gz", hash = "sha256:f1f254d8a83fcc177244188361172ebfc33a6de4b033523b9a233f8f73a722b8", size = 113997, upload-time = "2026-12-18T23:23:48.185Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/31/78/143cd0a9182a967fd55ba17441d4d34c681b4060bdab40c5f8d7f7053443/boto3-1.45.5-py3-none-any.whl", hash = "sha256:2c409a88c1da3402fbd6d0db87dc4bd77d0815b4ae95f9dc8a79cd7164900b82", size = 140978, upload-time = "2026-12-18T23:23:45.935Z" },
+]
+
+[[package]]
+name = "botocore"
+version = "1.45.5"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "jmespath" },
+    { name = "python-dateutil" },
+    { name = "urllib3" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/e9/a6/de068054acb85dde1cdc80ca92925be9d94ebcb73bb3f70059e63885f8b0/botocore-1.45.5.tar.gz", hash = "sha256:7f9ce313e76d13cd78b6f32ad4de12e8e4e9d025f31c29df97dfd12ee688bda9", size = 18009936, upload-time = "2026-12-18T23:23:42.186Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/0b/39/c2b410dfe5b0dec393efd422091fa9c92000ac1b75a4e9489c44e1e8c011/botocore-1.45.5-py3-none-any.whl", hash = "sha256:61c8dfd2c779b772305c3abb41f070424215eec602fb6ef2449ae5843982c3e4", size = 17703171, upload-time = "2026-12-18T23:23:38.676Z" },
 ]
 
 [[package]]
@@ -776,6 +813,24 @@ wheels = [
 ]
 
 [[package]]
+name = "google-auth"
+version = "2.63.7"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "cryptography" },
+    { name = "pyasn1-modules" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/26/2b/92aed12f9db3d91370db1d0b6245f13a98154a1606080fdf97c6cdca41dc/google_auth-2.63.7.tar.gz", hash = "sha256:98b2b03bdd951e643512e34d3da528c1a7af85d4d2fead61512c3f5a89a3b944", size = 450861, upload-time = "2026-12-15T19:15:48.526Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/7a/f0/f735cbd6be62225e1ad0672eb96840dee2513dbe3ade2b69d69050abf0de/google_auth-2.63.7-py3-none-any.whl", hash = "sha256:f16b9bebc3ce358cbc1196d2ce052c8aad0742a0ab869ec07f85de586abb6058", size = 283441, upload-time = "2026-12-15T19:15:47.048Z" },
+]
+
+[package.optional-dependencies]
+requests = [
+    { name = "requests" },
+]
+
+[[package]]
 name = "griffelib"
 version = "2.4.1"
 source = { registry = "https://pypi.org/simple" }
@@ -817,6 +872,9 @@ all = [
 anthropic = [
     { name = "honeyguide-routing", extra = ["anthropic"] },
 ]
+bedrock = [
+    { name = "honeyguide-routing", extra = ["bedrock"] },
+]
 cedar = [
     { name = "honeyguide-actions", extra = ["cedar"] },
 ]
@@ -828,6 +886,9 @@ postgres = [
 ]
 server = [
     { name = "uvicorn" },
+]
+vertex = [
+    { name = "honeyguide-routing", extra = ["vertex"] },
 ]
 
 [package.metadata]
@@ -843,10 +904,12 @@ requires-dist = [
     { name = "honeyguide-evals", editable = "packages/honeyguide-evals" },
     { name = "honeyguide-routing", editable = "packages/honeyguide-routing" },
     { name = "honeyguide-routing", extras = ["anthropic"], marker = "extra == 'anthropic'", editable = "packages/honeyguide-routing" },
+    { name = "honeyguide-routing", extras = ["bedrock"], marker = "extra == 'bedrock'", editable = "packages/honeyguide-routing" },
+    { name = "honeyguide-routing", extras = ["vertex"], marker = "extra == 'vertex'", editable = "packages/honeyguide-routing" },
     { name = "honeyguide-runtime", editable = "packages/honeyguide-runtime" },
     { name = "uvicorn", marker = "extra == 'server'", specifier = ">=0.32" },
 ]
-provides-extras = ["postgres", "cedar", "anthropic", "mcp", "server", "all"]
+provides-extras = ["postgres", "cedar", "anthropic", "bedrock", "vertex", "mcp", "server", "all"]
 
 [[package]]
 name = "honeyguide-actions"
@@ -966,8 +1029,14 @@ dependencies = [
 anthropic = [
     { name = "anthropic" },
 ]
+bedrock = [
+    { name = "anthropic", extra = ["bedrock"] },
+]
 postgres = [
     { name = "honeyguide-core", extra = ["postgres"] },
+]
+vertex = [
+    { name = "anthropic", extra = ["vertex"] },
 ]
 yaml = [
     { name = "pyyaml" },
@@ -976,12 +1045,14 @@ yaml = [
 [package.metadata]
 requires-dist = [
     { name = "anthropic", marker = "extra == 'anthropic'", specifier = ">=2.5,<3" },
+    { name = "anthropic", extras = ["bedrock"], marker = "extra == 'bedrock'", specifier = ">=2.5,<3" },
+    { name = "anthropic", extras = ["vertex"], marker = "extra == 'vertex'", specifier = ">=2.5,<3" },
     { name = "honeyguide-core", editable = "packages/honeyguide-core" },
     { name = "honeyguide-core", extras = ["postgres"], marker = "extra == 'postgres'", editable = "packages/honeyguide-core" },
     { name = "httpx", specifier = ">=0.27" },
     { name = "pyyaml", marker = "extra == 'yaml'", specifier = ">=6.0" },
 ]
-provides-extras = ["postgres", "anthropic", "yaml"]
+provides-extras = ["postgres", "anthropic", "bedrock", "vertex", "yaml"]
 
 [[package]]
 name = "honeyguide-runtime"
@@ -1350,6 +1421,15 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/56/ed/e164e5e5c26df038056d61f91141e47a7adb0d4028a866f6a60593aeaf04/jiter-0.21.0-graalpy313-graalpy253_313_native-macosx_11_0_arm64.whl", hash = "sha256:7ed5bd7c253321033994474c9231bc51b3e7412e7510199fd75fd2ec323d2357", size = 353945, upload-time = "2026-12-17T20:08:54.439Z" },
     { url = "https://files.pythonhosted.org/packages/8d/63/a1c926c0872bbc58d9b1104bef4e18f6e0ac50ab929f11bc875f0d9e7ae2/jiter-0.21.0-graalpy313-graalpy253_313_native-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:bb98cc3599b2053f8a976df20ec259868901127fb77f2c180c49184a53b4a2f9", size = 376189, upload-time = "2026-12-17T20:08:55.913Z" },
     { url = "https://files.pythonhosted.org/packages/e3/fb/f966900b64ee329584618a4fdc129df001ab0b727f1580596a7e333b41a1/jiter-0.21.0-graalpy313-graalpy253_313_native-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:4c50223a24a557f7bdda8c83f6b0c9493964917f8d24218dc99fb0e10f173f46", size = 381924, upload-time = "2026-12-17T20:08:57.523Z" },
+]
+
+[[package]]
+name = "jmespath"
+version = "1.1.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/d3/59/322338183ecda247fb5d1763a6cbe46eff7222eaeebafd9fa65d4bf5cb11/jmespath-1.1.0.tar.gz", hash = "sha256:472c87d80f36026ae83c6ddd0f1d05d4e510134ed462851fd5f754c8c3cbb88d", size = 27377, upload-time = "2026-01-22T16:35:26.279Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/14/2f/967ba146e6d58cf6a652da73885f52fc68001525b4197effc174321d70b4/jmespath-1.1.0-py3-none-any.whl", hash = "sha256:a5663118de4908c91729bea0acadca56526eb2698e83de10cd116ae0f4e97c64", size = 20419, upload-time = "2026-01-22T16:35:24.919Z" },
 ]
 
 [[package]]
@@ -1927,6 +2007,27 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/bf/db/7fc19e6f2dc92a966727031389fc2e08b558f0f25eb7403c1119ad4713cd/pluggy-1.7.0.tar.gz", hash = "sha256:d1eaa46ebb595891b860ab086b4d09c8588af65ebd4361b8e8f4bb8920b90ba8", size = 123304, upload-time = "2026-10-15T09:50:58.343Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/40/9e/2b38731e0fc536806f16490e1a12d7f0dc2a1235aa8cc07bcc75416a7daa/pluggy-1.7.0-py3-none-any.whl", hash = "sha256:7dd7b0d8832ba3cb632c306926ded123429211b83641b35dc5c41ad2d34f9bec", size = 27082, upload-time = "2026-10-15T09:50:56.808Z" },
+]
+
+[[package]]
+name = "pyasn1"
+version = "0.6.5"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/88/7e/3c0da41061a2021cac7cd524fd57092adbe5b515e8bf9005702e366802e2/pyasn1-0.6.5.tar.gz", hash = "sha256:6b11616a6bcf3a40e635f082bb232fa57b5e0dd7f517bd7ddd69ec3794508a47", size = 155152, upload-time = "2026-10-27T06:32:49.125Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/19/1f/3eefd5c84c35cae44549ce1c7f7e58f7945b34f5a6bce07a135438522073/pyasn1-0.6.5-py3-none-any.whl", hash = "sha256:4017b0fce125096b8573b39c989fdb1a4b19cf761e683398184550fea0e66587", size = 84807, upload-time = "2026-10-27T06:32:48.045Z" },
+]
+
+[[package]]
+name = "pyasn1-modules"
+version = "0.4.2"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "pyasn1" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/e9/e6/78ebbb10a8c8e4b61a59249394a4a594c1a7af95593dc933a349c8d00964/pyasn1_modules-0.4.2.tar.gz", hash = "sha256:677091de870a80aae844b1ca6134f54652fa2c8c5a52aa396440ac3106e941e6", size = 307892, upload-time = "2025-03-28T02:41:22.17Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/47/8d/d529b5d697919ba8c11ad626e835d4039be708a35b0d22de83a269a6682c/pyasn1_modules-0.4.2-py3-none-any.whl", hash = "sha256:29253a9207ce32b64c3ac6600edc75368f98473906e8fd1043bd6b5b1de2c14a", size = 181259, upload-time = "2025-03-28T02:41:19.028Z" },
 ]
 
 [[package]]
@@ -2524,6 +2625,18 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/68/99/0965ccbdb7243221b33c89b9a7a4fbe58b3097794eeef86bd38afd405b47/ruff-0.17.8-py3-none-win32.whl", hash = "sha256:50575bffb2dca4d030675804713f9530aa96d5051af66311d42e5d791c80fdbe", size = 10031236, upload-time = "2026-12-17T17:07:16.763Z" },
     { url = "https://files.pythonhosted.org/packages/78/5d/dea1523ad4c93242561f12253f1abf8007da8f065670190e1262fc6144a5/ruff-0.17.8-py3-none-win_amd64.whl", hash = "sha256:8113402adfdac5d658656755bc8c56f457d28a9396aa6668c97d14df7f6a46d2", size = 10492674, upload-time = "2026-12-17T17:07:19.532Z" },
     { url = "https://files.pythonhosted.org/packages/e8/96/70da578a24876784bc3f79f4b7a1fa1b62e223d5583df41edd8794b23929/ruff-0.17.8-py3-none-win_arm64.whl", hash = "sha256:905fbc444636ab1625d9344b7a73053224a1012d18341d589cdce69b8f924c04", size = 9975276, upload-time = "2026-12-17T17:07:22.226Z" },
+]
+
+[[package]]
+name = "s3transfer"
+version = "0.19.4"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "botocore" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/0d/61/1ae30166dbcdff16c5ede52db0c896a911f2ca8becd8efa5cce3fd283887/s3transfer-0.19.4.tar.gz", hash = "sha256:5a95b3b2406d40a141aaecc970015a4121fa7a34f6645284066cae069d1fa0e3", size = 182806, upload-time = "2026-12-14T20:33:51.098Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/8a/ed/8594f59638e7c96391c6faa86ed7ff69c08ee18cc384af3cfcb374b711ab/s3transfer-0.19.4-py3-none-any.whl", hash = "sha256:9c2dbe1969cf080cbe1da01a99e96875c790dd4c98cfcc87b6f78a88b7b1d34b", size = 97176, upload-time = "2026-12-14T20:33:50.004Z" },
 ]
 
 [[package]]

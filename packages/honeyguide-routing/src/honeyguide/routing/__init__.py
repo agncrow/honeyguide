@@ -43,6 +43,7 @@ from .policy import (
     Weights,
 )
 from .providers import (
+    GEMINI_BASE_URL,
     BaseProvider,
     MockCall,
     MockProvider,
@@ -64,6 +65,7 @@ if TYPE_CHECKING:
 __version__ = "0.1.2"
 
 __all__ = [
+    "GEMINI_BASE_URL",
     "PRIVACY_LEVELS",
     "ROUTING_MIGRATIONS",
     "AllModelsFailedError",

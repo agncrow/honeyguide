@@ -12,6 +12,8 @@ Each provider runs when its key is set and is skipped when it is not:
 * OpenAI: ``OPENAI_API_KEY``. The model is ``HONEYGUIDE_LIVE_OPENAI_MODEL``.
 * Gemini, through its OpenAI-format endpoint: ``GEMINI_API_KEY``. The model is
   ``HONEYGUIDE_LIVE_GEMINI_MODEL``.
+* Claude in Amazon Bedrock: an Amazon Bedrock API key in ``AWS_BEARER_TOKEN_BEDROCK``. The
+  model is ``HONEYGUIDE_LIVE_BEDROCK_MODEL`` and the region ``HONEYGUIDE_LIVE_BEDROCK_REGION``.
 
 An unset or empty model variable means the default below. Embeddings are tested for
 OpenAI when ``HONEYGUIDE_LIVE_OPENAI_EMBEDDING_MODEL`` and
@@ -39,7 +41,7 @@ from pydantic import BaseModel
 from honeyguide.core import Agent
 from honeyguide.core.llm import EmbeddingRequest, Message, ModelRequest, ModelResponse, ToolSpec
 from honeyguide.core.scope import Scope
-from honeyguide.routing import ModelCatalog, ModelSpec, OpenAICompatibleProvider, Router
+from honeyguide.routing import GEMINI_BASE_URL, ModelCatalog, ModelSpec, OpenAICompatibleProvider, Router
 
 LIVE = os.environ.get("HONEYGUIDE_LIVE_TESTS") == "1"
 
@@ -104,7 +106,20 @@ def _openai(model: str) -> Router:
     )
 
 
-GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai"
+def _bedrock(model: str) -> Router:
+    pytest.importorskip("anthropic")
+    from honeyguide.routing import AnthropicProvider
+
+    spec = ModelSpec(
+        id=f"bedrock:{model}",
+        provider="bedrock",
+        api_model=model,
+        forced_tool_choice=False,
+        options={"effort": "low"},
+    )
+    region = _setting("HONEYGUIDE_LIVE_BEDROCK_REGION", "us-east-1")
+    # The SDK reads the key from AWS_BEARER_TOKEN_BEDROCK, so no AWS signing is needed.
+    return Router(ModelCatalog([spec]), [AnthropicProvider("bedrock", platform="bedrock", region=region)])
 
 
 def _gemini_provider() -> OpenAICompatibleProvider:
@@ -126,6 +141,12 @@ PROVIDERS = [
     ),
     Live("openai", "OPENAI_API_KEY", _setting("HONEYGUIDE_LIVE_OPENAI_MODEL", "gpt-6-luna"), _openai, True),
     Live("gemini", "GEMINI_API_KEY", _setting("HONEYGUIDE_LIVE_GEMINI_MODEL", "gemini-3.8-flash"), _gemini),
+    Live(
+        "bedrock",
+        "AWS_BEARER_TOKEN_BEDROCK",
+        _setting("HONEYGUIDE_LIVE_BEDROCK_MODEL", "anthropic.claude-sonnet-5"),
+        _bedrock,
+    ),
 ]
 
 

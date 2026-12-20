@@ -29,9 +29,12 @@ from ..catalog import ModelSpec
 from ..errors import ProviderAccessError
 from .base import BaseProvider, schema_instruction
 
-__all__ = ["OpenAICompatibleProvider"]
+__all__ = ["GEMINI_BASE_URL", "OpenAICompatibleProvider"]
 
 NATIVE_FORMAT = "openai.chat"
+
+GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai"
+"""Where Gemini takes requests in the OpenAI format."""
 """The ``format`` of the native turns this adapter writes into ``ModelResponse.native``."""
 
 # The fields of a tool call that the adapter reads itself. A server may add others, such
@@ -113,6 +116,9 @@ class OpenAICompatibleProvider(BaseProvider):
       (``stream_options.include_usage``). Turn it off for servers that reject the field;
       the token counts of streamed answers are then zero.
 
+    Gemini is reached this way, at ``https://generativelanguage.googleapis.com/v1beta/openai``
+    with a Gemini API key (:data:`GEMINI_BASE_URL`).
+
     Some servers attach fields of their own to a tool call and expect them back on the next
     turn: Gemini's reasoning signature, in ``extra_content``, is one. The adapter keeps
     such fields in ``ModelResponse.native`` and sends them back unchanged when the
@@ -121,6 +127,8 @@ class OpenAICompatibleProvider(BaseProvider):
 
     Settings in a model's ``options`` that this adapter reads:
 
+    * ``reasoning_effort``: how hard a reasoning model thinks, such as ``"low"`` or
+      ``"high"``. OpenAI and Gemini take it; the values a model accepts are the server's.
     * ``extra_body``: a table merged into every chat request body for that model.
     * ``send_dimensions``: ``True`` to send the entry's ``dimensions`` with an embedding
       request, for embedding models that can shorten their vectors. Off by default,
@@ -266,6 +274,8 @@ class OpenAICompatibleProvider(BaseProvider):
             body["stream"] = True
             if self._stream_usage:
                 body["stream_options"] = {"include_usage": True}
+        if model.options.get("reasoning_effort"):
+            body["reasoning_effort"] = str(model.options["reasoning_effort"])
         extra = model.options.get("extra_body")
         if isinstance(extra, Mapping):
             body.update(extra)

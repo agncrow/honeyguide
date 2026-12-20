@@ -49,6 +49,8 @@ dependencies = [
 postgres = ["honeyguide-core[postgres]==0.1.2"]
 cedar = ["honeyguide-actions[cedar]==0.1.2"]
 anthropic = ["honeyguide-routing[anthropic]==0.1.2"]
+bedrock = ["honeyguide-routing[bedrock]==0.1.2"]
+vertex = ["honeyguide-routing[vertex]==0.1.2"]
 mcp = ["honeyguide-actions[mcp]==0.1.2"]
 server = ["uvicorn>=0.32"]
 all = ["honeyguide[postgres,cedar,anthropic,mcp,server]"]

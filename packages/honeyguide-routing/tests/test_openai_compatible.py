@@ -205,6 +205,16 @@ async def test_a_models_extra_body_is_merged_into_the_request() -> None:
     assert (server.body["top_k"], server.body["reasoning_effort"]) == (20, "low")
 
 
+async def test_a_models_reasoning_effort_is_sent() -> None:
+    server = Server()
+    await provider_for(server).complete(
+        MODEL.model_copy(update={"options": {"reasoning_effort": "high"}}), ASK
+    )
+    assert server.body["reasoning_effort"] == "high"
+    await provider_for(server).complete(MODEL, ASK)
+    assert "reasoning_effort" not in server.body
+
+
 async def test_the_key_can_come_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     server = Server()
     provider = provider_for(server, api_key_env="HG_TEST_PROVIDER_KEY")

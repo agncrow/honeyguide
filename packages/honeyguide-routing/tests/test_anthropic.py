@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from honeyguide.core.errors import PermanentError, RateLimitedError, TransientError
+from honeyguide.core.errors import ConfigurationError, PermanentError, RateLimitedError, TransientError
 from honeyguide.core.llm import (
     DataBlock,
     EmbeddingRequest,
@@ -691,6 +691,201 @@ def test_the_adapter_builds_its_own_client_with_retries_off() -> None:
 
 
 # -- through the router ------------------------------------------------------------------------
+
+
+# -- cloud platforms -----------------------------------------------------------------------------
+
+
+def mocked(api: Api) -> Any:
+    return anthropic.DefaultAsyncHttpxClient(transport=httpx2.MockTransport(api))
+
+
+TOOLS = ModelRequest(
+    messages=[Message.user("Is the invoice paid?")],
+    tools=[ToolSpec(name="lookup", description="Find an invoice.", parameters={"type": "object"})],
+)
+
+
+async def test_claude_in_amazon_bedrock_takes_the_messages_api_with_its_model_names() -> None:
+    api = Api()
+    client = anthropic.AsyncAnthropicBedrockMantle(
+        aws_region="us-east-1", api_key="bedrock-key", max_retries=0, http_client=mocked(api)
+    )
+    provider = AnthropicProvider("bedrock", client=client)
+    assert provider.platform == "bedrock"
+    model = MODEL.model_copy(update={"api_model": "anthropic.claude-opus-5-5"})
+
+    response = await provider.complete(model, TOOLS)
+    assert response.content == "Yes, on Monday."
+    (request,) = api.requests
+    assert str(request.url) == "https://bedrock-mantle.us-east-1.api.aws/anthropic/v1/messages"
+    assert api.body["model"] == "anthropic.claude-opus-5-5"
+    assert api.body["cache_control"] == {"type": "ephemeral"}, "automatic caching works there"
+    assert "eager_input_streaming" not in api.body["tools"][0], "off unless asked for on a cloud platform"
+    asked = AnthropicProvider("bedrock", client=client, eager_tool_input=True)
+    await asked.complete(model, TOOLS)
+    assert api.body["tools"][0]["eager_input_streaming"] is True
+
+
+async def test_vertex_names_the_model_in_the_address() -> None:
+    api = Api()
+    client = anthropic.AsyncAnthropicVertex(
+        region="global",
+        project_id="acme-ai",
+        access_token="google-token",
+        max_retries=0,
+        http_client=mocked(api),
+    )
+    provider = AnthropicProvider("vertex", client=client)
+    assert provider.platform == "vertex"
+
+    response = await provider.complete(MODEL, ASK)
+    assert response.content == "Yes, on Monday."
+    (request,) = api.requests
+    assert request.url.path == (
+        "/v1/projects/acme-ai/locations/global/publishers/anthropic/models/claude-opus-5-5:streamRawPredict"
+    )
+    assert request.headers["authorization"] == "Bearer google-token"
+    assert "model" not in api.body and api.body["anthropic_version"]
+    assert api.body["cache_control"] == {"type": "ephemeral"}
+
+
+async def test_bedrock_invoke_model_marks_the_end_of_the_conversation_for_caching() -> None:
+    api = Api(httpx2.Response(400, json={"message": "stop here"}))
+    client = anthropic.AsyncAnthropicBedrock(
+        aws_region="us-west-2", api_key="bedrock-key", max_retries=0, http_client=mocked(api)
+    )
+    provider = AnthropicProvider("bedrock", client=client)
+    assert provider.platform == "bedrock-runtime"
+    model = MODEL.model_copy(update={"api_model": "global.anthropic.claude-opus-5-5"})
+    conversation = ModelRequest(
+        messages=[
+            Message.system("You check invoices."),
+            Message.user("Is the invoice paid?"),
+            Message.assistant("", tool_calls=[ToolCall(id="toolu_1", name="lookup", arguments={})]),
+            Message.tool("toolu_1", "paid on Monday"),
+        ]
+    )
+
+    with pytest.raises(PermanentError, match="400"):
+        await provider.complete(model, conversation)
+    (request,) = api.requests
+    assert request.url.path == "/model/global.anthropic.claude-opus-5-5/invoke-with-response-stream"
+    assert "cache_control" not in api.body, "that endpoint does not take automatic caching"
+    last = api.body["messages"][-1]["content"][-1]
+    assert (last["type"], last["cache_control"]) == ("tool_result", {"type": "ephemeral"})
+    assert all("cache_control" not in block for block in api.body["messages"][1]["content"])
+
+    api.answers.append(httpx2.Response(400, json={"message": "stop here"}))
+    with pytest.raises(PermanentError):
+        await provider.complete(model, ASK)
+    assert api.body["messages"] == [
+        {
+            "role": "user",
+            "content": [
+                {"type": "text", "text": "Is the invoice paid?", "cache_control": {"type": "ephemeral"}}
+            ],
+        }
+    ]
+
+
+def test_the_cache_mark_goes_on_a_copy_and_skips_reasoning() -> None:
+    from honeyguide.routing.providers.anthropic import _mark_for_caching
+
+    kept = [{"type": "text", "text": "Checking."}, {"type": "thinking", "thinking": "Hm.", "signature": "s"}]
+    messages: list[dict[str, Any]] = [{"role": "assistant", "content": kept}]
+    _mark_for_caching(messages)
+    assert messages[0]["content"][0]["cache_control"] == {"type": "ephemeral"}
+    assert "cache_control" not in messages[0]["content"][1]
+    assert kept == [
+        {"type": "text", "text": "Checking."},
+        {"type": "thinking", "thinking": "Hm.", "signature": "s"},
+    ]
+
+
+async def test_what_a_cloud_platform_lacks_is_refused_or_skipped() -> None:
+    api = Api()
+    client = anthropic.AsyncAnthropicBedrockMantle(
+        aws_region="us-east-1", api_key="bedrock-key", max_retries=0, http_client=mocked(api)
+    )
+    provider = AnthropicProvider("bedrock", client=client)
+    fallbacks = MODEL.model_copy(update={"options": {"refusal_fallbacks": "default"}})
+    with pytest.raises(ConfigurationError, match='on_refusal = "fallback"'):
+        await provider.complete(fallbacks, ASK)
+    geo = MODEL.model_copy(update={"options": {"inference_geo": "us"}})
+    with pytest.raises(ConfigurationError, match="inference_geo needs the Claude API"):
+        await provider.complete(geo, ASK)
+    assert await provider.health() is None
+    with pytest.raises(ConfigurationError, match="no Models API"):
+        await provider.model_spec("anthropic.claude-opus-5-5", price=Pricing(input=4, output=20))
+    assert api.requests == [], "nothing was sent"
+
+
+async def test_a_package_the_platform_needs_is_named_when_it_is_missing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import importlib.util
+
+    if importlib.util.find_spec("botocore") is not None:
+        pytest.skip("botocore is installed, so AWS requests can be signed")
+    monkeypatch.delenv("AWS_BEARER_TOKEN_BEDROCK", raising=False)
+    monkeypatch.delenv("ANTHROPIC_AWS_API_KEY", raising=False)
+    api = Api()
+    client = anthropic.AsyncAnthropicBedrockMantle(
+        aws_region="us-east-1", max_retries=0, http_client=mocked(api)
+    )
+    provider = AnthropicProvider("bedrock", client=client)
+    with pytest.raises(
+        ConfigurationError, match=r"Claude in Amazon Bedrock: .*botocore.*honeyguide-routing\[bedrock\]"
+    ):
+        await provider.complete(MODEL, ASK)
+    with pytest.raises(ConfigurationError, match="botocore"):
+        async for _ in provider.stream(MODEL, ASK):
+            pass
+    assert api.requests == []
+
+
+def test_the_adapter_builds_the_client_of_each_platform(monkeypatch: pytest.MonkeyPatch) -> None:
+    bedrock = AnthropicProvider("bedrock", platform="bedrock", region="eu-west-1", api_key="bedrock-key")
+    assert isinstance(bedrock._client, anthropic.AsyncAnthropicBedrockMantle)
+    assert str(bedrock._client.base_url) == "https://bedrock-mantle.eu-west-1.api.aws/anthropic/"
+    runtime = AnthropicProvider("runtime", platform="bedrock-runtime", region="us-west-2")
+    assert isinstance(runtime._client, anthropic.AsyncAnthropicBedrock)
+    assert runtime.platform == "bedrock-runtime"
+    vertex = AnthropicProvider("vertex", platform="vertex", region="us", project_id="acme-ai")
+    assert isinstance(vertex._client, anthropic.AsyncAnthropicVertex)
+    assert vertex._client.region == "us"
+    assert vertex._client.max_retries == 0, "the router decides what to try next"
+
+    monkeypatch.delenv("CLOUD_ML_REGION", raising=False)
+    with pytest.raises(ConfigurationError, match="Claude on Vertex AI: No region was given"):
+        AnthropicProvider("vertex", platform="vertex", project_id="acme-ai")
+    with pytest.raises(ConfigurationError, match="Google credentials, not an API key"):
+        AnthropicProvider("vertex", platform="vertex", region="global", api_key="key")
+    with pytest.raises(ConfigurationError, match="project_id is for Vertex AI"):
+        AnthropicProvider("bedrock", platform="bedrock", region="us-east-1", project_id="acme-ai")
+    with pytest.raises(ConfigurationError, match="platform must be one of"):
+        AnthropicProvider("azure", platform="azure")  # type: ignore[arg-type]
+    with pytest.raises(ConfigurationError, match="region and project_id are for Bedrock and Vertex"):
+        AnthropicProvider("claude", region="us-east-1")
+    with pytest.raises(ConfigurationError, match="used only when the adapter builds the client"):
+        AnthropicProvider("claude", client=anthropic.AsyncAnthropic(api_key="k"), region="us-east-1")
+
+
+def test_a_configuration_file_names_the_platform() -> None:
+    from honeyguide.routing import gateway_from_config
+
+    router = gateway_from_config(
+        {
+            "providers": {"bedrock": {"type": "anthropic", "platform": "bedrock", "region": "us-east-2"}},
+            "models": [{"id": "opus", "provider": "bedrock", "api_model": "anthropic.claude-opus-5-5"}],
+        },
+        env={},
+    )
+    assert isinstance(router, Router)
+    provider = router.providers["bedrock"]
+    assert isinstance(provider, AnthropicProvider)
+    assert provider.platform == "bedrock"
 
 
 async def test_the_router_prices_a_claude_answer_and_falls_back_on_a_refusal() -> None:

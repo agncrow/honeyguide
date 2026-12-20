@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from .base import BaseProvider, Provider, estimate_tokens, request_tokens
 from .mock import MockCall, MockProvider
-from .openai_compatible import OpenAICompatibleProvider
+from .openai_compatible import GEMINI_BASE_URL, OpenAICompatibleProvider
 
 __all__ = [
+    "GEMINI_BASE_URL",
     "AnthropicProvider",
     "BaseProvider",
     "MockCall",
