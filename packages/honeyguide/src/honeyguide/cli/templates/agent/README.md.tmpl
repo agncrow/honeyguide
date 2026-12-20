@@ -1,0 +1,39 @@
+# {{title}}
+
+An agent built with [Honeyguide](https://agncrow.github.io/honeyguide/): it triages a
+support ticket, looks up the order with a tool, and answers in a fixed shape.
+
+## Run it
+
+```sh
+uv sync
+uv run python -m {{package}} "I was charged twice for order A-100."
+```
+
+Without a model named, a scripted model answers, so this needs no API key. To use a
+real model, add its extra, set its key and name it:
+
+```sh
+uv add "honeyguide[anthropic]~={{version}}"
+export ANTHROPIC_API_KEY=...
+AGENT_MODEL=anthropic:claude-opus-5-5 uv run python -m {{package}} "Where is my order A-100?"
+```
+
+Without uv: `pip install "honeyguide~={{version}}" pytest pytest-asyncio`, then the same
+commands without `uv run`.
+
+## Test it
+
+```sh
+uv run pytest
+```
+
+## What is where
+
+- `{{package}}/app.py`: the agent, its tool and the shape of its answer.
+- `{{package}}/__main__.py`: runs the agent once.
+- `tests/test_app.py`: tests with a scripted model.
+
+Next: [agents](https://agncrow.github.io/honeyguide/guides/agents/),
+[real models](https://agncrow.github.io/honeyguide/guides/real-models/) and
+[testing](https://agncrow.github.io/honeyguide/guides/testing/).

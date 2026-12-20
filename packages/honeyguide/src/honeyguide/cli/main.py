@@ -7,6 +7,7 @@ import click
 from .database import db_group
 from .evals import eval_group
 from .mcp_proxy import mcp_proxy_command
+from .new import new_command
 from .ops import approvals_group, kill_switch_group
 from .prune import prune_command
 from .runs import replay_command, run_command, runs_group, signal_command, worker_command
@@ -21,6 +22,7 @@ def cli() -> None:
 
 
 for command in (
+    new_command,
     run_command,
     runs_group,
     signal_command,

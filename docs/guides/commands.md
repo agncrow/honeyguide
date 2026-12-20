@@ -5,6 +5,7 @@ of work:
 
 | Work | Commands |
 |---|---|
+| Start a project | [`new`](#new) |
 | Operate an application | [`db migrate`](#db), [`run`](#run), [`worker`](#worker), [`runs`](#runs), [`signal`](#signal), [`approvals`](#approvals), [`kill-switch`](#kill-switch) |
 | Look at what a run did | [`trace`](#trace), [`replay`](#replay) |
 | Evaluate before a release | [`eval`](#eval) |
@@ -63,6 +64,46 @@ $ export HONEYGUIDE_DATABASE_URL=sqlite:///refunds.db
 | 0 | The command did what it was asked. |
 | 1 | The command worked and the answer is no: a run that failed, a signal that was not delivered, a replay that differs, a gate that refuses a result. Each command below says when. |
 | 2 | A mistake: a run that does not exist, an option that is missing or wrong, a file that cannot be read, a person who may not approve. The message starts with `Error:` and nothing was changed. |
+
+## honeyguide new { #new }
+
+`honeyguide new PATH` makes a project in a new or empty folder: the code, tests that
+pass, and a README with the commands to run it. Nothing in it needs a model or an API
+key.
+
+```console
+$ honeyguide new refunds --template workflow
+made refunds from the workflow template:
+  .gitignore
+  pyproject.toml
+  README.md
+  refunds/__init__.py
+  refunds/__main__.py
+  refunds/app.py
+  tests/conftest.py
+  tests/test_app.py
+  tests/test_commands.py
+
+next:
+  cd refunds
+  uv sync
+  uv run python -m refunds
+  uv run pytest
+```
+
+`--template` chooses what the project starts with:
+
+| Template | What it makes |
+|---|---|
+| `agent` (the default) | An agent with a plain function as its tool and an answer of a fixed shape. It answers with a scripted model until `AGENT_MODEL` names a real one. |
+| `workflow` | A durable workflow of plain function nodes and steps: it routes on the state, waits for a person's signal, and has `build_app` for the commands on this page. |
+| `write` | A workflow that proposes a high-risk change to a simulated CRM, which a person approves before the action plane makes it once. |
+
+`--name` sets the name of the project, which is the folder's name otherwise. The
+Python package is that name in lower case with `_` for anything else, so `refunds` above
+and `my-agent` becomes `my_agent`. A name that would hide a module of the standard
+library or one Honeyguide needs is refused, and so is a folder that is not empty. The
+project depends on the version of Honeyguide that made it (`honeyguide~=X.Y.Z`).
 
 ## honeyguide db { #db }
 

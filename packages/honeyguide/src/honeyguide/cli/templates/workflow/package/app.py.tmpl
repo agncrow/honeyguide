@@ -1,0 +1,85 @@
+"""The workflow: a refund that a person reviews before it is paid, unless it is small.
+
+Each node is a plain function that takes the context and the state. Honeyguide runs it in
+a worker thread and journals every call it makes through the context, so after a crash
+the run goes on from where it was: a step that finished is not run again.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from honeyguide.core import END, START, Graph, SyncContext, step
+from honeyguide.core.clock import Clock
+from honeyguide.core.db import Database
+from honeyguide.runtime import Runtime
+from pydantic import BaseModel
+
+REVIEW_ABOVE = 100.0
+"""Refunds above this amount wait for a person."""
+
+
+class Refund(BaseModel):
+    """The state of a run: what every node reads and updates."""
+
+    order_id: str
+    amount: float
+    paid: bool = False
+    reviewed_by: str = ""
+    receipt: str = ""
+
+
+@step
+def look_up_order(order_id: str) -> dict[str, Any]:
+    """A step: its result is journaled before the run moves on, so it is not repeated
+    when the run goes on after a crash. Replace it with a call to your order system."""
+    return {"order_id": order_id, "paid": True}
+
+
+@step
+def send_payment(order_id: str, amount: float) -> str:
+    """Stands in for a payment service. Raise ``honeyguide.core.errors.TransientError``
+    for a failure worth trying again: the step is retried with a pause in between."""
+    return f"refunded {amount:.2f} for order {order_id}"
+
+
+def check(ctx: SyncContext, state: Refund) -> dict[str, Any]:
+    order = look_up_order(ctx, state.order_id)
+    return {"paid": order["paid"]}
+
+
+def review(ctx: SyncContext, state: Refund) -> dict[str, Any]:
+    # The run waits in the database, not in a worker, until somebody sends the signal.
+    answer = ctx.wait_signal("reviewed")
+    return {"reviewed_by": answer["by"]}
+
+
+def pay(ctx: SyncContext, state: Refund) -> dict[str, Any]:
+    return {"receipt": send_payment(ctx, state.order_id, state.amount)}
+
+
+def after_check(state: Refund) -> str:
+    """Where the run goes after the check: a router reads the state and names a node."""
+    if not state.paid:
+        return END  # nothing was paid, so nothing is refunded
+    return "review" if state.amount > REVIEW_ABOVE else "pay"
+
+
+def build_graph() -> Graph[Refund]:
+    graph = Graph("refund", Refund)
+    graph.add_node("check", check)
+    graph.add_node("review", review)
+    graph.add_node("pay", pay)
+    graph.add_edge(START, "check")
+    graph.add_conditional_edges("check", after_check, ["review", "pay", END])
+    graph.add_edge("review", "pay")
+    graph.add_edge("pay", END)
+    return graph
+
+
+def build_app(database: Database, *, clock: Clock | None = None) -> Runtime:
+    """What the honeyguide command calls with the database it opened: a runtime that knows
+    the workflow."""
+    runtime = Runtime(database, clock=clock)
+    runtime.register(build_graph())
+    return runtime

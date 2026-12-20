@@ -1,0 +1,42 @@
+"""The agent checked with a scripted model: no API key, and the same result every time."""
+
+from __future__ import annotations
+
+from honeyguide.core import ModelResponse, RunStatus
+from honeyguide.core.testing import ScriptedModel, tool_call
+
+from {{package}}.app import Answer, agent, order_status
+
+
+def test_the_tool_finds_the_order() -> None:
+    assert order_status("A-100")["status"] == "charged twice"
+
+
+async def test_the_agent_looks_up_the_order_before_it_answers() -> None:
+    model = ScriptedModel(
+        [
+            ModelResponse(tool_calls=[tool_call("order_status", {"order_id": "A-100"})]),
+            {"category": "billing", "reply": "We will refund one charge."},
+        ]
+    )
+
+    result = await agent.run("I was charged twice for order A-100.", model=model)
+
+    assert result.status is RunStatus.COMPLETED
+    assert result.output == Answer(category="billing", reply="We will refund one charge.")
+    assert result.usage.tool_calls == 1
+    assert len(model.calls) == 2  # the second request carries the tool's result
+
+
+async def test_an_answer_of_the_wrong_shape_is_sent_back_to_the_model() -> None:
+    model = ScriptedModel(
+        [
+            {"category": "refund", "reply": "We will look into it."},  # not one of the categories
+            {"category": "billing", "reply": "We will look into it."},
+        ]
+    )
+
+    result = await agent.run("Where is my order?", model=model)
+
+    assert result.output == Answer(category="billing", reply="We will look into it.")
+    assert len(model.calls) == 2  # the second request says what was wrong with the first answer

@@ -1,0 +1,49 @@
+"""Propose the change, approve it as a person, and see it made once::
+
+    python -m {{package}}
+
+Everything is kept in a database in memory, so each run starts afresh. README.md shows
+the same with the honeyguide command.
+"""
+
+from __future__ import annotations
+
+import asyncio
+
+from honeyguide.core import DEFAULT_TENANT, Principal, Scope
+from honeyguide.core.db import connect
+
+from .app import build_app
+
+TENANT = DEFAULT_TENANT
+# The person who decides. In an application this comes from the signed-in user.
+DANA = Scope(tenant_id=TENANT, principal=Principal(id="dana", roles=("approver",)))
+
+
+async def main() -> None:
+    database = connect("sqlite://")
+    await database.open()
+    app = await build_app(database)
+    await app.runtime.migrate()
+    await app.plane.migrate()
+
+    parked = await app.runtime.run(
+        "move", {"lead_id": "L1", "region": "apac"}, scope=Scope.system(TENANT)
+    )
+    print(f"run {parked.status.value}: the change waits for a person")
+
+    (request,) = await app.plane.approvals.inbox(DANA)
+    print(f"dana is asked: {request.summary}")
+    await app.plane.approvals.approve(request.approval_id, scope=DANA)
+
+    final = await app.runtime.drive(parked.run_id)
+    lead = await app.crm.get(TENANT, "Lead", "L1")
+    assert final.result is not None and lead is not None
+    print(f"run {final.status.value}, action {final.result['outcome']}")
+    print(f"region of L1 now: {lead.get('Region')}")
+    print(f"writes to the CRM: {await app.crm.write_count(TENANT)}")
+    await database.close()
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

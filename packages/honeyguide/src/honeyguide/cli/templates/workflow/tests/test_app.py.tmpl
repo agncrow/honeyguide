@@ -1,0 +1,40 @@
+"""The workflow, run on a database in memory."""
+
+from __future__ import annotations
+
+from honeyguide.core import RunStatus, Scope
+from honeyguide.core.testing import LocalContext
+from honeyguide.runtime import Runtime
+
+from {{package}}.app import Refund, send_payment
+
+SCOPE = Scope.system("tenant-test")
+
+
+async def test_a_refund_waits_for_a_person_and_is_then_paid(runtime: Runtime) -> None:
+    parked = await runtime.run("refund", {"order_id": "A-100", "amount": 120.0}, scope=SCOPE)
+    assert parked.status is RunStatus.WAITING
+    assert parked.waiting_on == ["reviewed"]
+
+    await runtime.signal(parked.run_id, "reviewed", {"by": "sam"})
+    done = await runtime.drive(parked.run_id)
+
+    assert done.status is RunStatus.COMPLETED
+    assert done.result is not None
+    assert done.result["reviewed_by"] == "sam"
+    assert done.result["receipt"] == "refunded 120.00 for order A-100"
+
+
+async def test_a_small_refund_is_paid_without_a_review(runtime: Runtime) -> None:
+    done = await runtime.run("refund", {"order_id": "A-101", "amount": 20.0}, scope=SCOPE)
+
+    assert done.status is RunStatus.COMPLETED
+    trace = await runtime.trace(done.run_id)
+    assert trace.node_path() == ["check", "pay"]
+
+
+async def test_the_payment_step_on_its_own() -> None:
+    receipt = await send_payment(LocalContext(), "A-102", 5.0)
+
+    assert receipt == "refunded 5.00 for order A-102"
+    assert Refund(order_id="A-102", amount=5.0).receipt == ""

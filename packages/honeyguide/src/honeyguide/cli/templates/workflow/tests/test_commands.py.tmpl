@@ -1,0 +1,37 @@
+"""The commands of README.md, each one a process of its own in real use."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+from click.testing import CliRunner
+from honeyguide.cli.main import cli
+
+
+def run(database: Path, *arguments: str) -> str:
+    env = {
+        "HONEYGUIDE_APP": "{{package}}.app:build_app",
+        "HONEYGUIDE_DATABASE_URL": f"sqlite:///{database}",
+    }
+    result = CliRunner().invoke(cli, list(arguments), env=env)
+    assert result.exit_code == 0, result.output + repr(result.exception)
+    return result.output
+
+
+def test_a_worker_runs_the_refund_and_a_person_reviews_it(tmp_path: Path) -> None:
+    database = tmp_path / "refunds.db"
+    run(database, "db", "migrate")
+
+    started: dict[str, Any] = json.loads(
+        run(database, "run", "refund", "--input", '{"order_id": "A-100", "amount": 120}', "--json")
+    )
+    run_id = started["run_id"]
+    run(database, "worker", "--once")
+    run(database, "signal", run_id, "reviewed", "--payload", '{"by": "sam"}')
+    run(database, "worker", "--once")
+
+    final = json.loads(run(database, "runs", "show", run_id, "--json"))
+    assert final["status"] == "completed"
+    assert final["result"]["receipt"] == "refunded 120.00 for order A-100"

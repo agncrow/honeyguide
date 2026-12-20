@@ -19,6 +19,18 @@ interfaces.
   raises `asyncio.CancelledError`, and nothing it does after the timeout is journaled.
 - Test a plain node with `SyncContext(LocalContext(...))`.
 
+### Projects from a template
+
+- `honeyguide new PATH` makes a project in a new or empty folder: code, tests that pass
+  and a README with the commands to run it, none of which needs a model or an API key.
+  `--template agent` (the default) is an agent with a tool and a typed answer;
+  `workflow` is a durable workflow of plain functions that waits for a person; `write`
+  proposes a change to a simulated CRM that a person approves. Honeyguide's own suite
+  runs each template's tests and code, so a template cannot fall behind a release.
+- The `db` fixture of `honeyguide.core.testing` no longer puts a `postgres` mark on its
+  Postgres case, so a project that imports the module without registering the mark
+  gets no warning.
+
 ## 0.2.0 - 2026-12-20
 
 Honeyguide in front of other programs: MCP clients, HTTP callers, Slack, webhooks and

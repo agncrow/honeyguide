@@ -1,0 +1,48 @@
+"""The agent: its instructions, the tools it may call, and the shape of its answer.
+
+Replace ``order_status`` with a call to your own system, and ``Answer`` with the answer
+your application needs. ``tests/test_app.py`` checks the agent without a model or a key.
+"""
+
+from __future__ import annotations
+
+from typing import Any, Literal
+
+from honeyguide.core import Agent, ModelResponse
+from honeyguide.core.testing import ScriptedModel, tool_call
+from pydantic import BaseModel
+
+
+class Answer(BaseModel):
+    """What the agent answers. The model's answer is checked against it."""
+
+    category: Literal["billing", "bug", "question"]
+    reply: str
+
+
+def order_status(order_id: str) -> dict[str, Any]:
+    """Look up the status of an order."""
+    # A plain function is a tool. It runs in a worker thread, so a slow call to your own
+    # system does not hold up other runs.
+    return {"order_id": order_id, "status": "charged twice", "amount": 42.5}
+
+
+agent = Agent(
+    "triage",
+    instructions="You triage support tickets. Look up the order before you answer.",
+    tools=[order_status],
+    output_type=Answer,
+)
+
+
+def scripted_model() -> ScriptedModel:
+    """Stands in for a real model: it calls the tool, then answers in the required shape."""
+    return ScriptedModel(
+        [
+            ModelResponse(tool_calls=[tool_call("order_status", {"order_id": "A-100"})]),
+            {
+                "category": "billing",
+                "reply": "We charged you twice for order A-100 and will refund one charge.",
+            },
+        ]
+    )

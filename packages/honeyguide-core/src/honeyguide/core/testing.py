@@ -429,10 +429,11 @@ async def open_test_database(kind: str) -> tuple[Database, Callable[[], Awaitabl
 if pytest is not None:
 
     def _db_params() -> list[Any]:
+        # No custom mark here: this module is imported by projects that do not register
+        # one, and pytest warns about (or, with --strict-markers, refuses) marks it does
+        # not know.
         params: list[Any] = [pytest.param("sqlite", id="sqlite")]
-        marks = [pytest.mark.postgres]
-        if not os.environ.get(PG_DSN_ENV):
-            marks.append(pytest.mark.skip(reason=f"{PG_DSN_ENV} is not set"))
+        marks = [] if os.environ.get(PG_DSN_ENV) else [pytest.mark.skip(reason=f"{PG_DSN_ENV} is not set")]
         params.append(pytest.param("postgres", id="postgres", marks=marks))
         return params
 

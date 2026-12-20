@@ -1,0 +1,22 @@
+"""The application for each test, on a database in memory and a clock that moves when told to."""
+
+from __future__ import annotations
+
+from collections.abc import AsyncIterator
+
+import pytest
+from honeyguide.core.clock import FakeClock
+from honeyguide.core.db import connect
+
+from {{package}}.app import App, build_app
+
+
+@pytest.fixture
+async def app() -> AsyncIterator[App]:
+    database = connect("sqlite://")
+    await database.open()
+    app = await build_app(database, clock=FakeClock())
+    await app.runtime.migrate()
+    await app.plane.migrate()
+    yield app
+    await database.close()

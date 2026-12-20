@@ -1,0 +1,53 @@
+# {{title}}
+
+A governed write built with [Honeyguide](https://agncrow.github.io/honeyguide/): a
+workflow proposes to move a lead to another sales region, a person approves the exact
+change, and the action plane makes it once and reads it back. A simulated CRM in the
+same database stands in for your system.
+
+## Run it
+
+```sh
+uv sync
+uv run python -m {{package}}
+```
+
+## Run it the way a deployment does
+
+A worker executes the runs and a person decides, each from a process of its own:
+
+```sh
+export HONEYGUIDE_APP={{package}}.app:build_app
+uv run honeyguide db migrate
+uv run honeyguide run move --input '{"lead_id": "L1", "region": "apac"}'
+uv run honeyguide worker --once
+uv run honeyguide approvals list
+uv run honeyguide approvals show APPROVAL_ID
+uv run honeyguide approvals approve APPROVAL_ID --as dana
+uv run honeyguide worker --once
+uv run honeyguide runs show RUN_ID
+```
+
+`honeyguide run` prints the run's id and `approvals list` the request's; put them in
+place of `RUN_ID` and `APPROVAL_ID`. `honeyguide serve` (with the `server` extra) offers
+the same decisions on a web page and over HTTP.
+
+Without uv: `pip install "honeyguide~={{version}}" pytest pytest-asyncio`, then the same
+commands without `uv run`.
+
+## Test it
+
+```sh
+uv run pytest
+```
+
+## What is where
+
+- `{{package}}/app.py`: the action, the workflow that proposes it, and `build_app` for
+  the honeyguide command. Replace `SimulatedCrm` with a connector for your system.
+- `{{package}}/__main__.py`: proposes the change, approves it, and shows the result.
+- `tests/`: the change before and after a decision, and the commands above.
+
+Next: [safe actions](https://agncrow.github.io/honeyguide/guides/write-back/),
+[approvals over HTTP](https://agncrow.github.io/honeyguide/guides/server/) and
+[testing governed writes](https://agncrow.github.io/honeyguide/guides/testing/).

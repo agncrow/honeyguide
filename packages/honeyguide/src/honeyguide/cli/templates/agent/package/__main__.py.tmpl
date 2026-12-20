@@ -1,0 +1,27 @@
+"""Run the agent once::
+
+    python -m {{package}} "I was charged twice for order A-100."
+
+Without AGENT_MODEL a scripted model answers, so this needs no API key. To use a real
+model, name it in AGENT_MODEL as provider:model and set the provider's API key.
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+
+from .app import agent, scripted_model
+
+
+def main() -> None:
+    text = " ".join(sys.argv[1:]) or "I was charged twice for order A-100."
+    model = os.environ.get("AGENT_MODEL") or scripted_model()
+    result = agent.run_sync(text, model=model)
+    print(f"status: {result.status.value}")
+    print(f"answer: {result.output!r}")
+    print("steps:  " + " -> ".join(result.trace.trajectory()))
+
+
+if __name__ == "__main__":
+    main()

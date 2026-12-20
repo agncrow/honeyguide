@@ -1,0 +1,46 @@
+"""The governed write: nothing changes before a person approves, and then it changes once."""
+
+from __future__ import annotations
+
+from honeyguide.core import DEFAULT_TENANT, Principal, RunStatus, Scope
+
+from {{package}}.app import App
+
+TENANT = DEFAULT_TENANT
+SYSTEM = Scope.system(TENANT)
+DANA = Scope(tenant_id=TENANT, principal=Principal(id="dana", roles=("approver",)))
+
+
+async def test_the_change_waits_for_a_person(app: App) -> None:
+    parked = await app.runtime.run("move", {"lead_id": "L1", "region": "apac"}, scope=SYSTEM)
+
+    assert parked.status is RunStatus.WAITING
+    assert await app.crm.write_count(TENANT) == 0
+    (request,) = await app.plane.approvals.inbox(DANA)
+    assert "Region" in request.summary
+
+
+async def test_an_approved_change_is_made_once(app: App) -> None:
+    parked = await app.runtime.run("move", {"lead_id": "L1", "region": "apac"}, scope=SYSTEM)
+    (request,) = await app.plane.approvals.inbox(DANA)
+
+    await app.plane.approvals.approve(request.approval_id, scope=DANA)
+    final = await app.runtime.drive(parked.run_id)
+
+    assert final.status is RunStatus.COMPLETED
+    assert final.result is not None and final.result["outcome"] == "succeeded"
+    lead = await app.crm.get(TENANT, "Lead", "L1")
+    assert lead is not None and lead.get("Region") == "apac"
+    assert await app.crm.write_count(TENANT) == 1
+
+
+async def test_a_rejected_change_is_not_made(app: App) -> None:
+    parked = await app.runtime.run("move", {"lead_id": "L2", "region": "apac"}, scope=SYSTEM)
+    (request,) = await app.plane.approvals.inbox(DANA)
+
+    await app.plane.approvals.reject(request.approval_id, scope=DANA, comment="not yet")
+    final = await app.runtime.drive(parked.run_id)
+
+    assert final.result is not None and final.result["outcome"] == "rejected"
+    lead = await app.crm.get(TENANT, "Lead", "L2")
+    assert lead is not None and lead.get("Region") == "emea"

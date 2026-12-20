@@ -1,0 +1,95 @@
+"""The workflow: move a lead to another sales region, a change that a person approves.
+
+The node does not make the change. It proposes it, and the action plane decides (the
+default policy asks a person about a high-risk change), makes the change once, reads it
+back, and records it. ``SimulatedCrm`` stands in for your system: replace it with a
+connector for Salesforce or HubSpot, an MCP server, or your own.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any
+
+from honeyguide.actions import ActionPlane, ActionRegistry, SimulatedCrm, Write
+from honeyguide.core import DEFAULT_TENANT, END, START, Graph, SyncContext
+from honeyguide.core.clock import Clock
+from honeyguide.core.db import Database
+from honeyguide.runtime import Runtime
+from pydantic import BaseModel
+
+actions = ActionRegistry()
+
+
+class MoveRegion(BaseModel):
+    """What the action takes."""
+
+    lead_id: str
+    region: str
+
+
+@actions.action(
+    "lead.move_region",
+    connector="crm",
+    object_type="Lead",
+    fields=["Region"],
+    risk="high",  # the default policy asks a person to approve high-risk actions
+)
+def move_region(p: MoveRegion) -> Write:
+    """Move the lead to another sales region."""
+    return Write.update(p.lead_id, {"Region": p.region})
+
+
+class Move(BaseModel):
+    """The state of a run."""
+
+    lead_id: str
+    region: str
+    outcome: str = ""
+
+
+def move(ctx: SyncContext, state: Move) -> dict[str, Any]:
+    result = ctx.propose(
+        "lead.move_region",
+        {"lead_id": state.lead_id, "region": state.region},
+        rationale="The company moved its headquarters.",
+    )
+    return {"outcome": result.status.value}
+
+
+def build_graph() -> Graph[Move]:
+    graph = Graph("move", Move)
+    graph.add_node("move", move)
+    graph.add_edge(START, "move")
+    graph.add_edge("move", END)
+    return graph
+
+
+@dataclass
+class App:
+    """What the honeyguide command needs: the runtime and the action plane."""
+
+    runtime: Runtime
+    plane: ActionPlane
+    crm: SimulatedCrm
+
+
+async def build_app(database: Database, *, clock: Clock | None = None) -> App:
+    """What the honeyguide command calls with the database it opened."""
+    crm = SimulatedCrm(database, clock=clock)
+    # The simulated CRM keeps its records in the same database. Drop the next two lines
+    # when you replace it with a connector for your system.
+    await crm.migrate()
+    await seed(crm, DEFAULT_TENANT)
+    plane = ActionPlane(database, registry=actions, connectors={"crm": crm}, clock=clock)
+    runtime = Runtime(database, actions=plane, connectors={"crm": crm}, clock=clock)
+    plane.connect(runtime)
+    runtime.register(build_graph())
+    return App(runtime=runtime, plane=plane, crm=crm)
+
+
+async def seed(crm: SimulatedCrm, tenant: str) -> None:
+    """Put two leads in the simulated CRM, unless they are there already."""
+    for lead_id, company in (("L1", "Initech"), ("L2", "Hooli")):
+        if await crm.get(tenant, "Lead", lead_id) is None:
+            await crm.seed(tenant, "Lead", lead_id, {"Company": company, "Region": "emea"})

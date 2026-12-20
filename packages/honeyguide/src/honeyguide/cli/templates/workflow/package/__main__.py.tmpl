@@ -1,0 +1,34 @@
+"""Run one refund from start to end in this process::
+
+    python -m {{package}}
+
+The runs are kept in honeyguide.db in the current folder. README.md shows the same with
+the honeyguide command, the way a deployment does it: a worker runs the workflow and a
+person sends the signal.
+"""
+
+from __future__ import annotations
+
+import asyncio
+
+from honeyguide.runtime import Runtime
+
+from .app import build_graph
+
+
+async def main() -> None:
+    runtime = await Runtime.open()
+    runtime.register(build_graph())
+
+    record = await runtime.run("refund", {"order_id": "A-100", "amount": 120.0})
+    print(f"status: {record.status.value}, waiting on {record.waiting_on}")
+
+    await runtime.signal(record.run_id, "reviewed", {"by": "sam"})
+    record = await runtime.drive(record.run_id)
+    print(f"status: {record.status.value}")
+    print(f"result: {record.result}")
+    await runtime.close()
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

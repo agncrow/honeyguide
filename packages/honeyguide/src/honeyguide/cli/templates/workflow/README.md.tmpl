@@ -1,0 +1,55 @@
+# {{title}}
+
+A durable workflow built with [Honeyguide](https://agncrow.github.io/honeyguide/): a
+refund that a person reviews before it is paid, unless it is small. The run waits in
+the database while it waits for the person, and goes on from its last step after a
+crash.
+
+## Run it
+
+```sh
+uv sync
+uv run python -m {{package}}
+```
+
+The runs are kept in `honeyguide.db` in this folder.
+
+## Run it the way a deployment does
+
+A worker executes the runs and a person sends the signal, each from a process of its
+own:
+
+```sh
+export HONEYGUIDE_APP={{package}}.app:build_app
+uv run honeyguide db migrate
+uv run honeyguide run refund --input '{"order_id": "A-100", "amount": 120}'
+uv run honeyguide worker --once
+uv run honeyguide runs list
+uv run honeyguide signal RUN_ID reviewed --payload '{"by": "sam"}'
+uv run honeyguide worker --once
+uv run honeyguide runs show RUN_ID
+```
+
+`honeyguide run` prints the run's id; put it in place of `RUN_ID`. Set
+`HONEYGUIDE_DATABASE_URL=postgresql://...` to keep the runs in Postgres instead (add the
+`postgres` extra: `uv add "honeyguide[postgres]~={{version}}"`).
+
+Without uv: `pip install "honeyguide~={{version}}" pytest pytest-asyncio`, then the same
+commands without `uv run`.
+
+## Test it
+
+```sh
+uv run pytest
+```
+
+## What is where
+
+- `{{package}}/app.py`: the state, the steps, the nodes and the graph; `build_app` for
+  the honeyguide command.
+- `{{package}}/__main__.py`: runs one refund in this process.
+- `tests/`: the workflow on a database in memory, and the commands above.
+
+Next: [workflows](https://agncrow.github.io/honeyguide/guides/workflows/),
+[the command line](https://agncrow.github.io/honeyguide/guides/commands/) and
+[testing](https://agncrow.github.io/honeyguide/guides/testing/).
