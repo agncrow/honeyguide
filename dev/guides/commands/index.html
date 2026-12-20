@@ -1578,6 +1578,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#ledger" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        honeyguide ledger
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#trace" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3443,6 +3454,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#ledger" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        honeyguide ledger
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#trace" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3629,7 +3651,7 @@ of work:</p>
 </tr>
 <tr>
 <td>Operate an application</td>
-<td><a href="#db"><code>db migrate</code></a>, <a href="#run"><code>run</code></a>, <a href="#worker"><code>worker</code></a>, <a href="#runs"><code>runs</code></a>, <a href="#signal"><code>signal</code></a>, <a href="#approvals"><code>approvals</code></a>, <a href="#kill-switch"><code>kill-switch</code></a></td>
+<td><a href="#db"><code>db migrate</code></a>, <a href="#run"><code>run</code></a>, <a href="#worker"><code>worker</code></a>, <a href="#runs"><code>runs</code></a>, <a href="#signal"><code>signal</code></a>, <a href="#approvals"><code>approvals</code></a>, <a href="#kill-switch"><code>kill-switch</code></a>, <a href="#ledger"><code>ledger</code></a></td>
 </tr>
 <tr>
 <td>Look at what a run did</td>
@@ -3745,7 +3767,7 @@ uses that action plane for approvals and for the housekeeping a worker does.</p>
 </tr>
 <tr>
 <td>1</td>
-<td>The command worked and the answer is no: a run that failed, a signal that was not delivered, a replay that differs, a gate that refuses a result. Each command below says when.</td>
+<td>The command worked and the answer is no: a run that failed, a signal that was not delivered, a replay that differs, a gate that refuses a result, a ledger that was changed. Each command below says when.</td>
 </tr>
 <tr>
 <td>2</td>
@@ -4289,47 +4311,102 @@ on and ended without an owner for the lead:</p>
 </table>
 <p>These commands need the database and not the application, so they work from any machine
 that reaches the database. <code>list</code> shows every switch that was ever set, with its state.</p>
+<h2 id="ledger">honeyguide ledger<a class="headerlink" href="#ledger" title="Permanent link">&para;</a></h2>
+<p><code>honeyguide ledger verify</code> checks that the record of writes and approvals was not changed
+afterwards. It needs the hash chain, which is off until you turn it on: every process that
+writes actions (workers, <code>honeyguide serve</code>, <code>honeyguide prune</code>) links each stage entry
+into its tenant's chain when it has <code>HONEYGUIDE_LEDGER_KEY</code>, a secret of at least 16
+bytes, or <code>HONEYGUIDE_LEDGER_CHAIN=on</code> for a chain without a key. Give them all the same
+key: a process with another key cannot add to the chain, and its writes fail.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a><span class="gp">$ </span><span class="nb">export</span><span class="w"> </span><span class="nv">HONEYGUIDE_LEDGER_KEY</span><span class="o">=</span>...
+<a id="__codelineno-21-2" name="__codelineno-21-2" href="#__codelineno-21-2"></a><span class="gp">$ </span>honeyguide<span class="w"> </span>ledger<span class="w"> </span>verify
+<a id="__codelineno-21-3" name="__codelineno-21-3" href="#__codelineno-21-3"></a><span class="go">acme: 11 links, 10 stage entries checked, 0 pruned (key d044511df69f0eba)</span>
+<a id="__codelineno-21-4" name="__codelineno-21-4" href="#__codelineno-21-4"></a><span class="go">ok: the chain was not changed</span>
+</code></pre></div>
+<p>Here someone with access to the database changed who approved a write, from dana to
+mallory, and the command ends with exit code 1:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a><span class="gp">$ </span>honeyguide<span class="w"> </span>ledger<span class="w"> </span>verify
+<a id="__codelineno-22-2" name="__codelineno-22-2" href="#__codelineno-22-2"></a><span class="go">acme: 11 links, 10 stage entries checked, 0 pruned (key d044511df69f0eba)</span>
+<a id="__codelineno-22-3" name="__codelineno-22-3" href="#__codelineno-22-3"></a><span class="go">  stage entry 6 of action act_5260a54fdcd8d8d06b26e5992a569c91 was changed after it was written</span>
+<a id="__codelineno-22-4" name="__codelineno-22-4" href="#__codelineno-22-4"></a><span class="go">problems in 1 of 1 chains</span>
+</code></pre></div>
+<p>It also finds a stage entry removed other than by <code>honeyguide prune</code>, one added by hand or
+by a process without the chain, and a link that was changed or removed. A chain made with
+a key is checked with the same key, and only someone who has the key could rebuild it to
+hide an edit. A chain without a key can be rebuilt by anyone who can write to the
+database, and a chain cut short, with its head moved back, looks whole either way. Both
+show against heads kept outside the database. <code>honeyguide ledger head</code> prints where each
+chain ends:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a><span class="gp">$ </span>honeyguide<span class="w"> </span>ledger<span class="w"> </span>head
+<a id="__codelineno-23-2" name="__codelineno-23-2" href="#__codelineno-23-2"></a><span class="go">tenant  links  hash                                                              last link (UTC)</span>
+<a id="__codelineno-23-3" name="__codelineno-23-3" href="#__codelineno-23-3"></a><span class="go">acme    11     46eef39a735e9a00c013158284c7a3e871807625329b373e9bf9b2a2ccbad492  2026-12-20 04:57:10</span>
+</code></pre></div>
+<p>Keep its <code>--json</code> output on a schedule somewhere the database's administrators cannot
+change, such as a log service or write-once storage, appending to one file each time.
+<code>honeyguide ledger verify --heads FILE</code> then checks that every head in the file is still in
+its chain.</p>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>Options</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>honeyguide ledger verify</code></td>
+<td><code>--tenant</code> checks only that tenant's chain. <code>--heads</code> names a file of heads kept earlier. <code>--json</code> prints the reports, with every problem, as JSON.</td>
+</tr>
+<tr>
+<td><code>honeyguide ledger head</code></td>
+<td><code>--tenant</code>, <code>--json</code></td>
+</tr>
+</tbody>
+</table>
+<p>The chain covers the stage log, where every proposal, decision, approval, write and
+check is recorded, from the moment it was turned on; <code>verify</code> counts what came before.
+Each action's row in <code>hg_actions</code>, which says where it stands now, is not covered.</p>
 <h2 id="trace">honeyguide trace<a class="headerlink" href="#trace" title="Permanent link">&para;</a></h2>
 <p>A trace is the whole record of a run in one JSON file: every call with its input and
 its result, in order. <code>honeyguide trace export</code> writes it. The other trace commands read
 such files and need no database.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a><span class="gp">$ </span>honeyguide<span class="w"> </span>trace<span class="w"> </span><span class="nb">export</span><span class="w"> </span>run_01a289f9e33271f08e43fb7ee064eb5f<span class="w"> </span>--tenant<span class="w"> </span>acme<span class="w"> </span>-o<span class="w"> </span>L-1001.json
-<a id="__codelineno-21-2" name="__codelineno-21-2" href="#__codelineno-21-2"></a><span class="go">wrote L-1001.json: 12 calls of run run_01a289f9e33271f08e43fb7ee064eb5f</span>
-<a id="__codelineno-21-3" name="__codelineno-21-3" href="#__codelineno-21-3"></a>
-<a id="__codelineno-21-4" name="__codelineno-21-4" href="#__codelineno-21-4"></a><span class="gp">$ </span>honeyguide<span class="w"> </span>trace<span class="w"> </span>show<span class="w"> </span>L-1001.json
-<a id="__codelineno-21-5" name="__codelineno-21-5" href="#__codelineno-21-5"></a><span class="go">run run_01a289f9e33271f08e43fb7ee064eb5f: lead-assignment 1, completed</span>
-<a id="__codelineno-21-6" name="__codelineno-21-6" href="#__codelineno-21-6"></a><span class="go">12 calls, 4 model calls, 1 tool call, 2,176 tokens, $0.0062, 31 ms</span>
-<a id="__codelineno-21-7" name="__codelineno-21-7" href="#__codelineno-21-7"></a>
-<a id="__codelineno-21-8" name="__codelineno-21-8" href="#__codelineno-21-8"></a><span class="gp"> #  </span>node<span class="w">       </span>call<span class="w">                           </span>status<span class="w">     </span><span class="nb">time</span>
-<a id="__codelineno-21-9" name="__codelineno-21-9" href="#__codelineno-21-9"></a><span class="go"> 1  qualifier  retrieve memory                completed  1 ms</span>
-<a id="__codelineno-21-10" name="__codelineno-21-10" href="#__codelineno-21-10"></a><span class="go"> 2  qualifier  model lead_qualification       completed  1 ms  small · 459 tokens · $0.0001 · asks for company_profile</span>
-<a id="__codelineno-21-11" name="__codelineno-21-11" href="#__codelineno-21-11"></a><span class="go"> 3  qualifier  tool company_profile           completed  0 ms</span>
-<a id="__codelineno-21-12" name="__codelineno-21-12" href="#__codelineno-21-12"></a><span class="go"> 4  qualifier  model lead_qualification       completed  1 ms  small · 516 tokens · $0.0001 · asks for handoff_to_shortlist</span>
-<a id="__codelineno-21-13" name="__codelineno-21-13" href="#__codelineno-21-13"></a><span class="go"> 5  shortlist  action lead.set_qualification  completed  4 ms  succeeded</span>
-<a id="__codelineno-21-14" name="__codelineno-21-14" href="#__codelineno-21-14"></a><span class="go"> 6  shortlist  lookup crm:Lead                completed  0 ms</span>
-<a id="__codelineno-21-15" name="__codelineno-21-15" href="#__codelineno-21-15"></a><span class="go"> 7  shortlist  query crm:User                 completed  0 ms</span>
-<a id="__codelineno-21-16" name="__codelineno-21-16" href="#__codelineno-21-16"></a><span class="go"> 8  assigner   retrieve memory                completed  2 ms</span>
-<a id="__codelineno-21-17" name="__codelineno-21-17" href="#__codelineno-21-17"></a><span class="go"> 9  assigner   model lead_assignment          completed  1 ms  large · 577 tokens · $0.0031 · asks for propose_lead__assign_owner</span>
-<a id="__codelineno-21-18" name="__codelineno-21-18" href="#__codelineno-21-18"></a><span class="go">10  assigner   action lead.assign_owner       completed  5 ms  succeeded</span>
-<a id="__codelineno-21-19" name="__codelineno-21-19" href="#__codelineno-21-19"></a><span class="go">11  assigner   model lead_assignment          completed  1 ms  large · 624 tokens · $0.0029</span>
-<a id="__codelineno-21-20" name="__codelineno-21-20" href="#__codelineno-21-20"></a><span class="go">12  wrap_up    lookup crm:Lead                completed  0 ms</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a><span class="gp">$ </span>honeyguide<span class="w"> </span>trace<span class="w"> </span><span class="nb">export</span><span class="w"> </span>run_01a289f9e33271f08e43fb7ee064eb5f<span class="w"> </span>--tenant<span class="w"> </span>acme<span class="w"> </span>-o<span class="w"> </span>L-1001.json
+<a id="__codelineno-24-2" name="__codelineno-24-2" href="#__codelineno-24-2"></a><span class="go">wrote L-1001.json: 12 calls of run run_01a289f9e33271f08e43fb7ee064eb5f</span>
+<a id="__codelineno-24-3" name="__codelineno-24-3" href="#__codelineno-24-3"></a>
+<a id="__codelineno-24-4" name="__codelineno-24-4" href="#__codelineno-24-4"></a><span class="gp">$ </span>honeyguide<span class="w"> </span>trace<span class="w"> </span>show<span class="w"> </span>L-1001.json
+<a id="__codelineno-24-5" name="__codelineno-24-5" href="#__codelineno-24-5"></a><span class="go">run run_01a289f9e33271f08e43fb7ee064eb5f: lead-assignment 1, completed</span>
+<a id="__codelineno-24-6" name="__codelineno-24-6" href="#__codelineno-24-6"></a><span class="go">12 calls, 4 model calls, 1 tool call, 2,176 tokens, $0.0062, 31 ms</span>
+<a id="__codelineno-24-7" name="__codelineno-24-7" href="#__codelineno-24-7"></a>
+<a id="__codelineno-24-8" name="__codelineno-24-8" href="#__codelineno-24-8"></a><span class="gp"> #  </span>node<span class="w">       </span>call<span class="w">                           </span>status<span class="w">     </span><span class="nb">time</span>
+<a id="__codelineno-24-9" name="__codelineno-24-9" href="#__codelineno-24-9"></a><span class="go"> 1  qualifier  retrieve memory                completed  1 ms</span>
+<a id="__codelineno-24-10" name="__codelineno-24-10" href="#__codelineno-24-10"></a><span class="go"> 2  qualifier  model lead_qualification       completed  1 ms  small · 459 tokens · $0.0001 · asks for company_profile</span>
+<a id="__codelineno-24-11" name="__codelineno-24-11" href="#__codelineno-24-11"></a><span class="go"> 3  qualifier  tool company_profile           completed  0 ms</span>
+<a id="__codelineno-24-12" name="__codelineno-24-12" href="#__codelineno-24-12"></a><span class="go"> 4  qualifier  model lead_qualification       completed  1 ms  small · 516 tokens · $0.0001 · asks for handoff_to_shortlist</span>
+<a id="__codelineno-24-13" name="__codelineno-24-13" href="#__codelineno-24-13"></a><span class="go"> 5  shortlist  action lead.set_qualification  completed  4 ms  succeeded</span>
+<a id="__codelineno-24-14" name="__codelineno-24-14" href="#__codelineno-24-14"></a><span class="go"> 6  shortlist  lookup crm:Lead                completed  0 ms</span>
+<a id="__codelineno-24-15" name="__codelineno-24-15" href="#__codelineno-24-15"></a><span class="go"> 7  shortlist  query crm:User                 completed  0 ms</span>
+<a id="__codelineno-24-16" name="__codelineno-24-16" href="#__codelineno-24-16"></a><span class="go"> 8  assigner   retrieve memory                completed  2 ms</span>
+<a id="__codelineno-24-17" name="__codelineno-24-17" href="#__codelineno-24-17"></a><span class="go"> 9  assigner   model lead_assignment          completed  1 ms  large · 577 tokens · $0.0031 · asks for propose_lead__assign_owner</span>
+<a id="__codelineno-24-18" name="__codelineno-24-18" href="#__codelineno-24-18"></a><span class="go">10  assigner   action lead.assign_owner       completed  5 ms  succeeded</span>
+<a id="__codelineno-24-19" name="__codelineno-24-19" href="#__codelineno-24-19"></a><span class="go">11  assigner   model lead_assignment          completed  1 ms  large · 624 tokens · $0.0029</span>
+<a id="__codelineno-24-20" name="__codelineno-24-20" href="#__codelineno-24-20"></a><span class="go">12  wrap_up    lookup crm:Lead                completed  0 ms</span>
 </code></pre></div>
 <p><code>honeyguide trace diff</code> says where two runs first differ. The runs are compared call by
 call, in an order that does not depend on timing: by node, kind and name, then by input,
 then by how the call ended, then by its result. Like <code>diff</code>, the command ends with exit
 code 0 when the runs are the same and with 1 when they differ.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a><span class="gp">$ </span>honeyguide<span class="w"> </span>trace<span class="w"> </span>diff<span class="w"> </span>L-1001.json<span class="w"> </span>L-1005.json
-<a id="__codelineno-22-2" name="__codelineno-22-2" href="#__codelineno-22-2"></a><span class="go">The runs differ from call 1 (qualifier / memory): different input.</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a><span class="gp">$ </span>honeyguide<span class="w"> </span>trace<span class="w"> </span>diff<span class="w"> </span>L-1001.json<span class="w"> </span>L-1005.json
+<a id="__codelineno-25-2" name="__codelineno-25-2" href="#__codelineno-25-2"></a><span class="go">The runs differ from call 1 (qualifier / memory): different input.</span>
 </code></pre></div>
 <p><code>honeyguide trace view</code> writes one run as a page, and <code>honeyguide trace diff -o</code> writes
 the comparison of two as a page. A page stands alone: it loads nothing and runs no
 script. The <a href="../evals/#pages-to-look-at">evaluation guide</a> shows both.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a><span class="gp">$ </span>honeyguide<span class="w"> </span>trace<span class="w"> </span>view<span class="w"> </span>L-1001.json<span class="w"> </span>-o<span class="w"> </span>L-1001.html
-<a id="__codelineno-23-2" name="__codelineno-23-2" href="#__codelineno-23-2"></a><span class="go">wrote L-1001.html</span>
-<a id="__codelineno-23-3" name="__codelineno-23-3" href="#__codelineno-23-3"></a>
-<a id="__codelineno-23-4" name="__codelineno-23-4" href="#__codelineno-23-4"></a><span class="gp">$ </span>honeyguide<span class="w"> </span>trace<span class="w"> </span>diff<span class="w"> </span>L-1001.json<span class="w"> </span>L-1005.json<span class="w"> </span>-o<span class="w"> </span>diff.html<span class="w"> </span>--left-name<span class="w"> </span>L-1001<span class="w"> </span>--right-name<span class="w"> </span>L-1005
-<a id="__codelineno-23-5" name="__codelineno-23-5" href="#__codelineno-23-5"></a><span class="go">The runs differ from call 1 (qualifier / memory): different input.</span>
-<a id="__codelineno-23-6" name="__codelineno-23-6" href="#__codelineno-23-6"></a><span class="go">wrote diff.html</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-26-1" name="__codelineno-26-1" href="#__codelineno-26-1"></a><span class="gp">$ </span>honeyguide<span class="w"> </span>trace<span class="w"> </span>view<span class="w"> </span>L-1001.json<span class="w"> </span>-o<span class="w"> </span>L-1001.html
+<a id="__codelineno-26-2" name="__codelineno-26-2" href="#__codelineno-26-2"></a><span class="go">wrote L-1001.html</span>
+<a id="__codelineno-26-3" name="__codelineno-26-3" href="#__codelineno-26-3"></a>
+<a id="__codelineno-26-4" name="__codelineno-26-4" href="#__codelineno-26-4"></a><span class="gp">$ </span>honeyguide<span class="w"> </span>trace<span class="w"> </span>diff<span class="w"> </span>L-1001.json<span class="w"> </span>L-1005.json<span class="w"> </span>-o<span class="w"> </span>diff.html<span class="w"> </span>--left-name<span class="w"> </span>L-1001<span class="w"> </span>--right-name<span class="w"> </span>L-1005
+<a id="__codelineno-26-5" name="__codelineno-26-5" href="#__codelineno-26-5"></a><span class="go">The runs differ from call 1 (qualifier / memory): different input.</span>
+<a id="__codelineno-26-6" name="__codelineno-26-6" href="#__codelineno-26-6"></a><span class="go">wrote diff.html</span>
 </code></pre></div>
 <table>
 <thead>
@@ -4366,8 +4443,8 @@ answered. <code>--redact</code> masks passwords, keys and tokens: values under k
 <code>password</code>, <code>token</code> and <code>api_key</code>, and text that looks like a credential. <code>--pii</code> also
 masks e-mail addresses, phone numbers and US social security numbers.
 <code>honeyguide trace redact</code> writes a masked copy of a trace file.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a><span class="gp">$ </span>honeyguide<span class="w"> </span>trace<span class="w"> </span>redact<span class="w"> </span>L-1001.json<span class="w"> </span>-o<span class="w"> </span>L-1001.safe.json<span class="w"> </span>--pii
-<a id="__codelineno-24-2" name="__codelineno-24-2" href="#__codelineno-24-2"></a><span class="go">wrote L-1001.safe.json</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-27-1" name="__codelineno-27-1" href="#__codelineno-27-1"></a><span class="gp">$ </span>honeyguide<span class="w"> </span>trace<span class="w"> </span>redact<span class="w"> </span>L-1001.json<span class="w"> </span>-o<span class="w"> </span>L-1001.safe.json<span class="w"> </span>--pii
+<a id="__codelineno-27-2" name="__codelineno-27-2" href="#__codelineno-27-2"></a><span class="go">wrote L-1001.safe.json</span>
 </code></pre></div>
 <p>Masking finds what follows a known pattern and nothing else. Read a trace before it goes
 into a repository or leaves your hands.</p>
@@ -4376,19 +4453,19 @@ into a repository or leaves your hands.</p>
 The source is the id of a run in the database, or a trace file such as one kept in the
 repository as a regression test. With a file and no database, the replay runs in a
 database in memory.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a><span class="gp">$ </span>honeyguide<span class="w"> </span>replay<span class="w"> </span>L-1001.json
-<a id="__codelineno-25-2" name="__codelineno-25-2" href="#__codelineno-25-2"></a><span class="go">replayed run run_01a289f9e33271f08e43fb7ee064eb5f as run_01a289fa18e37cac92e882613bad8d6c: completed</span>
-<a id="__codelineno-25-3" name="__codelineno-25-3" href="#__codelineno-25-3"></a><span class="go">  12 calls answered from the recording, 0 made live</span>
-<a id="__codelineno-25-4" name="__codelineno-25-4" href="#__codelineno-25-4"></a><span class="go">  same path and same results as the recording</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-28-1" name="__codelineno-28-1" href="#__codelineno-28-1"></a><span class="gp">$ </span>honeyguide<span class="w"> </span>replay<span class="w"> </span>L-1001.json
+<a id="__codelineno-28-2" name="__codelineno-28-2" href="#__codelineno-28-2"></a><span class="go">replayed run run_01a289f9e33271f08e43fb7ee064eb5f as run_01a289fa18e37cac92e882613bad8d6c: completed</span>
+<a id="__codelineno-28-3" name="__codelineno-28-3" href="#__codelineno-28-3"></a><span class="go">  12 calls answered from the recording, 0 made live</span>
+<a id="__codelineno-28-4" name="__codelineno-28-4" href="#__codelineno-28-4"></a><span class="go">  same path and same results as the recording</span>
 </code></pre></div>
 <p>In the <code>recorded</code> mode, which is the default, every call is answered from the recording.
 Nothing reaches a model, a tool or a system of record. What is checked is your code: it
 has to make the same calls with the same inputs. A call that the recording does not hold
 ends the replayed run as failed, and the command says where the two runs part:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-26-1" name="__codelineno-26-1" href="#__codelineno-26-1"></a><span class="gp">$ </span>honeyguide<span class="w"> </span>replay<span class="w"> </span>L-1001.changed.json
-<a id="__codelineno-26-2" name="__codelineno-26-2" href="#__codelineno-26-2"></a><span class="go">replayed run run_01a289f9e33271f08e43fb7ee064eb5f as run_01a289fdf6b879bb8c0bb3f72c2ac27d: failed</span>
-<a id="__codelineno-26-3" name="__codelineno-26-3" href="#__codelineno-26-3"></a><span class="go">  3 calls answered from the recording, 0 made live</span>
-<a id="__codelineno-26-4" name="__codelineno-26-4" href="#__codelineno-26-4"></a><span class="go">  The runs differ from call 4 (qualifier / lead_qualification): only in the recording.</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-29-1" name="__codelineno-29-1" href="#__codelineno-29-1"></a><span class="gp">$ </span>honeyguide<span class="w"> </span>replay<span class="w"> </span>L-1001.changed.json
+<a id="__codelineno-29-2" name="__codelineno-29-2" href="#__codelineno-29-2"></a><span class="go">replayed run run_01a289f9e33271f08e43fb7ee064eb5f as run_01a289fdf6b879bb8c0bb3f72c2ac27d: failed</span>
+<a id="__codelineno-29-3" name="__codelineno-29-3" href="#__codelineno-29-3"></a><span class="go">  3 calls answered from the recording, 0 made live</span>
+<a id="__codelineno-29-4" name="__codelineno-29-4" href="#__codelineno-29-4"></a><span class="go">  The runs differ from call 4 (qualifier / lead_qualification): only in the recording.</span>
 </code></pre></div>
 <p>In the <code>evidence</code> mode the tools, look-ups and retrievals are answered from the
 recording, and the models are asked again. The writes are proposed again as well: a
@@ -4396,10 +4473,10 @@ write to a simulated connector is made, and a write to any other connector is re
 and not made. So this mode belongs on a test database that holds the records as they
 were before the recorded run. Here it ran on the database that already held the result
 of the first run, and the first write came out differently:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-27-1" name="__codelineno-27-1" href="#__codelineno-27-1"></a><span class="gp">$ </span>honeyguide<span class="w"> </span>replay<span class="w"> </span>L-1001.json<span class="w"> </span>--mode<span class="w"> </span>evidence
-<a id="__codelineno-27-2" name="__codelineno-27-2" href="#__codelineno-27-2"></a><span class="go">replayed run run_01a289f9e33271f08e43fb7ee064eb5f as run_01a289fa1af67a23ab77d6f4ce5de78a: completed</span>
-<a id="__codelineno-27-3" name="__codelineno-27-3" href="#__codelineno-27-3"></a><span class="go">  6 calls answered from the recording, 6 made live</span>
-<a id="__codelineno-27-4" name="__codelineno-27-4" href="#__codelineno-27-4"></a><span class="go">  The runs differ from call 5 (shortlist / lead.set_qualification): different result.</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-30-1" name="__codelineno-30-1" href="#__codelineno-30-1"></a><span class="gp">$ </span>honeyguide<span class="w"> </span>replay<span class="w"> </span>L-1001.json<span class="w"> </span>--mode<span class="w"> </span>evidence
+<a id="__codelineno-30-2" name="__codelineno-30-2" href="#__codelineno-30-2"></a><span class="go">replayed run run_01a289f9e33271f08e43fb7ee064eb5f as run_01a289fa1af67a23ab77d6f4ce5de78a: completed</span>
+<a id="__codelineno-30-3" name="__codelineno-30-3" href="#__codelineno-30-3"></a><span class="go">  6 calls answered from the recording, 6 made live</span>
+<a id="__codelineno-30-4" name="__codelineno-30-4" href="#__codelineno-30-4"></a><span class="go">  The runs differ from call 5 (shortlist / lead.set_qualification): different result.</span>
 </code></pre></div>
 <table>
 <thead>
@@ -4669,17 +4746,19 @@ the suite or in an option ends it with 2.</p>
 is needed. It deletes runs that ended before the time <code>--older-than</code> gives, each with its
 whole journal and its signals, and the records of webhook and Slack deliveries made before
 then. Without <code>--yes</code> it shows what it would delete and asks first.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-28-1" name="__codelineno-28-1" href="#__codelineno-28-1"></a><span class="gp">$ </span>honeyguide<span class="w"> </span>prune<span class="w"> </span>--older-than<span class="w"> </span>180d<span class="w"> </span>--actions-older-than<span class="w"> </span>730d
-<a id="__codelineno-28-2" name="__codelineno-28-2" href="#__codelineno-28-2"></a><span class="go">would delete:</span>
-<a id="__codelineno-28-3" name="__codelineno-28-3" href="#__codelineno-28-3"></a><span class="go">  runs        1 that ended before 2026-06-23 01:51:30 UTC, with 63 journal entries and 0 signals; 1 kept for the legal_hold tag</span>
-<a id="__codelineno-28-4" name="__codelineno-28-4" href="#__codelineno-28-4"></a><span class="go">  actions     2 that finished before 2024-12-20 01:51:30 UTC, with 18 stage entries and 0 approval requests; 2 kept for the legal_hold tag of their run</span>
-<a id="__codelineno-28-5" name="__codelineno-28-5" href="#__codelineno-28-5"></a><span class="go">Delete them? [y/N]:</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-31-1" name="__codelineno-31-1" href="#__codelineno-31-1"></a><span class="gp">$ </span>honeyguide<span class="w"> </span>prune<span class="w"> </span>--older-than<span class="w"> </span>180d<span class="w"> </span>--actions-older-than<span class="w"> </span>730d
+<a id="__codelineno-31-2" name="__codelineno-31-2" href="#__codelineno-31-2"></a><span class="go">would delete:</span>
+<a id="__codelineno-31-3" name="__codelineno-31-3" href="#__codelineno-31-3"></a><span class="go">  runs        1 that ended before 2026-06-23 01:51:30 UTC, with 63 journal entries and 0 signals; 1 kept for the legal_hold tag</span>
+<a id="__codelineno-31-4" name="__codelineno-31-4" href="#__codelineno-31-4"></a><span class="go">  actions     2 that finished before 2024-12-20 01:51:30 UTC, with 18 stage entries and 0 approval requests; 2 kept for the legal_hold tag of their run</span>
+<a id="__codelineno-31-5" name="__codelineno-31-5" href="#__codelineno-31-5"></a><span class="go">Delete them? [y/N]:</span>
 </code></pre></div>
 <p>A run that has not ended is never deleted, however old. Nor is a run tagged <code>legal_hold</code>
 (<code>honeyguide run --tag legal_hold=case-7</code>), or the writes it made. The action plane's
 ledger, the record of what was written to other systems and who allowed it, is pruned only
 when <code>--actions-older-than</code> asks, usually after a longer time, and an action that ended
-needing a person stays until someone records what they found. From Python,
+needing a person stays until someone records what they found. With the
+<a href="#ledger">ledger's hash chain</a> on, a prune adds a link that names the actions it removed,
+so it needs the same <code>HONEYGUIDE_LEDGER_KEY</code> as the processes that write. From Python,
 <code>runtime.prune(...)</code> and <code>plane.prune(...)</code> do the same.</p>
 <table>
 <thead>

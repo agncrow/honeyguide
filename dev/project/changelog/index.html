@@ -2801,6 +2801,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#a-ledger-that-shows-changes-made-afterwards" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A ledger that shows changes made afterwards
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#answer-checks" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3448,6 +3459,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#a-ledger-that-shows-changes-made-afterwards" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A ledger that shows changes made afterwards
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#answer-checks" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3866,6 +3888,25 @@ interfaces.</p>
 <li>A plain node that runs out of time cannot be stopped; its next call to the context
   raises <code>asyncio.CancelledError</code>, and nothing it does after the timeout is journaled.</li>
 <li>Test a plain node with <code>SyncContext(LocalContext(...))</code>.</li>
+</ul>
+<h3 id="a-ledger-that-shows-changes-made-afterwards">A ledger that shows changes made afterwards<a class="headerlink" href="#a-ledger-that-shows-changes-made-afterwards" title="Permanent link">&para;</a></h3>
+<ul>
+<li>With <code>HONEYGUIDE_LEDGER_KEY</code> in every process that writes actions, each stage entry of
+  the action ledger is linked into its tenant's hash chain (HMAC-SHA256 with that key) in
+  the same transaction. <code>HONEYGUIDE_LEDGER_CHAIN=on</code> makes a chain without a key, and
+  <code>ActionPlane(ledger_chain=LedgerChain(...))</code> sets it from code. The chain is off until
+  one of them turns it on.</li>
+<li><code>honeyguide ledger verify</code>, and <code>Ledger.verify()</code>, finds a stage entry or a link that
+  was changed, removed other than by a prune, or added by hand or by a process without
+  the chain, and exits with 1. <code>honeyguide ledger head</code> prints where each chain ends:
+  kept outside the database, those heads let <code>verify --heads FILE</code> find a chain that was
+  rebuilt or cut short since.</li>
+<li>A prune adds a link that names the actions it removed. A process without the chain
+  refuses to prune a tenant that has one, and a process with another key cannot add to
+  a chain, so its writes fail.</li>
+<li>Run <code>honeyguide db migrate</code>: it adds the chain's two tables. In a benchmark on a local
+  Postgres the chain added about 0.35 ms per stage entry, or 3 ms to a write of nine
+  entries.</li>
 </ul>
 <h3 id="answer-checks">Answer checks<a class="headerlink" href="#answer-checks" title="Permanent link">&para;</a></h3>
 <ul>
