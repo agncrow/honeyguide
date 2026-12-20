@@ -2801,6 +2801,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#workflows-as-tools-of-the-mcp-proxy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Workflows as tools of the MCP proxy
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#a-ledger-that-shows-changes-made-afterwards" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3459,6 +3470,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#workflows-as-tools-of-the-mcp-proxy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Workflows as tools of the MCP proxy
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#a-ledger-that-shows-changes-made-afterwards" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3888,6 +3910,21 @@ interfaces.</p>
 <li>A plain node that runs out of time cannot be stopped; its next call to the context
   raises <code>asyncio.CancelledError</code>, and nothing it does after the timeout is journaled.</li>
 <li>Test a plain node with <code>SyncContext(LocalContext(...))</code>.</li>
+</ul>
+<h3 id="workflows-as-tools-of-the-mcp-proxy">Workflows as tools of the MCP proxy<a class="headerlink" href="#workflows-as-tools-of-the-mcp-proxy" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>MCPProxy(app=build_app, workflows=[...])</code> offers workflows of your application to MCP
+  clients as tools, beside the tools of MCP servers or on their own. A call starts a
+  durable run for the caller and answers with the run's result when it ends within
+  <code>wait</code> seconds; otherwise with its run id, and the new <code>honeyguide_run_status</code> tool
+  tells the client later how it ended. The same call within <code>repeat_window</code> is the same
+  run, unless that run failed, stopped or was cancelled.</li>
+<li><code>WorkflowTool(workflow, name=, description=, fields=, version=)</code> names the tool and
+  the state fields a client may give, so that a client's model does not fill in fields
+  the workflow sets itself.</li>
+<li>The proxy executes the runs in its own process; <code>worker=False</code> leaves them to workers
+  of your own. <code>honeyguide mcp-proxy</code> serves such a proxy as it serves any other.</li>
+<li><code>Runtime.find(idempotency_key)</code> returns the run that was started with a key.</li>
 </ul>
 <h3 id="a-ledger-that-shows-changes-made-afterwards">A ledger that shows changes made afterwards<a class="headerlink" href="#a-ledger-that-shows-changes-made-afterwards" title="Permanent link">&para;</a></h3>
 <ul>

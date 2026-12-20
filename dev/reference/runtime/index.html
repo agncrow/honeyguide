@@ -2581,6 +2581,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#honeyguide.runtime.runtime.Runtime.find" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        find
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#honeyguide.runtime.runtime.Runtime.get" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3852,6 +3863,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#honeyguide.runtime.runtime.Runtime.find" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        find
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#honeyguide.runtime.runtime.Runtime.get" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4774,6 +4796,32 @@ tenant <code>default</code>, acting as the service principal <code>system</code>
 for the same tenant returns the run that already exists.</p>
 <p><code>input_trust</code> labels the input for provenance tracking. Pass <code>"external"</code> when
 the input was written outside the tenant (a web form, an inbound email).</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="honeyguide.runtime.runtime.Runtime.find" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">find</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-async"><code>async</code></small>
+  </span>
+
+<a href="#honeyguide.runtime.runtime.Runtime.find" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">find</span><span class="p">(</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">idempotency_key</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">scope</span><span class="p">:</span> <span class="n">Scope</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">RunRecord</span> <span class="o">|</span> <span class="kc">None</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The run that was started with this idempotency key for the scope's tenant, or <code>None</code>.</p>
 
 
     </div>
