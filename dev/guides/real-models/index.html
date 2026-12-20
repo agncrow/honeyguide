@@ -16,7 +16,7 @@
         <link rel="prev" href="../testing/">
       
       
-        <link rel="next" href="../debugging/">
+        <link rel="next" href="../server/">
       
       
         
@@ -1013,6 +1013,10 @@
       
         
       
+        
+      
+        
+      
     
     
     
@@ -1132,6 +1136,34 @@
     
   
     Safe actions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MCP servers and clients
   
 
     
@@ -1346,6 +1378,28 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#claude-on-a-cloud-platform" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Claude on Amazon Bedrock and Vertex AI
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#gemini" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Gemini
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#openai" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1482,6 +1536,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../server/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    HTTP API and approvals
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../debugging/" class="md-nav__link">
         
   
@@ -1549,6 +1631,8 @@
       
         
           
+        
+      
         
       
         
@@ -1764,6 +1848,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../architecture/compliance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Security and compliance mapping
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../architecture/trade-offs/" class="md-nav__link">
         
   
@@ -1803,6 +1915,10 @@
       
         
           
+        
+      
+        
+      
         
       
         
@@ -2032,6 +2148,62 @@
     
   
     Evaluation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MCP
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/server/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    HTTP API
   
 
     
@@ -3088,6 +3260,28 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#claude-on-a-cloud-platform" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Claude on Amazon Bedrock and Vertex AI
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#gemini" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Gemini
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#openai" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3287,13 +3481,17 @@
 <h1 id="model-providers">Model providers<a class="headerlink" href="#model-providers" title="Permanent link">&para;</a></h1>
 <p>The examples in this documentation use scripted models, so they run without a key and
 print the same every time. This page connects agents and workflows to real models,
-provider by provider: Claude, OpenAI, other servers that speak the OpenAI chat format,
-a model on your own machine, and an adapter of your own.</p>
+provider by provider: Claude, on the Claude API or on Amazon Bedrock and Vertex AI;
+OpenAI; Gemini; other servers that speak the OpenAI chat format; a model on your own
+machine; and an adapter of your own.</p>
 <div class="admonition warning">
 <p class="admonition-title">How the adapters are tested</p>
 <p>The adapters for Claude and for OpenAI-compatible servers are tested against recorded
-HTTP exchanges, through the real client libraries. They are not run against the live
-services in this project's CI. The scripts here and on
+HTTP exchanges, through the real client libraries, on every commit. A separate set of
+live tests in <code>tests/live</code> calls the Claude API, OpenAI, Gemini and Claude in Amazon
+Bedrock with a few short requests. It runs every night in the repository's Live APIs
+workflow, for each provider whose key is set as a secret there, and is skipped
+anywhere else. Claude on Vertex AI has no live test. The scripts here and on
 <a href="../../getting-started/first-agent/">First agent</a> run in CI without a key:
 <code>real_model.py</code> builds its router and sends nothing, and the first-agent scripts run
 with a scripted model in place of the provider. Try your set-up with a few calls
@@ -3425,8 +3623,81 @@ the script below, when it finds <code>ANTHROPIC_API_KEY</code>:</p>
 <p><code>forced_tool_choice=False</code> tells the router that the model rejects a request that forces
 a tool call. The adapter's settings, such as effort, thinking, prompt caching and
 fallbacks when the model declines a request, are in
-<a href="../routing/#claude">Model routing</a>. To reach Claude on a cloud platform, build that
-platform's async client from the <code>anthropic</code> package and pass it as <code>client=</code>.</p>
+<a href="../routing/#claude">Model routing</a>.</p>
+<h2 id="claude-on-a-cloud-platform">Claude on Amazon Bedrock and Vertex AI<a class="headerlink" href="#claude-on-a-cloud-platform" title="Permanent link">&para;</a></h2>
+<p>The same adapter reaches Claude through a cloud platform, with the platform's own
+credentials and bill. Name the platform:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">honeyguide.routing</span><span class="w"> </span><span class="kn">import</span> <span class="n">AnthropicProvider</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="n">bedrock</span> <span class="o">=</span> <span class="n">AnthropicProvider</span><span class="p">(</span><span class="s2">"bedrock"</span><span class="p">,</span> <span class="n">platform</span><span class="o">=</span><span class="s2">"bedrock"</span><span class="p">,</span> <span class="n">region</span><span class="o">=</span><span class="s2">"us-east-1"</span><span class="p">)</span>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="n">vertex</span> <span class="o">=</span> <span class="n">AnthropicProvider</span><span class="p">(</span><span class="s2">"vertex"</span><span class="p">,</span> <span class="n">platform</span><span class="o">=</span><span class="s2">"vertex"</span><span class="p">,</span> <span class="n">region</span><span class="o">=</span><span class="s2">"global"</span><span class="p">,</span> <span class="n">project_id</span><span class="o">=</span><span class="s2">"my-project"</span><span class="p">)</span>
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th><code>platform</code></th>
+<th>What it reaches</th>
+<th>Credentials</th>
+<th>Model names</th>
+<th>Extra</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>"bedrock"</code></td>
+<td>Claude in Amazon Bedrock, through the Messages API</td>
+<td>AWS credentials from the usual chain (environment, profile, role), or an Amazon Bedrock API key in <code>api_key</code> or <code>AWS_BEARER_TOKEN_BEDROCK</code></td>
+<td>With an <code>anthropic.</code> prefix</td>
+<td><code>bedrock</code></td>
+</tr>
+<tr>
+<td><code>"bedrock-runtime"</code></td>
+<td>Amazon Bedrock's InvokeModel endpoint, for models Bedrock serves only there</td>
+<td>The same</td>
+<td>Inference profile IDs, such as <code>global.anthropic.</code> and the model's name, or their ARNs</td>
+<td><code>bedrock</code></td>
+</tr>
+<tr>
+<td><code>"vertex"</code></td>
+<td>Claude on Vertex AI</td>
+<td>Google's Application Default Credentials; <code>project_id</code> names the project</td>
+<td>As Vertex AI lists them</td>
+<td><code>vertex</code></td>
+</tr>
+</tbody>
+</table>
+<p><code>region</code> falls back to <code>AWS_REGION</code> on Bedrock and to <code>CLOUD_ML_REGION</code> on Vertex AI.
+<code>pip install "honeyguide[bedrock]"</code> or <code>"honeyguide[vertex]"</code> installs the <code>anthropic</code>
+client library with what the platform's client needs. A client you built yourself from
+the <code>anthropic</code> package can still be passed as <code>client=</code>; the adapter recognises its
+platform by its class.</p>
+<p>Some things the Claude API has are missing on these platforms, and the adapter says so
+rather than sending a request that cannot work:</p>
+<ul>
+<li><strong>No server-side fallbacks.</strong> <code>refusal_fallbacks</code> and <code>inference_geo</code> are refused. With
+  <code>on_refusal="fallback"</code> in the routing policy, the router tries the next model in your
+  catalog when one declines.</li>
+<li><strong>No Models API.</strong> <code>health()</code> asks nothing and the catalog cannot be filled in from the
+  platform, so write each entry in full, with its context window, its output limit and the
+  platform's price.</li>
+<li><strong>Eager tool input streaming is off</strong> unless a model's options turn it on, since not
+  every platform accepts the field.</li>
+<li><strong>On InvokeModel</strong>, prompt caching marks the end of the conversation, because that
+  endpoint does not take automatic caching.</li>
+</ul>
+<h2 id="gemini">Gemini<a class="headerlink" href="#gemini" title="Permanent link">&para;</a></h2>
+<p>Gemini is reached through its OpenAI-compatible endpoint, which <code>GEMINI_BASE_URL</code> holds,
+with a Gemini API key:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">honeyguide.routing</span><span class="w"> </span><span class="kn">import</span> <span class="n">GEMINI_BASE_URL</span><span class="p">,</span> <span class="n">OpenAICompatibleProvider</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="n">gemini</span> <span class="o">=</span> <span class="n">OpenAICompatibleProvider</span><span class="p">(</span><span class="s2">"gemini"</span><span class="p">,</span> <span class="n">base_url</span><span class="o">=</span><span class="n">GEMINI_BASE_URL</span><span class="p">,</span> <span class="n">api_key_env</span><span class="o">=</span><span class="s2">"GEMINI_API_KEY"</span><span class="p">)</span>
+</code></pre></div>
+<p>Give the model's catalog entry <code>options={"reasoning_effort": "low"}</code> to set how hard it
+thinks; the values a model accepts are Google's. Gemini attaches a reasoning signature to
+each tool call and refuses the next turn without it. The adapter keeps such fields with
+the answer and sends them back when the conversation goes on with the same provider and
+model, so an agent's tool loop works without anything from you. The endpoint is marked
+beta by Google.</p>
 <h2 id="openai">OpenAI<a class="headerlink" href="#openai" title="Permanent link">&para;</a></h2>
 <p><strong>By name.</strong> <code>model="openai:&lt;model&gt;"</code> calls OpenAI's Chat Completions API with the key in
 <code>OPENAI_API_KEY</code>. No extra is needed.
@@ -3457,57 +3728,57 @@ exceptions tell the router what to do after a failure.</p>
 <h2 id="try-a-provider-with-one-script">Try a provider with one script<a class="headerlink" href="#try-a-provider-with-one-script" title="Permanent link">&para;</a></h2>
 <p><code>examples/routing/real_model.py</code> runs a small workflow on a real model. Without <code>--live</code>
 it sends nothing: it builds the router and prints where the agent's call would go:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>examples/routing/real_model.py
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>examples/routing/real_model.py
 </code></pre></div>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>plan only: nothing is sent. Add --live to call the model.
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>providers: ['anthropic']
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>models: ['claude = claude-opus-5-5']
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>the agent's call would go to: ['claude']
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>plan only: nothing is sent. Add --live to call the model.
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>providers: ['anthropic']
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>models: ['claude = claude-opus-5-5']
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>the agent's call would go to: ['claude']
 </code></pre></div>
 <p>The workflow does not change. The router is passed to the runtime:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="n">router</span> <span class="o">=</span> <span class="n">build_router</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="p">)</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="n">runtime</span> <span class="o">=</span> <span class="k">await</span> <span class="n">Runtime</span><span class="o">.</span><span class="n">open</span><span class="p">(</span><span class="n">database_url</span><span class="p">,</span> <span class="n">model</span><span class="o">=</span><span class="n">router</span><span class="p">)</span>  <span class="c1"># the router is the model gateway</span>
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="k">await</span> <span class="n">runtime</span><span class="o">.</span><span class="n">migrate</span><span class="p">()</span>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="n">runtime</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">build_graph</span><span class="p">())</span>
-<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>
-<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="n">run</span> <span class="o">=</span> <span class="k">await</span> <span class="n">runtime</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="s2">"ask"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"question"</span><span class="p">:</span> <span class="s2">"What is a honeyguide?"</span><span class="p">},</span> <span class="n">scope</span><span class="o">=</span><span class="n">SCOPE</span><span class="p">)</span>
-<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="n">trace</span> <span class="o">=</span> <span class="k">await</span> <span class="n">runtime</span><span class="o">.</span><span class="n">trace</span><span class="p">(</span><span class="n">run</span><span class="o">.</span><span class="n">run_id</span><span class="p">)</span>
-<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"status: </span><span class="si">{</span><span class="n">run</span><span class="o">.</span><span class="n">status</span><span class="o">.</span><span class="n">value</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-<a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="k">for</span> <span class="n">event</span> <span class="ow">in</span> <span class="n">trace</span><span class="o">.</span><span class="n">events_of</span><span class="p">(</span><span class="n">EventType</span><span class="o">.</span><span class="n">CALL_RETRY</span><span class="p">):</span>
-<a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a>    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"attempt </span><span class="si">{</span><span class="n">event</span><span class="o">.</span><span class="n">payload</span><span class="p">[</span><span class="s1">'attempt'</span><span class="p">]</span><span class="si">}</span><span class="s2"> failed: </span><span class="si">{</span><span class="n">event</span><span class="o">.</span><span class="n">payload</span><span class="p">[</span><span class="s1">'error'</span><span class="p">][</span><span class="s1">'message'</span><span class="p">]</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-<a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a><span class="k">if</span> <span class="n">run</span><span class="o">.</span><span class="n">status</span> <span class="ow">is</span> <span class="n">RunStatus</span><span class="o">.</span><span class="n">WAITING</span><span class="p">:</span>
-<a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a>    <span class="nb">print</span><span class="p">(</span><span class="s2">"the run is parked until its next attempt, and a worker would continue it"</span><span class="p">)</span>
-<a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a><span class="k">elif</span> <span class="n">run</span><span class="o">.</span><span class="n">error</span><span class="p">:</span>
-<a id="__codelineno-3-14" name="__codelineno-3-14" href="#__codelineno-3-14"></a>    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"error: </span><span class="si">{</span><span class="n">run</span><span class="o">.</span><span class="n">error</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'type'</span><span class="p">)</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">run</span><span class="o">.</span><span class="n">error</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'message'</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-<a id="__codelineno-3-15" name="__codelineno-3-15" href="#__codelineno-3-15"></a><span class="k">else</span><span class="p">:</span>
-<a id="__codelineno-3-16" name="__codelineno-3-16" href="#__codelineno-3-16"></a>    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"answer: </span><span class="si">{</span><span class="p">(</span><span class="n">run</span><span class="o">.</span><span class="n">result</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'answer'</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-<a id="__codelineno-3-17" name="__codelineno-3-17" href="#__codelineno-3-17"></a>
-<a id="__codelineno-3-18" name="__codelineno-3-18" href="#__codelineno-3-18"></a><span class="k">for</span> <span class="n">call</span> <span class="ow">in</span> <span class="n">trace</span><span class="o">.</span><span class="n">model_calls</span><span class="p">():</span>
-<a id="__codelineno-3-19" name="__codelineno-3-19" href="#__codelineno-3-19"></a>    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">call</span><span class="o">.</span><span class="n">output</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
-<a id="__codelineno-3-20" name="__codelineno-3-20" href="#__codelineno-3-20"></a>        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"answered by: </span><span class="si">{</span><span class="n">call</span><span class="o">.</span><span class="n">output</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'model'</span><span class="p">)</span><span class="si">}</span><span class="s2"> at </span><span class="si">{</span><span class="n">call</span><span class="o">.</span><span class="n">output</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'provider'</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-<a id="__codelineno-3-21" name="__codelineno-3-21" href="#__codelineno-3-21"></a><span class="n">usage</span> <span class="o">=</span> <span class="n">trace</span><span class="o">.</span><span class="n">usage</span><span class="p">()</span>
-<a id="__codelineno-3-22" name="__codelineno-3-22" href="#__codelineno-3-22"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"usage: </span><span class="si">{</span><span class="n">usage</span><span class="o">.</span><span class="n">model_calls</span><span class="si">}</span><span class="s2"> model call, </span><span class="si">{</span><span class="n">usage</span><span class="o">.</span><span class="n">tokens</span><span class="si">}</span><span class="s2"> tokens, $</span><span class="si">{</span><span class="n">usage</span><span class="o">.</span><span class="n">cost_usd</span><span class="si">:</span><span class="s2">.4f</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="n">router</span> <span class="o">=</span> <span class="n">build_router</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="p">)</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="n">runtime</span> <span class="o">=</span> <span class="k">await</span> <span class="n">Runtime</span><span class="o">.</span><span class="n">open</span><span class="p">(</span><span class="n">database_url</span><span class="p">,</span> <span class="n">model</span><span class="o">=</span><span class="n">router</span><span class="p">)</span>  <span class="c1"># the router is the model gateway</span>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="k">await</span> <span class="n">runtime</span><span class="o">.</span><span class="n">migrate</span><span class="p">()</span>
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="n">runtime</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">build_graph</span><span class="p">())</span>
+<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a>
+<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="n">run</span> <span class="o">=</span> <span class="k">await</span> <span class="n">runtime</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="s2">"ask"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"question"</span><span class="p">:</span> <span class="s2">"What is a honeyguide?"</span><span class="p">},</span> <span class="n">scope</span><span class="o">=</span><span class="n">SCOPE</span><span class="p">)</span>
+<a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a><span class="n">trace</span> <span class="o">=</span> <span class="k">await</span> <span class="n">runtime</span><span class="o">.</span><span class="n">trace</span><span class="p">(</span><span class="n">run</span><span class="o">.</span><span class="n">run_id</span><span class="p">)</span>
+<a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"status: </span><span class="si">{</span><span class="n">run</span><span class="o">.</span><span class="n">status</span><span class="o">.</span><span class="n">value</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+<a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a><span class="k">for</span> <span class="n">event</span> <span class="ow">in</span> <span class="n">trace</span><span class="o">.</span><span class="n">events_of</span><span class="p">(</span><span class="n">EventType</span><span class="o">.</span><span class="n">CALL_RETRY</span><span class="p">):</span>
+<a id="__codelineno-5-10" name="__codelineno-5-10" href="#__codelineno-5-10"></a>    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"attempt </span><span class="si">{</span><span class="n">event</span><span class="o">.</span><span class="n">payload</span><span class="p">[</span><span class="s1">'attempt'</span><span class="p">]</span><span class="si">}</span><span class="s2"> failed: </span><span class="si">{</span><span class="n">event</span><span class="o">.</span><span class="n">payload</span><span class="p">[</span><span class="s1">'error'</span><span class="p">][</span><span class="s1">'message'</span><span class="p">]</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+<a id="__codelineno-5-11" name="__codelineno-5-11" href="#__codelineno-5-11"></a><span class="k">if</span> <span class="n">run</span><span class="o">.</span><span class="n">status</span> <span class="ow">is</span> <span class="n">RunStatus</span><span class="o">.</span><span class="n">WAITING</span><span class="p">:</span>
+<a id="__codelineno-5-12" name="__codelineno-5-12" href="#__codelineno-5-12"></a>    <span class="nb">print</span><span class="p">(</span><span class="s2">"the run is parked until its next attempt, and a worker would continue it"</span><span class="p">)</span>
+<a id="__codelineno-5-13" name="__codelineno-5-13" href="#__codelineno-5-13"></a><span class="k">elif</span> <span class="n">run</span><span class="o">.</span><span class="n">error</span><span class="p">:</span>
+<a id="__codelineno-5-14" name="__codelineno-5-14" href="#__codelineno-5-14"></a>    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"error: </span><span class="si">{</span><span class="n">run</span><span class="o">.</span><span class="n">error</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'type'</span><span class="p">)</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">run</span><span class="o">.</span><span class="n">error</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'message'</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+<a id="__codelineno-5-15" name="__codelineno-5-15" href="#__codelineno-5-15"></a><span class="k">else</span><span class="p">:</span>
+<a id="__codelineno-5-16" name="__codelineno-5-16" href="#__codelineno-5-16"></a>    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"answer: </span><span class="si">{</span><span class="p">(</span><span class="n">run</span><span class="o">.</span><span class="n">result</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'answer'</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+<a id="__codelineno-5-17" name="__codelineno-5-17" href="#__codelineno-5-17"></a>
+<a id="__codelineno-5-18" name="__codelineno-5-18" href="#__codelineno-5-18"></a><span class="k">for</span> <span class="n">call</span> <span class="ow">in</span> <span class="n">trace</span><span class="o">.</span><span class="n">model_calls</span><span class="p">():</span>
+<a id="__codelineno-5-19" name="__codelineno-5-19" href="#__codelineno-5-19"></a>    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">call</span><span class="o">.</span><span class="n">output</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
+<a id="__codelineno-5-20" name="__codelineno-5-20" href="#__codelineno-5-20"></a>        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"answered by: </span><span class="si">{</span><span class="n">call</span><span class="o">.</span><span class="n">output</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'model'</span><span class="p">)</span><span class="si">}</span><span class="s2"> at </span><span class="si">{</span><span class="n">call</span><span class="o">.</span><span class="n">output</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'provider'</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+<a id="__codelineno-5-21" name="__codelineno-5-21" href="#__codelineno-5-21"></a><span class="n">usage</span> <span class="o">=</span> <span class="n">trace</span><span class="o">.</span><span class="n">usage</span><span class="p">()</span>
+<a id="__codelineno-5-22" name="__codelineno-5-22" href="#__codelineno-5-22"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"usage: </span><span class="si">{</span><span class="n">usage</span><span class="o">.</span><span class="n">model_calls</span><span class="si">}</span><span class="s2"> model call, </span><span class="si">{</span><span class="n">usage</span><span class="o">.</span><span class="n">tokens</span><span class="si">}</span><span class="s2"> tokens, $</span><span class="si">{</span><span class="n">usage</span><span class="o">.</span><span class="n">cost_usd</span><span class="si">:</span><span class="s2">.4f</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 </code></pre></div>
 <p>With <code>--live</code> it calls the model, and a run costs what your provider charges for one short
 question.</p>
 <div class="tabbed-set tabbed-alternate" data-tabs="1:3"><input checked="checked" id="__tabbed_1_1" name="__tabbed_1" type="radio" /><input id="__tabbed_1_2" name="__tabbed_1" type="radio" /><input id="__tabbed_1_3" name="__tabbed_1" type="radio" /><div class="tabbed-labels"><label for="__tabbed_1_1">Claude</label><label for="__tabbed_1_2">An OpenAI-compatible server</label><label for="__tabbed_1_3">A model on your machine</label></div>
 <div class="tabbed-content">
 <div class="tabbed-block">
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="nb">export</span><span class="w"> </span><span class="nv">ANTHROPIC_API_KEY</span><span class="o">=</span>...
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>examples/routing/real_model.py<span class="w"> </span>--live
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="nb">export</span><span class="w"> </span><span class="nv">ANTHROPIC_API_KEY</span><span class="o">=</span>...
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>examples/routing/real_model.py<span class="w"> </span>--live
 </code></pre></div>
 </div>
 <div class="tabbed-block">
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="nb">export</span><span class="w"> </span><span class="nv">MODEL_BASE_URL</span><span class="o">=</span>https://api.example.com/v1
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="nb">export</span><span class="w"> </span><span class="nv">MODEL_NAME</span><span class="o">=</span>the-name-the-server-uses
-<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="nb">export</span><span class="w"> </span><span class="nv">MODEL_API_KEY</span><span class="o">=</span>...
-<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a>uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>examples/routing/real_model.py<span class="w"> </span>--live
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="nb">export</span><span class="w"> </span><span class="nv">MODEL_BASE_URL</span><span class="o">=</span>https://api.example.com/v1
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="nb">export</span><span class="w"> </span><span class="nv">MODEL_NAME</span><span class="o">=</span>the-name-the-server-uses
+<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="nb">export</span><span class="w"> </span><span class="nv">MODEL_API_KEY</span><span class="o">=</span>...
+<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a>uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>examples/routing/real_model.py<span class="w"> </span>--live
 </code></pre></div>
 </div>
 <div class="tabbed-block">
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="nb">export</span><span class="w"> </span><span class="nv">MODEL_BASE_URL</span><span class="o">=</span>http://localhost:11434/v1
-<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="nb">export</span><span class="w"> </span><span class="nv">MODEL_NAME</span><span class="o">=</span>the-name-the-server-uses
-<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>examples/routing/real_model.py<span class="w"> </span>--live
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="nb">export</span><span class="w"> </span><span class="nv">MODEL_BASE_URL</span><span class="o">=</span>http://localhost:11434/v1
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="nb">export</span><span class="w"> </span><span class="nv">MODEL_NAME</span><span class="o">=</span>the-name-the-server-uses
+<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>examples/routing/real_model.py<span class="w"> </span>--live
 </code></pre></div>
 </div>
 </div>
@@ -3515,7 +3786,8 @@ question.</p>
 <h2 id="keys">Keys<a class="headerlink" href="#keys" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong><code>AnthropicProvider()</code></strong> without <code>api_key</code> lets the SDK find the credentials itself,
-  for example in the <code>ANTHROPIC_API_KEY</code> environment variable.</li>
+  for example in the <code>ANTHROPIC_API_KEY</code> environment variable. On a cloud platform the
+  platform's own credentials are used, as <a href="#claude-on-a-cloud-platform">above</a>.</li>
 <li><strong><code>OpenAICompatibleProvider(api_key_env="NAME")</code></strong> reads the key from that variable at
   each call. When the variable is not set, the adapter raises <code>ProviderAccessError</code>,
   which names the variable, and the router treats it like a wrong key.</li>
@@ -3609,6 +3881,8 @@ in dollars per million tokens.</p>
 <ul>
 <li><a href="../routing/#providers">Model routing</a>: every option of the two adapters, the
   scripted provider, and an adapter of your own.</li>
+<li><a href="../../project/help/#live-tests">Help and contributing</a>: running the live tests with
+  your own keys.</li>
 <li><a href="../routing/#configuration-files">Model routing</a>: a gateway built from a TOML, JSON or
   YAML file.</li>
 </ul>
@@ -3666,13 +3940,13 @@ in dollars per million tokens.</p>
         
         
           
-          <a href="../debugging/" class="md-footer__link md-footer__link--next" aria-label="Next: Debugging and tracing">
+          <a href="../server/" class="md-footer__link md-footer__link--next" aria-label="Next: HTTP API and approvals">
             <div class="md-footer__title">
               <span class="md-footer__direction">
                 Next
               </span>
               <div class="md-ellipsis">
-                Debugging and tracing
+                HTTP API and approvals
               </div>
             </div>
             <div class="md-footer__button md-icon">

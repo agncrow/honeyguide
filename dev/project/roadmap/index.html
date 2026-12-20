@@ -1011,6 +1011,10 @@
       
         
       
+        
+      
+        
+      
     
     
     
@@ -1127,6 +1131,34 @@
     
   
     Safe actions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MCP servers and clients
   
 
     
@@ -1287,6 +1319,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../guides/server/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    HTTP API and approvals
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../guides/debugging/" class="md-nav__link">
         
   
@@ -1354,6 +1414,8 @@
       
         
           
+        
+      
         
       
         
@@ -1569,6 +1631,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../architecture/compliance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Security and compliance mapping
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../architecture/trade-offs/" class="md-nav__link">
         
   
@@ -1608,6 +1698,10 @@
       
         
           
+        
+      
+        
+      
         
       
         
@@ -1837,6 +1931,62 @@
     
   
     Evaluation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MCP
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/server/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    HTTP API
   
 
     
@@ -3140,6 +3290,11 @@ today, and the <a href="../changelog/">changelog</a> what changed in each releas
 <p>The plan follows the same rule as the framework: the five areas, durable workflows, safe
 actions, memory, evaluation and model routing, get equal weight.</p>
 <h2 id="now">Now<a class="headerlink" href="#now" title="Permanent link">&para;</a></h2>
+<p><strong>The pieces of 0.2.0 against the real services.</strong> The live tests of the model adapters
+and of the Salesforce connector, approvals in Slack and the governed MCP proxy are tested
+against stand-ins: recorded exchanges, a mocked org, a mocked Slack API and the MCP SDK's
+own client. Running them against the real services, and with a few teams that use them,
+comes first.</p>
 <p><strong>Less time per step.</strong> Under load on four cores, the framework now adds 11 to 22 ms per
 step at the median in the <a href="../../deployment/load-tests/">load tests</a>, down from 58 to
 209 ms, and 21 to 65 ms at the 95th percentile, where it aims for under 10 ms.
@@ -3150,9 +3305,10 @@ they hold a lock for it.</p>
 <h2 id="next">Next<a class="headerlink" href="#next" title="Permanent link">&para;</a></h2>
 <p>Planned for the coming releases. The status page lists both as not available yet.</p>
 <p><strong>Adapters for other agent frameworks.</strong> Safe actions and evaluation can be called from
-code outside a Honeyguide workflow today. Ready-made adapters will let an agent written
-with LangGraph, Pydantic AI or the OpenAI Agents SDK send its writes through the action
-plane and its runs into an eval suite.</p>
+code outside a Honeyguide workflow today, and an agent on any framework that speaks MCP
+can send its tool calls through the <a href="../../guides/mcp/">governed proxy</a>. Ready-made
+adapters would let an agent written with LangGraph, Pydantic AI or the OpenAI Agents SDK
+send its other writes through the action plane and its runs into an eval suite.</p>
 <p><strong>A gateway service in Go.</strong> The gateway service for model calls is written in Python. A
 Go service with the same interface is for deployments with many workers that have to
 share limits, budgets and provider keys. Code switches to it by configuration.</p>
@@ -3171,11 +3327,11 @@ it for.</p>
 <tbody>
 <tr>
 <td>Durable workflows</td>
-<td>An HTTP API and an event stream for runs. Nodes and steps written as plain functions; today they are <code>async def</code>. Pruning the journal of runs that ended long ago. A journal on another durable execution engine, such as Temporal or DBOS.</td>
+<td>Nodes and steps written as plain functions; today they are <code>async def</code>. Pruning on a schedule, inside the worker; today it is a command. A journal on another durable execution engine, such as Temporal or DBOS.</td>
 </tr>
 <tr>
 <td>Safe actions</td>
-<td>Connectors to more systems, and tests against live systems rather than mocked ones. Deletes, and writes that change several records at once. A screen for approvals.</td>
+<td>Connectors to more systems. Deletes, and writes that change several records at once.</td>
 </tr>
 <tr>
 <td>Memory and retrieval</td>
@@ -3187,17 +3343,28 @@ it for.</p>
 </tr>
 <tr>
 <td>Model routing</td>
-<td>Adapters for more model APIs, and checks against the live services rather than recorded exchanges.</td>
+<td>Adapters for more model APIs.</td>
 </tr>
 <tr>
 <td>Agents and tools</td>
-<td>Tools from MCP servers. Images in a model request, and streaming answers inside a workflow.</td>
+<td>Images in a model request, and streaming answers inside a workflow. Resources and prompts of MCP servers; only their tools are used today.</td>
+</tr>
+<tr>
+<td>Operations</td>
+<td>An event when an approval escalates. Sign-in to the HTTP API with single sign-on, rather than through a proxy in front of it.</td>
 </tr>
 </tbody>
 </table>
 </div>
 <h2 id="done-recently">Done recently<a class="headerlink" href="#done-recently" title="Permanent link">&para;</a></h2>
 <ul>
+<li><strong>0.2.0</strong> (20 December 2026): Honeyguide in front of other programs. The tools of MCP
+  servers for agents, and a <a href="../../guides/mcp/">governed MCP proxy</a> that puts any MCP
+  client's writes behind policy and approval. An <a href="../../guides/server/">HTTP API</a> for runs
+  and approvals, with run events, signed webhooks, approvals in Slack and a page for
+  them. Journal pruning, traces sent to OpenTelemetry, Claude through Amazon Bedrock and
+  Vertex AI, Gemini, a Salesforce connector that gets its own tokens, nightly tests
+  against the live APIs, and a <a href="../../architecture/compliance/">security and compliance mapping</a>.</li>
 <li><strong>0.1.2</strong> (19 December 2026): less time per step. The writes of many runs share one
   commit, a write is one round trip, and runs no longer move in step in one worker. With
   500 runs open on the load-test machine, the time per step fell from 209 to 14 ms at the

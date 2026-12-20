@@ -1013,6 +1013,10 @@
       
         
       
+        
+      
+        
+      
     
     
     
@@ -1514,6 +1518,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MCP servers and clients
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../memory/" class="md-nav__link">
         
   
@@ -1654,6 +1686,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../server/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    HTTP API and approvals
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../debugging/" class="md-nav__link">
         
   
@@ -1721,6 +1781,8 @@
       
         
           
+        
+      
         
       
         
@@ -1936,6 +1998,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../architecture/compliance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Security and compliance mapping
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../architecture/trade-offs/" class="md-nav__link">
         
   
@@ -1975,6 +2065,10 @@
       
         
           
+        
+      
+        
+      
         
       
         
@@ -2204,6 +2298,62 @@
     
   
     Evaluation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MCP
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/server/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    HTTP API
   
 
     
@@ -4487,13 +4637,14 @@ production.</p>
   <a href="#calls-side-by-side">Calls side by side</a>.</li>
 <li><strong>A renamed node starts over.</strong> <a href="#versions">Moving a run</a> to a version that renames the
   node it waits in executes that node from its first call.</li>
-<li><strong>The journal is kept.</strong> It is append-only, and nothing in this release removes the
-  journal of runs that ended long ago. Plan for its growth.</li>
+<li><strong>The journal is kept until you prune it.</strong> It is append-only, and only
+  <a href="../commands/#prune"><code>honeyguide prune</code></a> removes the journal of runs that ended long
+  ago. Run it from a scheduler; the worker does not prune on its own.</li>
 <li><strong>Postgres and SQLite are the two stores.</strong> There is no backend on another durable
   execution engine. SQLite is for development, tests and examples.</li>
 <li><strong>The runtime does not stream.</strong> A node gets a model's complete answer.</li>
-<li><strong>There is no HTTP API for runs.</strong> Runs are started, signalled and read from Python or
-  with the <a href="../commands/">command line</a>.</li>
+<li><strong>Runs over HTTP need the server.</strong> The <a href="../server/">HTTP API</a> starts, follows and
+  signals runs; it is a separate service, <code>honeyguide serve</code>, next to the workers.</li>
 </ul>
 
 

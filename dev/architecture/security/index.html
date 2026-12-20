@@ -16,7 +16,7 @@
         <link rel="prev" href="../guarantees/">
       
       
-        <link rel="next" href="../trade-offs/">
+        <link rel="next" href="../compliance/">
       
       
         
@@ -1011,6 +1011,10 @@
       
         
       
+        
+      
+        
+      
     
     
     
@@ -1127,6 +1131,34 @@
     
   
     Safe actions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MCP servers and clients
   
 
     
@@ -1287,6 +1319,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../guides/server/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    HTTP API and approvals
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../guides/debugging/" class="md-nav__link">
         
   
@@ -1356,6 +1416,8 @@
       
         
           
+        
+      
         
       
         
@@ -1650,6 +1712,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#over-http-and-mcp" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Over HTTP and MCP
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#memory" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1709,6 +1782,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../compliance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Security and compliance mapping
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../trade-offs/" class="md-nav__link">
         
   
@@ -1748,6 +1849,10 @@
       
         
           
+        
+      
+        
+      
         
       
         
@@ -1977,6 +2082,62 @@
     
   
     Evaluation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MCP
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/server/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    HTTP API
   
 
     
@@ -3055,6 +3216,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#over-http-and-mcp" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Over HTTP and MCP
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#memory" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3181,7 +3353,9 @@ run acts for is fixed outside the model, every piece of data keeps a label of wh
 came from, every write to another system passes deterministic policy, and tenants are kept
 apart in the database.</p>
 <p>This page lists those controls, what each one relies on, and what is left to your
-application. The guides have the details and runnable examples.</p>
+application. The guides have the details and runnable examples, and the
+<a href="../compliance/">security and compliance mapping</a> relates the controls to the OWASP Top 10
+for Agentic Applications and to the EU AI Act.</p>
 <h2 id="what-honeyguide-assumes">What Honeyguide assumes<a class="headerlink" href="#what-honeyguide-assumes" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -3201,7 +3375,7 @@ application. The guides have the details and runnable examples.</p>
 </tr>
 <tr>
 <td>Your application authenticates its callers.</td>
-<td>Honeyguide trusts the scope your code gives a run. It has no login of its own.</td>
+<td>Honeyguide trusts the scope your code gives a run. It has no login of its own: the HTTP API and the MCP proxy check fixed keys, each bound to a tenant and a principal.</td>
 </tr>
 <tr>
 <td>The database, the hosts that run workers, and their credentials are trusted.</td>
@@ -3344,6 +3518,27 @@ does enforce for tools:</p>
 <li>allows everything else.</li>
 </ul>
 <p><a href="../../guides/write-back/">Safe actions</a> covers each control.</p>
+<h2 id="over-http-and-mcp">Over HTTP and MCP<a class="headerlink" href="#over-http-and-mcp" title="Permanent link">&para;</a></h2>
+<p>The <a href="../../guides/server/">HTTP API</a> and the <a href="../../guides/mcp/">governed MCP proxy</a> let other
+programs start runs, decide approvals and call tools. They add these controls:</p>
+<ul>
+<li><strong>Keys.</strong> Every request carries a key, and the key fixes the tenant and the principal
+  the request acts for. Only a key marked <code>acts_for_users</code>, meant for a front end that signs
+  its users in itself, may name a person in a header. The services refuse to start
+  without keys; only the HTTP API can be told outright to serve without them, for a test.</li>
+<li><strong>Other sites.</strong> A browser request from another site is refused, so a page elsewhere
+  cannot ride on the sign-in of a proxy in front of the service. The approvals page sends a
+  strict content security policy, cannot be framed, and writes what it shows as text, never
+  as HTML. A key typed into the page stays in that browser tab.</li>
+<li><strong>Signatures.</strong> Webhooks are signed with HMAC-SHA256 over a timestamp and the body, and
+  a receiver refuses a request signed more than five minutes away. Presses of Slack's
+  buttons are checked with the Slack app's signing secret before anything is decided.</li>
+<li><strong>The proxy.</strong> Over stdio it acts for the person who started it. A server's annotations
+  are its own claims, so a tool without them is a write, and what read tools answer is
+  labelled <code>external</code> unless you say otherwise.</li>
+</ul>
+<p>The services speak plain HTTP and listen on 127.0.0.1 by default. Put TLS in front of
+them before they listen anywhere else.</p>
 <h2 id="memory">Memory<a class="headerlink" href="#memory" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -3393,7 +3588,9 @@ tool results, records read from systems of record, retrieved memory. Call inputs
 including prompts, are recorded too unless <code>RuntimeSettings(journal_inputs=False)</code> keeps
 only their hashes. Protect the database like the systems the data came from.</p>
 <ul>
-<li>The journal is append-only, and this release has no job that prunes it.</li>
+<li>The journal is append-only. Only <a href="../../guides/commands/#prune"><code>honeyguide prune</code></a>
+  deletes it, for runs that ended before the time you give, and nothing prunes it on its
+  own.</li>
 <li>Erasing a person from memory does not remove what earlier runs read about them from
   the journal.</li>
 </ul>
@@ -3405,7 +3602,9 @@ In code, <code>trace.redacted()</code> returns a masked copy.</p>
 <h2 id="what-you-provide">What you provide<a class="headerlink" href="#what-you-provide" title="Permanent link">&para;</a></h2>
 <ul>
 <li>Authentication of the people and services that start runs, approve changes and call
-  your application.</li>
+  your application, and the keys of the HTTP API and the MCP proxy: kept as secrets, one
+  for each caller, and replaced when they leak.</li>
+<li>TLS in front of the HTTP API and the MCP proxy.</li>
 <li>The scope of each run, built from that authentication.</li>
 <li>A database role for workers that is not a superuser, so row-level security applies.</li>
 <li>Network access controls for the database and the gateway service.</li>
@@ -3470,13 +3669,13 @@ not in a public issue.</p>
         
         
           
-          <a href="../trade-offs/" class="md-footer__link md-footer__link--next" aria-label="Next: Design trade-offs">
+          <a href="../compliance/" class="md-footer__link md-footer__link--next" aria-label="Next: Security and compliance mapping">
             <div class="md-footer__title">
               <span class="md-footer__direction">
                 Next
               </span>
               <div class="md-ellipsis">
-                Design trade-offs
+                Security and compliance mapping
               </div>
             </div>
             <div class="md-footer__button md-icon">

@@ -1091,6 +1091,10 @@
       
         
       
+        
+      
+        
+      
     
     
     
@@ -1207,6 +1211,34 @@
     
   
     Safe actions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="guides/mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MCP servers and clients
   
 
     
@@ -1367,6 +1399,34 @@
   
   
     <li class="md-nav__item">
+      <a href="guides/server/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    HTTP API and approvals
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="guides/debugging/" class="md-nav__link">
         
   
@@ -1434,6 +1494,8 @@
       
         
           
+        
+      
         
       
         
@@ -1649,6 +1711,34 @@
   
   
     <li class="md-nav__item">
+      <a href="architecture/compliance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Security and compliance mapping
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="architecture/trade-offs/" class="md-nav__link">
         
   
@@ -1688,6 +1778,10 @@
       
         
           
+        
+      
+        
+      
         
       
         
@@ -1917,6 +2011,62 @@
     
   
     Evaluation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="examples/mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MCP
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="examples/server/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    HTTP API
   
 
     
@@ -3034,7 +3184,7 @@ evaluation and model routing.</p>
 leave an auditable record of their decisions.</p>
 <p><a class="md-button md-button--primary" href="getting-started/">Get started</a>
 <a class="md-button" href="https://github.com/agncrow/honeyguide">View on GitHub</a></p>
-<p class="hg-facts"><code>pip install honeyguide</code> · <a href="https://pypi.org/project/honeyguide/">PyPI</a> · Python 3.11 or newer · MIT or Apache-2.0 · Version 0.1.2, an early release (<a href="status/">status</a>)</p>
+<p class="hg-facts"><code>pip install honeyguide</code> · <a href="https://pypi.org/project/honeyguide/">PyPI</a> · Python 3.11 or newer · MIT or Apache-2.0 · Version 0.2.0, an early release (<a href="status/">status</a>)</p>
 </div>
 <p>Honeyguide is an open-source Python framework for agents that change real business
 systems, such as a CRM, a billing system or a ticketing system. You write your workflows
@@ -3252,11 +3402,13 @@ record is its recovery log, its audit trail, its trace and its evaluation case.<
 <p>Honeyguide needs no service to start: runs are kept in a SQLite file that it sets up
 itself. In production, Postgres is the only service it requires. For an assistant that
 only reads and answers, a lighter framework is enough. Safe actions and evaluation can also be called
-from code outside a Honeyguide workflow; adapters for other frameworks are planned and
-are not part of this release.</p>
+from code outside a Honeyguide workflow, and any agent or app that calls tools over MCP
+can put its writes behind policy and approval through the
+<a href="guides/mcp/">governed MCP proxy</a>. Other programs start runs and decide approvals over
+the <a href="guides/server/">HTTP API</a>.</p>
 <div class="admonition note">
 <p class="admonition-title">An early release</p>
-<p>0.1.2 is an early release. All five areas work and are tested, and nothing has run
+<p>0.2.0 is an early release. All five areas work and are tested, and nothing has run
 in production yet. The <a href="status/">status page</a> says what is available, what is not,
 and what the known limits are.</p>
 </div>

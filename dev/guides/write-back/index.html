@@ -16,7 +16,7 @@
         <link rel="prev" href="../agents/">
       
       
-        <link rel="next" href="../memory/">
+        <link rel="next" href="../mcp/">
       
       
         
@@ -1013,6 +1013,10 @@
       
         
       
+        
+      
+        
+      
     
     
     
@@ -1598,6 +1602,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MCP servers and clients
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../memory/" class="md-nav__link">
         
   
@@ -1738,6 +1770,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../server/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    HTTP API and approvals
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../debugging/" class="md-nav__link">
         
   
@@ -1805,6 +1865,8 @@
       
         
           
+        
+      
         
       
         
@@ -2020,6 +2082,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../architecture/compliance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Security and compliance mapping
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../architecture/trade-offs/" class="md-nav__link">
         
   
@@ -2059,6 +2149,10 @@
       
         
           
+        
+      
+        
+      
         
       
         
@@ -2288,6 +2382,62 @@
     
   
     Evaluation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MCP
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/server/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    HTTP API
   
 
     
@@ -3896,8 +4046,9 @@ with parameters. It cannot widen what the action does.</p>
 <a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a>    <span class="k">return</span> <span class="kc">None</span>
 </code></pre></div>
 <p>The function receives the validated parameters and returns the write it wants:
-<code>Write.update(record_id, changes)</code> or <code>Write.create(fields, record_id=None)</code>. Its
-docstring is the description a model sees. The parameter model must be defined at module
+<code>Write.update(record_id, changes)</code> or <code>Write.create(fields, record_id=None)</code>, or
+<code>Write.call(arguments)</code> for an operation that leaves no record to read back, such as a
+tool on an <a href="../mcp/">MCP server</a>. Its docstring is the description a model sees. The parameter model must be defined at module
 level.</p>
 <p>An <em>invariant</em> is a business rule. It returns a message when the proposed write breaks
 the rule and <code>None</code> when it holds. It may be async, and it gets a <code>Check</code> with:</p>
@@ -4878,6 +5029,13 @@ it at once.</p>
 <p><code>ConnectorCapabilities</code> has <code>conditional_writes</code>, <code>idempotency_keys</code>,
 <code>idempotency_lookup</code> and <code>version_kind</code> (<code>counter</code>, <code>etag</code>, <code>timestamp</code> or <code>none</code>). Be
 honest in it: the plane relies on what it says.</p>
+<p>A connector that also takes calls, writes that leave no record behind such as a tool on an
+MCP server, implements <code>CallConnector</code>: one more method, <code>call(scope, operation, arguments,
+idempotency_key=)</code>, whose receipt holds the answer in <code>output</code>. The plane governs a call as
+it governs any write, but it cannot preview a field-level change or read the result back.
+A call whose outcome is unknown goes to a person, unless the target de-duplicates by
+idempotency key and can be sent the same call again. <code>MCPServer</code> is such a connector; the
+<a href="../mcp/">MCP guide</a> shows it.</p>
 <p>Secrets for a connector come from a <code>CredentialBroker</code>, which fetches a credential at
 the moment of a call, scoped to the tenant, and caches it until shortly before it
 expires. Sources are <code>StaticCredentials</code>, <code>EnvCredentials</code> and <code>CallableCredentials</code> for
@@ -5287,9 +5445,10 @@ composite and bulk APIs are not used, and it does not delete.</p>
 </table>
 <h2 id="limits">Limits<a class="headerlink" href="#limits" title="Permanent link">&para;</a></h2>
 <ul>
-<li><strong>One connector to a real system.</strong> The <a href="#salesforce">Salesforce connector</a> is tested
-  against a mocked org, not against a live one. For any other system you implement the
-  six members above.</li>
+<li><strong>One connector to a system of record.</strong> The <a href="#salesforce">Salesforce connector</a> is
+  tested against a mocked org on every commit, and against a sandbox by a live test that
+  needs the sandbox's secrets. For any other system you implement the six members above,
+  or reach it through an <a href="../mcp/">MCP server's tools</a>, which the plane cannot read back.</li>
 <li><strong>Updates and creates only.</strong> There is no delete, and an action writes one record.</li>
 <li><strong>A target with no safety features can be written twice.</strong> If the target has neither
   conditional writes nor idempotency keys, a worker that stalls for longer than
@@ -5304,9 +5463,9 @@ composite and bulk APIs are not used, and it does not delete.</p>
   are outcomes that no program can find out. The plane stops there on purpose.</li>
 <li><strong>The rate limit and the circuit breaker are per process.</strong> Kill switches and
   blast-radius caps are in the database and hold across processes.</li>
-<li><strong>There is no approval screen.</strong> Approvals are an API, and
-  <a href="../commands/#approvals"><code>honeyguide approvals</code></a> lists and decides them from a terminal.
-  An application builds its own inbox on the API.</li>
+<li><strong>Approvals are decided through the HTTP API, its page or Slack</strong>, as
+  <a href="../server/#decide-approvals">HTTP API and approvals</a> shows, or with
+  <a href="../commands/#approvals"><code>honeyguide approvals</code></a> from a terminal.</li>
 </ul>
 
 
@@ -5362,13 +5521,13 @@ composite and bulk APIs are not used, and it does not delete.</p>
         
         
           
-          <a href="../memory/" class="md-footer__link md-footer__link--next" aria-label="Next: Memory and retrieval">
+          <a href="../mcp/" class="md-footer__link md-footer__link--next" aria-label="Next: MCP servers and clients">
             <div class="md-footer__title">
               <span class="md-footer__direction">
                 Next
               </span>
               <div class="md-ellipsis">
-                Memory and retrieval
+                MCP servers and clients
               </div>
             </div>
             <div class="md-footer__button md-icon">
