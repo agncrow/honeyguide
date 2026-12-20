@@ -28,9 +28,23 @@ from honeyguide.core.actions import (
 from honeyguide.core.canonical import content_hash, from_json, to_json, to_jsonable
 from honeyguide.core.clock import Clock, SystemClock
 from honeyguide.core.connectors import WriteReceipt
-from honeyguide.core.db import Database, expand_in
-from honeyguide.core.errors import NotFoundError
+from honeyguide.core.db import Database, Row, expand_in
+from honeyguide.core.errors import ConfigurationError, NotFoundError
 from honeyguide.core.scope import Principal, Scope
+
+from .chain import (
+    CHAIN_VARIABLE,
+    KEY_VARIABLE,
+    ChainHead,
+    ChainReport,
+    LedgerChain,
+    describe_key,
+    digest,
+    event_digest,
+    link_fields,
+    read_heads,
+    verify_chains,
+)
 
 __all__ = ["ActionEvent", "ActionPruneReport", "ActionRecord", "ActionState", "Ledger"]
 
@@ -243,12 +257,27 @@ class ActionPruneReport(BaseModel):
     """Actions old enough to prune that were kept because their run carries the hold tag."""
 
 
-class Ledger:
-    """Reads and writes ``hg_actions`` and ``hg_action_events``."""
+_INSERT_EVENT = (
+    "INSERT INTO hg_action_events (action_id, ts, stage, data) VALUES (:action_id, :ts, :stage, :data)"
+)
+_INSERT_LINK = (
+    "INSERT INTO hg_ledger_chain (tenant_id, seq, kind, ts, event_id, action_id, entry_hash, chain_hash, key_id, "
+    "detail) VALUES (:tenant_id, :seq, :kind, :ts, :event_id, :action_id, :entry_hash, :chain_hash, :key_id, :detail)"
+)
+_MOVE_HEAD = "UPDATE hg_ledger_heads SET chain_hash = :chain_hash WHERE tenant_id = :tenant_id"
 
-    def __init__(self, db: Database, clock: Clock | None = None) -> None:
+
+class Ledger:
+    """Reads and writes ``hg_actions`` and ``hg_action_events``.
+
+    With a ``chain``, every stage entry is also linked into its tenant's hash chain, in the
+    same transaction (see :mod:`honeyguide.actions.chain`).
+    """
+
+    def __init__(self, db: Database, clock: Clock | None = None, *, chain: LedgerChain | None = None) -> None:
         self.db = db
         self.clock: Clock = clock or SystemClock()
+        self.chain = chain
         self._runs_table: bool | None = None
 
     # -- creating and loading ---------------------------------------------------------------
@@ -320,6 +349,7 @@ class Ledger:
                         "reasons": list(reasons),
                     },
                     now,
+                    tenant_id=scope.tenant_id,
                 )
         record = await self.get(action_id)
         return record, created
@@ -475,14 +505,30 @@ class Ledger:
             if updated == 0:
                 return None
             for note_stage, note_data in notes:
-                await self._append(record.action_id, note_stage, to_jsonable(dict(note_data)), now)
+                await self._append(
+                    record.action_id,
+                    note_stage,
+                    to_jsonable(dict(note_data)),
+                    now,
+                    tenant_id=record.tenant_id,
+                )
             body = {"from": record.state.value, "to": to.value, **to_jsonable(dict(data or {}))}
-            await self._append(record.action_id, stage or to.value, body, now)
+            await self._append(record.action_id, stage or to.value, body, now, tenant_id=record.tenant_id)
         return await self.get(record.action_id)
 
     async def note(self, action_id: str, stage: str, data: Mapping[str, Any] | None = None) -> None:
         """Append a stage event without changing the action's state."""
-        await self._append(action_id, stage, to_jsonable(dict(data or {})), self.clock.now())
+        body = to_jsonable(dict(data or {}))
+        if self.chain is None:
+            await self._append(action_id, stage, body, self.clock.now())
+            return
+        async with self.db.transaction():
+            tenant_id = await self.db.fetch_val(
+                "SELECT tenant_id FROM hg_actions WHERE action_id = :action_id", {"action_id": action_id}
+            )
+            if tenant_id is None:
+                raise NotFoundError(f"action {action_id!r} not found")
+            await self._append(action_id, stage, body, self.clock.now(), tenant_id=str(tenant_id))
 
     async def set_fields(self, action_id: str, **changes: Any) -> None:
         """Update bookkeeping columns without a state change (for example ``compensated_by``)."""
@@ -518,7 +564,9 @@ class Ledger:
 
         An action that needs a person and has not been resolved is kept, however old, and
         so is one whose run carries ``keep_tag``. Actions go ``batch_size`` at a time, each
-        batch in its own transaction.
+        batch in its own transaction. With a chain, each batch adds a link per tenant that
+        names the actions it removed, so that :meth:`verify` tells a prune from a deletion.
+        A ledger without a chain refuses to prune a tenant whose stage log has one.
         """
         from .schema import SQLITE_NO_DELETE_TRIGGER
 
@@ -538,7 +586,7 @@ class Ledger:
         after = ""
         while True:
             rows = await self.db.fetch_all(
-                f"SELECT action_id, run_id FROM hg_actions WHERE {where} AND action_id > :after "  # noqa: S608
+                f"SELECT action_id, run_id, tenant_id FROM hg_actions WHERE {where} AND action_id > :after "  # noqa: S608
                 "ORDER BY action_id LIMIT :limit",
                 {**params, "after": after, "limit": batch_size},
             )
@@ -549,9 +597,18 @@ class Ledger:
                 {str(row["run_id"]) for row in rows if row["run_id"]}, keep_tag
             )
             chosen = [str(row["action_id"]) for row in rows if row["run_id"] not in on_hold]
+            tenant_of = {str(row["action_id"]): str(row["tenant_id"]) for row in rows}
             held += len(rows) - len(chosen)
             if not chosen:
                 continue
+            if self.chain is None and not dry_run:
+                chained = await self._chained_tenants({tenant_of[action_id] for action_id in chosen})
+                if chained:
+                    raise ConfigurationError(
+                        f"the stage log of tenant {chained[0]!r} has a hash chain, and this process has none: "
+                        f"set {KEY_VARIABLE} (or {CHAIN_VARIABLE}=on, for a chain without a key) where the "
+                        "prune runs, so that the chain records what was pruned"
+                    )
             chosen_clause, chosen_params = expand_in("action", chosen)
             if dry_run:
                 actions += len(chosen)
@@ -589,6 +646,16 @@ class Ledger:
                         f"DELETE FROM hg_approvals WHERE action_id IN ({gone_clause})",  # noqa: S608
                         gone_params,
                     )
+                    if self.chain is not None:
+                        removed: dict[str, list[str]] = {}
+                        for action_id in gone:
+                            removed.setdefault(tenant_of[action_id], []).append(action_id)
+                        now = self.clock.now()
+                        for tenant in sorted(removed):
+                            detail = {"actions": sorted(removed[tenant]), "cutoff": cutoff}
+                            await self._link(
+                                tenant, kind="prune", ts=now, entry_hash=digest(detail), detail=detail
+                            )
                 if self.db.dialect != "postgres":
                     await self.db.execute(SQLITE_NO_DELETE_TRIGGER)
                 actions += len(gone)
@@ -616,11 +683,172 @@ class Ledger:
         )
         return {str(row["run_id"]) for row in rows if keep_tag in (from_json(row["tags"]) or {})}
 
-    async def _append(self, action_id: str, stage: str, data: Mapping[str, Any], ts: float) -> None:
-        await self.db.execute(
-            "INSERT INTO hg_action_events (action_id, ts, stage, data) VALUES (:action_id, :ts, :stage, :data)",
-            {"action_id": action_id, "ts": ts, "stage": stage, "data": to_json(dict(data))},
+    async def _append(
+        self, action_id: str, stage: str, data: Mapping[str, Any], ts: float, *, tenant_id: str | None = None
+    ) -> None:
+        text = to_json(dict(data))
+        params = {"action_id": action_id, "ts": ts, "stage": stage, "data": text}
+        if self.chain is None:
+            await self.db.execute(_INSERT_EVENT, params)
+            return
+        if tenant_id is None:
+            raise ValueError("a stage entry needs its tenant to be linked into the chain")
+        async with self.db.transaction():
+            event_id = int(await self.db.fetch_val(f"{_INSERT_EVENT} RETURNING id", params))
+            await self._link(
+                tenant_id,
+                kind="event",
+                ts=ts,
+                entry_hash=event_digest(event_id, action_id, ts, stage, from_json(text)),
+                event_id=event_id,
+                action_id=action_id,
+            )
+
+    # -- the hash chain ---------------------------------------------------------------------------
+
+    async def _link(
+        self,
+        tenant_id: str,
+        *,
+        kind: str,
+        ts: float,
+        entry_hash: str,
+        event_id: int | None = None,
+        action_id: str | None = None,
+        detail: Mapping[str, Any] | None = None,
+    ) -> None:
+        """Add a link to the tenant's chain, inside the caller's transaction.
+
+        Moving the head locks its row until the transaction ends, so the links of one tenant
+        are made one at a time, in the order their transactions commit.
+        """
+        chain = self.chain
+        if chain is None:
+            raise ConfigurationError("this ledger has no chain")
+        head = await self._advance(tenant_id, ts)
+        if head is None:
+            await self.db.execute(
+                "INSERT INTO hg_ledger_heads (tenant_id, seq, chain_hash, key_id, updated_at) "
+                "VALUES (:tenant_id, 0, '', :key_id, :ts) ON CONFLICT (tenant_id) DO NOTHING",
+                {"tenant_id": tenant_id, "key_id": chain.key_id, "ts": ts},
+            )
+            head = await self._advance(tenant_id, ts)
+            if head is None:
+                raise ConfigurationError(f"could not start the ledger chain of tenant {tenant_id!r}")
+        if head["key_id"] != chain.key_id:
+            raise ConfigurationError(
+                f"the ledger chain of tenant {tenant_id!r} was made with {describe_key(str(head['key_id']))}, "
+                f"and this process has {chain.describe()}: give every process that writes actions the same "
+                f"{KEY_VARIABLE}"
+            )
+        seq, previous = int(head["seq"]), str(head["chain_hash"])
+        if seq == 1:
+            # This link starts the chain. Stage entries from before it are not covered.
+            if event_id is not None:
+                covers_from = event_id
+            else:
+                covers_from = int(
+                    await self.db.fetch_val("SELECT COALESCE(MAX(id), 0) + 1 FROM hg_action_events")
+                )
+            start = {"covers_from": covers_from}
+            previous = await self._insert_link(
+                tenant_id, 1, "start", ts, digest(start), previous, detail=start
+            )
+            head = await self._advance(tenant_id, ts)
+            if head is None:  # pragma: no cover - the row was locked a moment ago
+                raise ConfigurationError(f"the ledger chain of tenant {tenant_id!r} lost its head")
+            seq = int(head["seq"])
+        await self._insert_link(
+            tenant_id,
+            seq,
+            kind,
+            ts,
+            entry_hash,
+            previous,
+            event_id=event_id,
+            action_id=action_id,
+            detail=detail,
+            move_head=True,
         )
+
+    async def _advance(self, tenant_id: str, ts: float) -> Row | None:
+        return await self.db.fetch_one(
+            "UPDATE hg_ledger_heads SET seq = seq + 1, updated_at = :ts WHERE tenant_id = :tenant_id "
+            "RETURNING seq, chain_hash, key_id",
+            {"tenant_id": tenant_id, "ts": ts},
+        )
+
+    async def _insert_link(
+        self,
+        tenant_id: str,
+        seq: int,
+        kind: str,
+        ts: float,
+        entry_hash: str,
+        previous: str,
+        *,
+        event_id: int | None = None,
+        action_id: str | None = None,
+        detail: Mapping[str, Any] | None = None,
+        move_head: bool = False,
+    ) -> str:
+        """Insert a link and return its hash. ``move_head`` also makes it the head's hash,
+        in the same statement on Postgres, while the head's row is locked."""
+        chain = self.chain
+        if chain is None:
+            raise ConfigurationError("this ledger has no chain")
+        fields = link_fields(
+            tenant_id=tenant_id,
+            seq=seq,
+            kind=kind,
+            ts=ts,
+            event_id=event_id,
+            action_id=action_id,
+            entry_hash=entry_hash,
+            key_id=chain.key_id,
+        )
+        chain_hash = chain.link(previous, fields)
+        params = {
+            **fields,
+            "chain_hash": chain_hash,
+            "detail": None if detail is None else to_json(dict(detail)),
+        }
+        if move_head and self.db.dialect == "postgres":
+            await self.db.execute(f"WITH link AS ({_INSERT_LINK} RETURNING seq) {_MOVE_HEAD}", params)
+            return chain_hash
+        await self.db.execute(_INSERT_LINK, params)
+        if move_head:
+            await self.db.execute(_MOVE_HEAD, params)
+        return chain_hash
+
+    async def heads(self, *, tenant_id: str | None = None) -> list[ChainHead]:
+        """Where each tenant's chain ends. Keep these outside the database to check against later."""
+        return await read_heads(self.db, tenant_id)
+
+    async def verify(
+        self, *, tenant_id: str | None = None, heads: Sequence[ChainHead] = (), limit: int = 100
+    ) -> list[ChainReport]:
+        """Check the chains against the stage log: what was changed, removed or added afterwards.
+
+        Uses this ledger's chain for the key; a ledger without one checks chains made
+        without a key. ``heads`` are heads kept outside the database earlier, each of which
+        must still be in its chain.
+        """
+        return await verify_chains(self.db, self.chain, tenant_id=tenant_id, heads=heads, limit=limit)
+
+    async def _chained_tenants(self, tenants: set[str]) -> list[str]:
+        """Which of these tenants have a chain. None, where the chain's tables do not exist."""
+        if not tenants:
+            return []
+        clause, params = expand_in("tenant", sorted(tenants))
+        try:
+            rows = await self.db.fetch_all(
+                f"SELECT tenant_id FROM hg_ledger_heads WHERE tenant_id IN ({clause})",  # noqa: S608
+                params,
+            )
+        except ConfigurationError:
+            return []
+        return sorted(str(row["tenant_id"]) for row in rows)
 
     async def events(self, action_id: str) -> list[ActionEvent]:
         """The stage log of an action, oldest first."""

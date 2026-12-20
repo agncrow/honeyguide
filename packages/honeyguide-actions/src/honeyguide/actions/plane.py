@@ -70,6 +70,7 @@ from honeyguide.core.scope import Scope
 from honeyguide.core.step import RetryPolicy
 
 from .approvals import ApprovalRequest, ApprovalStatus, ApprovalStore
+from .chain import LedgerChain
 from .ledger import ActionEvent, ActionPruneReport, ActionRecord, ActionState, Ledger, proposal_fingerprint
 from .policy import PolicyEngine, PolicyInput, default_policy
 from .registry import ActionRegistry, ActionSpec, Check, Write
@@ -206,7 +207,11 @@ class ActionPlane:
         clock: Clock | None = None,
         settings: PlaneSettings | None = None,
         controls: ControlStore | None = None,
+        ledger_chain: LedgerChain | None = None,
     ) -> None:
+        """``ledger_chain`` links the stage log into a hash chain per tenant. Without one,
+        :meth:`LedgerChain.from_environment` decides: ``HONEYGUIDE_LEDGER_KEY`` turns a chain
+        with a key on, ``HONEYGUIDE_LEDGER_CHAIN=on`` one without, and neither leaves it off."""
         self.db = db
         self.registry = registry
         self.connectors: dict[str, Connector] = dict(connectors)
@@ -218,7 +223,9 @@ class ActionPlane:
             and self.settings.write_timeout >= self.settings.claim_seconds
         ):
             raise ConfigurationError("claim_seconds must be longer than write_timeout")
-        self.ledger = Ledger(db, self.clock)
+        self.ledger = Ledger(
+            db, self.clock, chain=ledger_chain if ledger_chain is not None else LedgerChain.from_environment()
+        )
         self.approvals = ApprovalStore(db, self.clock, allow_self_approval=self.settings.allow_self_approval)
         self.controls = controls or ControlStore(db, self.clock)
         self.breakers = BreakerRegistry(self.settings.breaker, self.clock)

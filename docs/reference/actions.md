@@ -95,6 +95,20 @@ The types that cross package boundaries, such as `ActionResult`, `ActionDiff`, t
 
 ::: honeyguide.actions.ledger.ActionEvent
 
+::: honeyguide.actions.ledger.Ledger
+    options:
+      members:
+        - verify
+        - heads
+
+::: honeyguide.actions.chain.LedgerChain
+
+::: honeyguide.actions.chain.ChainReport
+
+::: honeyguide.actions.chain.ChainProblem
+
+::: honeyguide.actions.chain.ChainHead
+
 ## The simulated CRM
 
 ::: honeyguide.actions.simcrm.SimulatedCrm

@@ -195,6 +195,71 @@ ACTION_MIGRATIONS = MigrationSet(
                 """,
             ),
         ),
+        Migration(
+            version=4,
+            name="ledger_chain",
+            statements=(
+                # A hash chain over the stage log, one per tenant, when it is turned on. A
+                # link holds hashes only: it stays when a prune removes its stage entry.
+                """
+                CREATE TABLE IF NOT EXISTS hg_ledger_chain (
+                    tenant_id TEXT NOT NULL,
+                    seq BIGINT NOT NULL,
+                    kind TEXT NOT NULL,
+                    ts DOUBLE PRECISION NOT NULL,
+                    event_id BIGINT,
+                    action_id TEXT,
+                    entry_hash TEXT NOT NULL,
+                    chain_hash TEXT NOT NULL,
+                    key_id TEXT NOT NULL DEFAULT '',
+                    detail {JSON},
+                    PRIMARY KEY (tenant_id, seq)
+                )
+                """,
+                "CREATE INDEX IF NOT EXISTS hg_ledger_chain_event ON hg_ledger_chain (event_id)",
+                "CREATE INDEX IF NOT EXISTS hg_ledger_chain_kind ON hg_ledger_chain (tenant_id, kind)",
+                """
+                CREATE TABLE IF NOT EXISTS hg_ledger_heads (
+                    tenant_id TEXT PRIMARY KEY,
+                    seq BIGINT NOT NULL,
+                    chain_hash TEXT NOT NULL,
+                    key_id TEXT NOT NULL DEFAULT '',
+                    updated_at DOUBLE PRECISION NOT NULL
+                )
+                """,
+            ),
+            postgres=(
+                """
+                CREATE OR REPLACE FUNCTION hg_ledger_chain_append_only() RETURNS trigger AS $$
+                BEGIN
+                    RAISE EXCEPTION 'hg_ledger_chain is append-only (% is not allowed)', TG_OP;
+                END;
+                $$ LANGUAGE plpgsql
+                """,
+                "DROP TRIGGER IF EXISTS hg_ledger_chain_no_change ON hg_ledger_chain",
+                """
+                CREATE TRIGGER hg_ledger_chain_no_change
+                BEFORE UPDATE OR DELETE ON hg_ledger_chain
+                FOR EACH ROW EXECUTE FUNCTION hg_ledger_chain_append_only()
+                """,
+            ),
+            sqlite=(
+                """
+                CREATE TRIGGER IF NOT EXISTS hg_ledger_chain_no_update
+                BEFORE UPDATE ON hg_ledger_chain
+                BEGIN
+                    SELECT RAISE(ABORT, 'hg_ledger_chain is append-only (UPDATE is not allowed)');
+                END
+                """,
+                """
+                CREATE TRIGGER IF NOT EXISTS hg_ledger_chain_no_delete
+                BEFORE DELETE ON hg_ledger_chain
+                BEGIN
+                    SELECT RAISE(ABORT, 'hg_ledger_chain is append-only (DELETE is not allowed)');
+                END
+                """,
+            ),
+        ),
     ),
 )
 

@@ -81,7 +81,7 @@ def prune_command(
     of a run tagged legal_hold stay. Without --yes the command shows what it would delete
     and asks first.
     """
-    from honeyguide.actions import Ledger
+    from honeyguide.actions import Ledger, LedgerChain
     from honeyguide.server import WebhookDispatcher
 
     async def prune(app: Loaded, *, preview: bool) -> list[str]:
@@ -99,7 +99,8 @@ def prune_command(
                 lines.append("  actions     none: this database has no action plane")
             else:
                 ledger = getattr(app.plane, "ledger", None)
-                ledger = ledger if isinstance(ledger, Ledger) else Ledger(app.database, app.runtime.clock)
+                if not isinstance(ledger, Ledger):
+                    ledger = Ledger(app.database, app.runtime.clock, chain=LedgerChain.from_environment())
                 try:
                     actions = await ledger.prune(
                         cutoff=app.runtime.clock.now() - actions_older_than,

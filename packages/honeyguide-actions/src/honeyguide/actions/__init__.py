@@ -15,6 +15,7 @@ from .approvals import (
     ApprovalVote,
     Delegation,
 )
+from .chain import ChainHead, ChainProblem, ChainReport, LedgerChain
 from .credentials import (
     CallableCredentials,
     Credential,
@@ -62,6 +63,9 @@ __all__ = [
     "BlastRadius",
     "CallableCredentials",
     "CedarPolicy",
+    "ChainHead",
+    "ChainProblem",
+    "ChainReport",
     "Check",
     "CompositePolicy",
     "Credential",
@@ -73,6 +77,7 @@ __all__ = [
     "FaultKind",
     "Invariant",
     "Ledger",
+    "LedgerChain",
     "OpaPolicy",
     "PlaneSettings",
     "PolicyEngine",

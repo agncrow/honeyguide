@@ -6,6 +6,7 @@ import click
 
 from .database import db_group
 from .evals import eval_group
+from .ledger import ledger_group
 from .mcp_proxy import mcp_proxy_command
 from .new import new_command
 from .ops import approvals_group, kill_switch_group
@@ -31,6 +32,7 @@ for command in (
     mcp_proxy_command,
     approvals_group,
     kill_switch_group,
+    ledger_group,
     replay_command,
     trace_group,
     eval_group,

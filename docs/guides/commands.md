@@ -6,7 +6,7 @@ of work:
 | Work | Commands |
 |---|---|
 | Start a project | [`new`](#new) |
-| Operate an application | [`db migrate`](#db), [`run`](#run), [`worker`](#worker), [`runs`](#runs), [`signal`](#signal), [`approvals`](#approvals), [`kill-switch`](#kill-switch) |
+| Operate an application | [`db migrate`](#db), [`run`](#run), [`worker`](#worker), [`runs`](#runs), [`signal`](#signal), [`approvals`](#approvals), [`kill-switch`](#kill-switch), [`ledger`](#ledger) |
 | Look at what a run did | [`trace`](#trace), [`replay`](#replay) |
 | Evaluate before a release | [`eval`](#eval) |
 
@@ -62,7 +62,7 @@ $ export HONEYGUIDE_DATABASE_URL=sqlite:///refunds.db
 | Code | Meaning |
 |---|---|
 | 0 | The command did what it was asked. |
-| 1 | The command worked and the answer is no: a run that failed, a signal that was not delivered, a replay that differs, a gate that refuses a result. Each command below says when. |
+| 1 | The command worked and the answer is no: a run that failed, a signal that was not delivered, a replay that differs, a gate that refuses a result, a ledger that was changed. Each command below says when. |
 | 2 | A mistake: a run that does not exist, an option that is missing or wrong, a file that cannot be read, a person who may not approve. The message starts with `Error:` and nothing was changed. |
 
 ## honeyguide new { #new }
@@ -477,6 +477,60 @@ kill switch tenant:acme is released: writes of tenant acme may go on
 These commands need the database and not the application, so they work from any machine
 that reaches the database. `list` shows every switch that was ever set, with its state.
 
+## honeyguide ledger { #ledger }
+
+`honeyguide ledger verify` checks that the record of writes and approvals was not changed
+afterwards. It needs the hash chain, which is off until you turn it on: every process that
+writes actions (workers, `honeyguide serve`, `honeyguide prune`) links each stage entry
+into its tenant's chain when it has `HONEYGUIDE_LEDGER_KEY`, a secret of at least 16
+bytes, or `HONEYGUIDE_LEDGER_CHAIN=on` for a chain without a key. Give them all the same
+key: a process with another key cannot add to the chain, and its writes fail.
+
+```console
+$ export HONEYGUIDE_LEDGER_KEY=...
+$ honeyguide ledger verify
+acme: 11 links, 10 stage entries checked, 0 pruned (key d044511df69f0eba)
+ok: the chain was not changed
+```
+
+Here someone with access to the database changed who approved a write, from dana to
+mallory, and the command ends with exit code 1:
+
+```console
+$ honeyguide ledger verify
+acme: 11 links, 10 stage entries checked, 0 pruned (key d044511df69f0eba)
+  stage entry 6 of action act_5260a54fdcd8d8d06b26e5992a569c91 was changed after it was written
+problems in 1 of 1 chains
+```
+
+It also finds a stage entry removed other than by `honeyguide prune`, one added by hand or
+by a process without the chain, and a link that was changed or removed. A chain made with
+a key is checked with the same key, and only someone who has the key could rebuild it to
+hide an edit. A chain without a key can be rebuilt by anyone who can write to the
+database, and a chain cut short, with its head moved back, looks whole either way. Both
+show against heads kept outside the database. `honeyguide ledger head` prints where each
+chain ends:
+
+```console
+$ honeyguide ledger head
+tenant  links  hash                                                              last link (UTC)
+acme    11     46eef39a735e9a00c013158284c7a3e871807625329b373e9bf9b2a2ccbad492  2026-12-20 04:57:10
+```
+
+Keep its `--json` output on a schedule somewhere the database's administrators cannot
+change, such as a log service or write-once storage, appending to one file each time.
+`honeyguide ledger verify --heads FILE` then checks that every head in the file is still in
+its chain.
+
+| Command | Options |
+|---|---|
+| `honeyguide ledger verify` | `--tenant` checks only that tenant's chain. `--heads` names a file of heads kept earlier. `--json` prints the reports, with every problem, as JSON. |
+| `honeyguide ledger head` | `--tenant`, `--json` |
+
+The chain covers the stage log, where every proposal, decision, approval, write and
+check is recorded, from the moment it was turned on; `verify` counts what came before.
+Each action's row in `hg_actions`, which says where it stands now, is not covered.
+
 ## honeyguide trace { #trace }
 
 A trace is the whole record of a run in one JSON file: every call with its input and
@@ -704,7 +758,9 @@ A run that has not ended is never deleted, however old. Nor is a run tagged `leg
 (`honeyguide run --tag legal_hold=case-7`), or the writes it made. The action plane's
 ledger, the record of what was written to other systems and who allowed it, is pruned only
 when `--actions-older-than` asks, usually after a longer time, and an action that ended
-needing a person stays until someone records what they found. From Python,
+needing a person stays until someone records what they found. With the
+[ledger's hash chain](#ledger) on, a prune adds a link that names the actions it removed,
+so it needs the same `HONEYGUIDE_LEDGER_KEY` as the processes that write. From Python,
 `runtime.prune(...)` and `plane.prune(...)` do the same.
 
 | Option | Meaning |

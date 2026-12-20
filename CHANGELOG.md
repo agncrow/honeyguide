@@ -19,6 +19,25 @@ interfaces.
   raises `asyncio.CancelledError`, and nothing it does after the timeout is journaled.
 - Test a plain node with `SyncContext(LocalContext(...))`.
 
+### A ledger that shows changes made afterwards
+
+- With `HONEYGUIDE_LEDGER_KEY` in every process that writes actions, each stage entry of
+  the action ledger is linked into its tenant's hash chain (HMAC-SHA256 with that key) in
+  the same transaction. `HONEYGUIDE_LEDGER_CHAIN=on` makes a chain without a key, and
+  `ActionPlane(ledger_chain=LedgerChain(...))` sets it from code. The chain is off until
+  one of them turns it on.
+- `honeyguide ledger verify`, and `Ledger.verify()`, finds a stage entry or a link that
+  was changed, removed other than by a prune, or added by hand or by a process without
+  the chain, and exits with 1. `honeyguide ledger head` prints where each chain ends:
+  kept outside the database, those heads let `verify --heads FILE` find a chain that was
+  rebuilt or cut short since.
+- A prune adds a link that names the actions it removed. A process without the chain
+  refuses to prune a tenant that has one, and a process with another key cannot add to
+  a chain, so its writes fail.
+- Run `honeyguide db migrate`: it adds the chain's two tables. In a benchmark on a local
+  Postgres the chain added about 0.35 ms per stage entry, or 3 ms to a write of nine
+  entries.
+
 ### Answer checks
 
 - `Agent(checks=[...])` checks an answer beyond its shape. A check is a plain function
