@@ -804,7 +804,7 @@ class RunContext(Context):
         payload = fn.bind(args, kwargs)
 
         async def run() -> Any:
-            return await fn.fn(*args, **kwargs)
+            return await fn.invoke(*args, **kwargs)
 
         output = await self._call(
             seq,

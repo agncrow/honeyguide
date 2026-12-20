@@ -4,14 +4,27 @@ A step is the unit the journal records. Its result is written before the workflo
 on, so after a crash a finished step is never executed again. Only the step that was in
 flight when the worker died is repeated, which is why steps should be idempotent, and why
 writes to external systems go through the action plane instead of a step.
+
+A step may be an async function or a plain one. A plain function runs in a worker thread,
+so a slow one does not hold up the other runs of the process.
 """
 
 from __future__ import annotations
 
 import asyncio
 import inspect
-from collections.abc import Awaitable, Callable
-from typing import TYPE_CHECKING, Any, Concatenate, Generic, ParamSpec, TypeVar, get_type_hints, overload
+from collections.abc import Awaitable, Callable, Coroutine
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    Concatenate,
+    Generic,
+    ParamSpec,
+    Protocol,
+    TypeVar,
+    get_type_hints,
+    overload,
+)
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
@@ -21,6 +34,7 @@ from .provenance import TrustLevel
 
 if TYPE_CHECKING:
     from .context import Context
+    from .plain import SyncContext
 
 __all__ = ["RetryPolicy", "StepFunction", "step"]
 
@@ -61,7 +75,7 @@ class StepFunction(Generic[P, R]):
 
     def __init__(
         self,
-        fn: Callable[P, Awaitable[R]],
+        fn: Callable[P, Awaitable[R]] | Callable[P, R],
         *,
         name: str | None = None,
         retry: RetryPolicy | None = None,
@@ -70,9 +84,13 @@ class StepFunction(Generic[P, R]):
         version: str = "1",
         trust: TrustLevel | str | None = None,
     ) -> None:
-        if not inspect.iscoroutinefunction(fn):
-            raise ConfigurationError(f"step {getattr(fn, '__name__', fn)!r} must be an async function")
-        self.fn = fn
+        from .plain import is_async_callable
+
+        if not callable(fn):
+            raise ConfigurationError(f"step {fn!r} must be a function")
+        self.fn: Callable[P, Any] = fn
+        self.plain = not is_async_callable(fn)
+        """Whether the function is a plain one, which runs in a worker thread."""
         self.name = name or fn.__name__
         self.retry = retry or RetryPolicy()
         self.timeout = timeout
@@ -88,8 +106,22 @@ class StepFunction(Generic[P, R]):
             hints = {}
         self.result_adapter: TypeAdapter[Any] = TypeAdapter(hints.get("return", Any))
 
-    async def __call__(self, ctx: Context, /, *args: P.args, **kwargs: P.kwargs) -> R:
-        return await ctx.step(self, *args, **kwargs)
+    @overload
+    def __call__(self, ctx: SyncContext, /, *args: P.args, **kwargs: P.kwargs) -> R: ...
+
+    @overload
+    def __call__(self, ctx: Context, /, *args: P.args, **kwargs: P.kwargs) -> Coroutine[Any, Any, R]: ...
+
+    def __call__(self, ctx: Context | SyncContext, /, *args: P.args, **kwargs: P.kwargs) -> Any:
+        """Run the step through ``ctx``: ``await fetch(ctx, ...)`` in an async node,
+        ``fetch(ctx, ...)`` in a plain one."""
+        return ctx.step(self, *args, **kwargs)
+
+    async def invoke(self, *args: P.args, **kwargs: P.kwargs) -> R:
+        """Execute the function itself, without the journal: a plain one in a worker thread."""
+        if self.plain:
+            return await asyncio.to_thread(self.fn, *args, **kwargs)  # type: ignore[no-any-return]
+        return await self.fn(*args, **kwargs)  # type: ignore[no-any-return]
 
     def bind(self, args: tuple[Any, ...], kwargs: dict[str, Any]) -> dict[str, Any]:
         """The call's arguments by parameter name, as JSON types, for the journal."""
@@ -102,8 +134,22 @@ class StepFunction(Generic[P, R]):
         return f"<step {self.name}>"
 
 
+class StepDecorator(Protocol):
+    """What ``step(...)`` with options returns: it turns a function into a step."""
+
+    @overload
+    def __call__(self, fn: Callable[P, Awaitable[R]], /) -> StepFunction[P, R]: ...
+
+    @overload
+    def __call__(self, fn: Callable[P, R], /) -> StepFunction[P, R]: ...
+
+
 @overload
 def step(fn: Callable[P, Awaitable[R]], /) -> StepFunction[P, R]: ...
+
+
+@overload
+def step(fn: Callable[P, R], /) -> StepFunction[P, R]: ...
 
 
 @overload
@@ -115,11 +161,11 @@ def step(
     idempotent: bool = True,
     version: str = "1",
     trust: TrustLevel | str | None = None,
-) -> Callable[[Callable[P, Awaitable[R]]], StepFunction[P, R]]: ...
+) -> StepDecorator: ...
 
 
 def step(
-    fn: Callable[P, Awaitable[R]] | None = None,
+    fn: Callable[P, Any] | None = None,
     /,
     *,
     name: str | None = None,
@@ -128,8 +174,8 @@ def step(
     idempotent: bool = True,
     version: str = "1",
     trust: TrustLevel | str | None = None,
-) -> StepFunction[P, R] | Callable[[Callable[P, Awaitable[R]]], StepFunction[P, R]]:
-    """Mark an async function as a durable step.
+) -> Any:
+    """Mark a function as a durable step.
 
     ::
 
@@ -140,6 +186,10 @@ def step(
         # inside a node:
         data = await fetch_enrichment(ctx, "example.com")
 
+    The function may be a plain one, which runs in a worker thread. A plain function's
+    thread cannot be stopped: when the step runs out of time, the thread runs to its end
+    and its result is dropped.
+
     Set ``idempotent=False`` for a step that must not run twice. If a worker dies while
     such a step is in flight, the run stops for attention instead of repeating it.
 
@@ -148,7 +198,7 @@ def step(
     a step that only computes over its arguments.
     """
 
-    def wrap(inner: Callable[P, Awaitable[R]]) -> StepFunction[P, R]:
+    def wrap(inner: Callable[P, Any]) -> StepFunction[P, Any]:
         return StepFunction(
             inner,
             name=name,

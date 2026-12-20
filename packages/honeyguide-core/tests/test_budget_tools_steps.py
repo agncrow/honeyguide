@@ -93,12 +93,14 @@ async def test_step_decorator_and_binding() -> None:
     assert ctx.effects == [("step", "add", 6)]
 
 
-def test_step_must_be_async() -> None:
-    with pytest.raises(ConfigurationError):
+def test_a_step_may_be_a_plain_function() -> None:
+    @step
+    def plain() -> int:
+        return 1
 
-        @step
-        def nope() -> int:  # type: ignore[type-var]
-            return 1
+    assert plain.plain is True
+    with pytest.raises(ConfigurationError):
+        step("not a function")  # type: ignore[call-overload]
 
 
 class SearchArgs(BaseModel):

@@ -4,6 +4,21 @@ All notable changes to Honeyguide are recorded here. The project follows
 [semantic versioning](https://semver.org/); before 1.0, minor versions may change public
 interfaces.
 
+## Unreleased
+
+### Plain functions as nodes and steps
+
+- A graph node may be a plain function. It runs in a worker thread and gets a
+  `SyncContext`: the methods of the context (`step`, `model`, `tool`, `propose`, `sleep`,
+  `wait_signal` and the rest) called without `await`. Each call is carried to the run's
+  event loop and journaled as in an async node, so a plain node resumes after a crash in
+  the same way. Plain nodes have a pool of 64 threads per process.
+- `@step` takes a plain function, which runs in a worker thread like a plain tool. Call a
+  step as `fetch(ctx, ...)` in a plain node and `await fetch(ctx, ...)` in an async one.
+- A plain node that runs out of time cannot be stopped; its next call to the context
+  raises `asyncio.CancelledError`, and nothing it does after the timeout is journaled.
+- Test a plain node with `SyncContext(LocalContext(...))`.
+
 ## 0.2.0 - 2026-12-20
 
 Honeyguide in front of other programs: MCP clients, HTTP callers, Slack, webhooks and

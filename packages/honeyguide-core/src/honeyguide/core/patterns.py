@@ -15,13 +15,13 @@ from pydantic import BaseModel
 
 from .budget import Budget
 from .errors import GraphError
-from .graph import END, START, Graph, NodeFn, NodeRunnable
+from .graph import END, START, Graph, NodeFn, NodeRunnable, PlainNodeFn
 
 __all__ = ["add_parallel", "sequential", "supervisor"]
 
 S = TypeVar("S", bound=BaseModel)
 
-NodeLike = NodeFn | NodeRunnable | Graph[Any]
+NodeLike = NodeFn | PlainNodeFn | NodeRunnable | Graph[Any]
 
 
 def _name_of(node: Any) -> str:

@@ -14,10 +14,15 @@ point where it stopped.
 from __future__ import annotations
 
 import asyncio
+import contextvars
+import functools
+import inspect
 import logging
+import threading
 from collections.abc import Awaitable, Mapping, MutableMapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 from pydantic import BaseModel
 
@@ -40,6 +45,7 @@ from honeyguide.core.graph import (
     Command,
     CompiledGraph,
     Escalate,
+    NodeFn,
     NodeResult,
     NodeSpec,
     Send,
@@ -49,6 +55,7 @@ from honeyguide.core.graph import (
 )
 from honeyguide.core.handoff import Handoff, HandoffEnvelope
 from honeyguide.core.journal import EventType, RunStatus
+from honeyguide.core.plain import SyncContext
 from honeyguide.core.provenance import Provenance
 from honeyguide.core.state import get_reducers, merge_updates
 
@@ -68,6 +75,27 @@ from .replay import ReplaySource
 from .store import Checkpoint, Lease, NewEvent, TaskRecord
 
 __all__ = ["Engine", "RunOutcome", "VisitOutcome", "seal_tasks"]
+
+PLAIN_NODE_THREADS = 64
+"""Threads in the pool that runs plain function nodes, per process.
+
+Plain nodes have a pool of their own. A plain node waits in its thread for each call it
+makes, and a plain step or tool it calls runs in asyncio's default pool, so if both shared
+one pool, nodes waiting for steps could fill it and the steps would never start."""
+
+_plain_pool: ThreadPoolExecutor | None = None
+_plain_pool_lock = threading.Lock()
+
+
+def _plain_nodes() -> ThreadPoolExecutor:
+    global _plain_pool
+    with _plain_pool_lock:
+        if _plain_pool is None:
+            _plain_pool = ThreadPoolExecutor(
+                max_workers=PLAIN_NODE_THREADS, thread_name_prefix="honeyguide-node"
+            )
+        return _plain_pool
+
 
 log = logging.getLogger("honeyguide.runtime")
 
@@ -204,6 +232,20 @@ def _sum_usage(outcomes: Sequence[VisitOutcome]) -> BudgetUsage:
         total.tool_calls += outcome.usage.tool_calls
         total.model_calls += outcome.usage.model_calls
     return total
+
+
+def _call_plain(spec: NodeSpec, ctx: SyncContext, state: Any) -> NodeResult:
+    """Run a plain function node in a worker thread."""
+    assert spec.fn is not None
+    result = spec.fn(ctx, state)  # type: ignore[arg-type]
+    if inspect.isawaitable(result):
+        if inspect.iscoroutine(result):
+            result.close()
+        raise ValidationFailedError(
+            f"node {spec.name!r} is a plain function but returned an awaitable; "
+            "write it as async def to await inside it"
+        )
+    return result
 
 
 class Engine:
@@ -618,12 +660,20 @@ class Engine:
         ctx = RunContext(env, visit, node=task.node, handoff=handoff, taint=taint)
 
         call: Awaitable[NodeResult]
+        plain: SyncContext | None = None
         if spec.kind == "agent":
             assert spec.runnable is not None
             call = spec.runnable.run_node(ctx, state_obj)
+        elif spec.plain:
+            assert spec.fn is not None
+            loop = asyncio.get_running_loop()
+            plain = SyncContext(ctx, loop=loop)
+            # The thread gets a copy of the context variables, as asyncio.to_thread gives.
+            run = functools.partial(contextvars.copy_context().run, _call_plain, spec, plain, state_obj)
+            call = loop.run_in_executor(_plain_nodes(), run)
         else:
             assert spec.fn is not None
-            call = spec.fn(ctx, state_obj)
+            call = cast(NodeFn, spec.fn)(ctx, state_obj)
 
         async def attempt() -> NodeResult:
             try:
@@ -654,6 +704,10 @@ class Engine:
             # of time while it waited for its calls, the worker lost the run, or the node
             # started a call and never waited for it.
             visit.abandon()
+            if plain is not None:
+                # A plain node's thread cannot be stopped. Its next call to the context
+                # raises instead of reaching the journal.
+                plain.close()
 
         outcome = VisitOutcome(task.visit, task.node, "completed", taint=ctx.taint, usage=ctx.usage)
         goto: Any = None

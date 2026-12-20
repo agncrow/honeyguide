@@ -228,7 +228,7 @@ class LocalContext(Context):
 
     async def step(self, fn: StepFunction[P, R], /, *args: P.args, **kwargs: P.kwargs) -> R:
         self._next()
-        result = await fn.fn(*args, **kwargs)
+        result = await fn.invoke(*args, **kwargs)
         self.effects.append(("step", fn.name, to_jsonable(result)))
         return result
 

@@ -49,14 +49,21 @@ def test_compile_rejects_unknown_targets_and_unreachable_nodes() -> None:
     assert "'orphan' is not reachable" in message
 
 
-def test_node_must_be_async() -> None:
+def test_a_node_may_be_a_plain_function() -> None:
     g = Graph("g", S)
 
-    def sync_node(ctx: Any, state: S) -> None:
+    def plain_node(ctx: Any, state: S) -> None:
         return None
 
-    with pytest.raises(GraphError, match="async"):
-        g.add_node("a", sync_node)  # type: ignore[arg-type]
+    async def async_node(ctx: Any, state: S) -> None:
+        return None
+
+    g.add_node("a", plain_node)
+    g.add_node("b", async_node)
+    with pytest.raises(GraphError, match="must be a function, an agent or a graph"):
+        g.add_node("c", 42)  # type: ignore[arg-type]
+    assert g._nodes["a"].plain is True
+    assert g._nodes["b"].plain is False
 
 
 def test_reserved_and_duplicate_names() -> None:

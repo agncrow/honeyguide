@@ -99,6 +99,7 @@ from .memory import (
     MemoryWriteResult,
 )
 from .patterns import add_parallel, sequential, supervisor
+from .plain import SyncContext
 from .provenance import Label, Labeled, Provenance, TrustLevel
 from .quality import DbQualityStore, InMemoryQualityStore, QualityScore, QualityStore
 from .redaction import Redactor
@@ -217,6 +218,7 @@ __all__ = [
     "Span",
     "StepFunction",
     "Stop",
+    "SyncContext",
     "SystemClock",
     "TenantIsolationError",
     "TokenBucket",

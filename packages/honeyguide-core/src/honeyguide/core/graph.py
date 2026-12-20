@@ -24,6 +24,7 @@ from .budget import Budget
 from .context import Context
 from .errors import GraphError
 from .handoff import Handoff
+from .plain import SyncContext, is_async_callable
 
 __all__ = [
     "END",
@@ -38,6 +39,7 @@ __all__ = [
     "NodeResult",
     "NodeRunnable",
     "NodeSpec",
+    "PlainNodeFn",
     "Send",
     "Stop",
     "TaskSpec",
@@ -88,6 +90,9 @@ class Escalate:
 
 NodeResult = None | Mapping[str, Any] | BaseModel | Command | Stop | Escalate
 NodeFn = Callable[[Context, Any], Awaitable[NodeResult]]
+PlainNodeFn = Callable[[SyncContext, Any], NodeResult]
+"""A node written as a plain function. It runs in a worker thread with a :class:`SyncContext`."""
+AnyNodeFn = TypeVar("AnyNodeFn", bound=NodeFn | PlainNodeFn)
 
 
 @runtime_checkable
@@ -107,7 +112,9 @@ class NodeRunnable(Protocol):
 class NodeSpec:
     name: str
     kind: Literal["function", "agent", "subgraph"]
-    fn: NodeFn | None = None
+    fn: NodeFn | PlainNodeFn | None = None
+    plain: bool = False
+    """A plain function node, run in a worker thread with a :class:`SyncContext`."""
     runnable: NodeRunnable | None = None
     subgraph: CompiledGraph[Any] | None = None
     accepts: type[Handoff] | None = None
@@ -372,7 +379,7 @@ class Graph(Generic[S]):
     def add_node(
         self,
         name: str | NodeRunnable,
-        node: NodeFn | NodeRunnable | Graph[Any] | CompiledGraph[Any] | None = None,
+        node: NodeFn | PlainNodeFn | NodeRunnable | Graph[Any] | CompiledGraph[Any] | None = None,
         *,
         accepts: type[Handoff] | None = None,
         destinations: Sequence[str] = (),
@@ -381,7 +388,11 @@ class Graph(Generic[S]):
         output: Callable[[Any], Mapping[str, Any]] | None = None,
         metadata: Mapping[str, Any] | None = None,
     ) -> Graph[S]:
-        """Add a node. ``node`` may be an async function, an agent, or another graph.
+        """Add a node. ``node`` may be a function, an agent, or another graph.
+
+        A function takes the context and the state. An async function gets a
+        :class:`~honeyguide.core.Context`; a plain function runs in a worker thread and
+        gets a :class:`~honeyguide.core.SyncContext`, whose methods need no ``await``.
 
         ``accepts`` declares the handoff type the node takes. ``destinations`` lists nodes
         the node may route to with ``Command(goto=...)`` so the graph can be validated.
@@ -428,19 +439,18 @@ class Graph(Generic[S]):
                 metadata=meta,
             )
         elif callable(node):
-            if not inspect.iscoroutinefunction(node):
-                raise GraphError(f"node {name!r} must be an async function")
             spec = NodeSpec(
                 name=name,
                 kind="function",
                 fn=node,
+                plain=not is_async_callable(node),
                 accepts=accepts,
                 destinations=tuple(destinations),
                 timeout=timeout,
                 metadata=meta,
             )
         else:
-            raise GraphError(f"node {name!r} must be an async function, an agent or a graph")
+            raise GraphError(f"node {name!r} must be a function, an agent or a graph")
         self._nodes[name] = spec
         return self
 
@@ -451,10 +461,10 @@ class Graph(Generic[S]):
         accepts: type[Handoff] | None = None,
         destinations: Sequence[str] = (),
         timeout: float | None = None,
-    ) -> Callable[[NodeFn], NodeFn]:
+    ) -> Callable[[AnyNodeFn], AnyNodeFn]:
         """Decorator form of :meth:`add_node`."""
 
-        def register(fn: NodeFn) -> NodeFn:
+        def register(fn: AnyNodeFn) -> AnyNodeFn:
             self.add_node(
                 name or fn.__name__,
                 fn,
