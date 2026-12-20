@@ -9,6 +9,12 @@ actions, memory, evaluation and model routing, get equal weight.
 
 ## Now
 
+**The pieces of 0.2.0 against the real services.** The live tests of the model adapters
+and of the Salesforce connector, approvals in Slack and the governed MCP proxy are tested
+against stand-ins: recorded exchanges, a mocked org, a mocked Slack API and the MCP SDK's
+own client. Running them against the real services, and with a few teams that use them,
+comes first.
+
 **Less time per step.** Under load on four cores, the framework now adds 11 to 22 ms per
 step at the median in the [load tests](../deployment/load-tests.md), down from 58 to
 209 ms, and 21 to 65 ms at the 95th percentile, where it aims for under 10 ms.
@@ -22,9 +28,10 @@ they hold a lock for it.
 Planned for the coming releases. The status page lists both as not available yet.
 
 **Adapters for other agent frameworks.** Safe actions and evaluation can be called from
-code outside a Honeyguide workflow today. Ready-made adapters will let an agent written
-with LangGraph, Pydantic AI or the OpenAI Agents SDK send its writes through the action
-plane and its runs into an eval suite.
+code outside a Honeyguide workflow today, and an agent on any framework that speaks MCP
+can send its tool calls through the [governed proxy](../guides/mcp.md). Ready-made
+adapters would let an agent written with LangGraph, Pydantic AI or the OpenAI Agents SDK
+send its other writes through the action plane and its runs into an eval suite.
 
 **A gateway service in Go.** The gateway service for model calls is written in Python. A
 Go service with the same interface is for deployments with many workers that have to
@@ -40,17 +47,25 @@ it for.
 
 | Area | What is missing today |
 |---|---|
-| Durable workflows | An HTTP API and an event stream for runs. Nodes and steps written as plain functions; today they are `async def`. Pruning the journal of runs that ended long ago. A journal on another durable execution engine, such as Temporal or DBOS. |
-| Safe actions | Connectors to more systems, and tests against live systems rather than mocked ones. Deletes, and writes that change several records at once. A screen for approvals. |
+| Durable workflows | Nodes and steps written as plain functions; today they are `async def`. Pruning on a schedule, inside the worker; today it is a command. A journal on another durable execution engine, such as Temporal or DBOS. |
+| Safe actions | Connectors to more systems. Deletes, and writes that change several records at once. |
 | Memory and retrieval | A screen for reviewing writes to memory, which is an API today. |
 | Evaluation | Comparing two versions of a workflow on live traffic. Suites run before a release today. |
-| Model routing | Adapters for more model APIs, and checks against the live services rather than recorded exchanges. |
-| Agents and tools | Tools from MCP servers. Images in a model request, and streaming answers inside a workflow. |
+| Model routing | Adapters for more model APIs. |
+| Agents and tools | Images in a model request, and streaming answers inside a workflow. Resources and prompts of MCP servers; only their tools are used today. |
+| Operations | An event when an approval escalates. Sign-in to the HTTP API with single sign-on, rather than through a proxy in front of it. |
 
 </div>
 
 ## Done recently
 
+- **0.2.0** (20 December 2026): Honeyguide in front of other programs. The tools of MCP
+  servers for agents, and a [governed MCP proxy](../guides/mcp.md) that puts any MCP
+  client's writes behind policy and approval. An [HTTP API](../guides/server.md) for runs
+  and approvals, with run events, signed webhooks, approvals in Slack and a page for
+  them. Journal pruning, traces sent to OpenTelemetry, Claude through Amazon Bedrock and
+  Vertex AI, Gemini, a Salesforce connector that gets its own tokens, nightly tests
+  against the live APIs, and a [security and compliance mapping](../architecture/compliance.md).
 - **0.1.2** (19 December 2026): less time per step. The writes of many runs share one
   commit, a write is one round trip, and runs no longer move in step in one worker. With
   500 runs open on the load-test machine, the time per step fell from 209 to 14 ms at the

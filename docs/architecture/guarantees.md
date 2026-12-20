@@ -1,11 +1,11 @@
 # Reliability guarantees
 
-This page says what Honeyguide 0.1.2 promises about a run, what it does not, and which
+This page says what Honeyguide 0.2.0 promises about a run, what it does not, and which
 tests check each promise. The tests run in CI on every commit, on SQLite and on Postgres,
 on Python 3.11 and 3.13. Some of them kill real worker processes.
 
 !!! note "Validated, not proven in production"
-    Each guarantee below is checked by the tests named next to it. 0.1.2 has been
+    Each guarantee below is checked by the tests named next to it. 0.2.0 has been
     load-tested on one machine only ([Load tests](../deployment/load-tests.md)) and has not
     run in production yet. The [status page](../status.md#known-limits) lists the known
     limits.

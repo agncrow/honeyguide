@@ -1,0 +1,21 @@
+== What the client sees ==
+shop__find_order: reads
+shop__list_refunds: reads
+shop__refund_order: changes things
+shop__delete_customer: changes things
+honeyguide_action_status: reads
+
+== A refund of a double charge ==
+shop__find_order answers: {'order_id': 'A-100', 'customer': 'Ada', 'amount_cents': 4200, 'times_charged': 2}
+shop__refund_order answers: Not done yet: this call waits for a person's approval (approval apr_...), and runs once it is approved (action act_...). Call honeyguide_action_status with this action_id to see how it ended.
+dana is asked to approve: call refund_order (amount_cents=4200, order_id='A-100')
+  because: free text from outside the tenant influenced this change
+honeyguide_action_status answers: {'refund_id': 'R-1', 'order_id': 'A-100', 'amount_cents': 4200}
+
+== The client sends the same call again ==
+shop__refund_order answers: {'refund_id': 'R-1', 'order_id': 'A-100', 'amount_cents': 4200}
+refunds made: 1
+
+== A tool that says nothing about itself ==
+shop__delete_customer answers: Not done yet: this call waits for a person's approval (approval apr_...), and runs once it is approved (action act_...). Call honeyguide_action_status with this action_id to see how it ended.
+  because: high-risk actions need a person's approval

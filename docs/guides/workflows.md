@@ -634,10 +634,11 @@ runtime = await Runtime.open(url, settings=RuntimeSettings(lease_seconds=60, hea
   [Calls side by side](#calls-side-by-side).
 - **A renamed node starts over.** [Moving a run](#versions) to a version that renames the
   node it waits in executes that node from its first call.
-- **The journal is kept.** It is append-only, and nothing in this release removes the
-  journal of runs that ended long ago. Plan for its growth.
+- **The journal is kept until you prune it.** It is append-only, and only
+  [`honeyguide prune`](commands.md#prune) removes the journal of runs that ended long
+  ago. Run it from a scheduler; the worker does not prune on its own.
 - **Postgres and SQLite are the two stores.** There is no backend on another durable
   execution engine. SQLite is for development, tests and examples.
 - **The runtime does not stream.** A node gets a model's complete answer.
-- **There is no HTTP API for runs.** Runs are started, signalled and read from Python or
-  with the [command line](commands.md).
+- **Runs over HTTP need the server.** The [HTTP API](server.md) starts, follows and
+  signals runs; it is a separate service, `honeyguide serve`, next to the workers.

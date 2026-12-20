@@ -1,0 +1,22 @@
+== The CRM sync service starts a run ==
+POST /v1/runs answers 201: run queued
+sent again with the same key: the same run, True
+a request without a key: 401 unauthorized
+the run is waiting
+
+== Dana decides ==
+in her inbox: update Lead/L1 (Region: 'emea' -> 'apac') (high risk)
+  because: high-risk actions need a person's approval
+  the change: Region from 'emea' to 'apac'
+POST /v1/approvals/.../approve answers 200: approved
+deciding it again: 409 the request is already approved
+
+== The run ==
+GET /v1/runs/.../events: completed, from run.created to run.completed
+result: {'lead_id': 'L1', 'region': 'apac', 'outcome': 'succeeded'}
+the lead's region in the CRM: apac
+
+== What the webhook receiver was told ==
+approval.requested: update Lead/L1 (Region: 'emea' -> 'apac')
+approval.approved: update Lead/L1 (Region: 'emea' -> 'apac')
+run.completed: run of move

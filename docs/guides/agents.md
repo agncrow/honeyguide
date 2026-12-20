@@ -146,6 +146,10 @@ Tools read and compute. Anything that changes an external system is an action an
 through the action plane as a safe action, not through a tool. See
 [Proposing changes](#proposing-changes).
 
+An MCP server's tools follow the same split. `MCPServer(...).tools()` gives its read tools
+as tools for an agent, labelled with the server's trust, and its other tools become actions
+the agent may propose. [MCP servers and clients](mcp.md) shows both.
+
 ### Trust levels
 
 Every tool result is labelled with a trust level, and the runtime carries those labels
@@ -405,7 +409,8 @@ The [memory guide](memory.md#agents) shows what the model is sent.
 ## Limits
 
 - **Tool calls of one turn run one after the other**, in the order the model gave them.
-- **Tools are Python functions.** Tools from MCP servers are not supported.
+- **Tools are Python functions or the read tools of MCP servers.** An MCP server's write
+  tools are actions, which the agent proposes.
 - **Text only.** A message carries text and data blocks. Images are not part of a
   request yet.
 - **No streaming.** The loop works on complete answers, and so does the node after it.

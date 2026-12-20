@@ -31,7 +31,7 @@ honeyguide --version
 ```
 
 ```text
-honeyguide, version 0.1.2
+honeyguide, version 0.2.0
 ```
 
 ## Install from the repository { #install }
@@ -79,7 +79,7 @@ pip install "honeyguide[postgres]"
 ```
 
 Before 1.0, a minor version may change public interfaces, so pin the version you
-tested with, for example `honeyguide[postgres]==0.1.2`. Each
+tested with, for example `honeyguide[postgres]==0.2.0`. Each
 [release on GitHub](https://github.com/agncrow/honeyguide/releases) also has the wheels
 and the source archives attached.
 
@@ -90,11 +90,15 @@ and the source archives attached.
 | `postgres` | The asyncpg driver | A Postgres database |
 | `cedar` | The Cedar policy engine | Policies written in Cedar |
 | `anthropic` | The `anthropic` client library | Claude, through `AnthropicProvider` or a model named `anthropic:...` |
-| `all` | The three above | |
+| `bedrock` | The `anthropic` client library, with the AWS libraries | [Claude in Amazon Bedrock](../guides/real-models.md#claude-on-a-cloud-platform) |
+| `vertex` | The `anthropic` client library, with Google's authentication library | [Claude on Vertex AI](../guides/real-models.md#claude-on-a-cloud-platform) |
+| `mcp` | The MCP SDK | [MCP servers' tools and the governed proxy](../guides/mcp.md) |
+| `server` | uvicorn | [`honeyguide serve`](../guides/server.md) |
+| `all` | `postgres`, `cedar`, `anthropic`, `mcp` and `server` | |
 
-OpenAI and other servers that speak the OpenAI chat format need no extra. Routing
+OpenAI, Gemini and other servers that speak the OpenAI chat format need no extra. Routing
 configuration in YAML needs the `yaml` extra of `honeyguide-routing`. `uv sync` in the
-repository installs all of them.
+repository installs all but `bedrock` and `vertex`.
 
 ## Next
 

@@ -29,6 +29,30 @@ the maintainer through their [GitHub profile](https://github.com/vsriram). Colla
 find how to set up the repository, run the checks and propose changes to a contract in
 [CONTRIBUTING.md](https://github.com/agncrow/honeyguide/blob/main/CONTRIBUTING.md).
 
+## Live tests { #live-tests }
+
+The test suite answers for the model providers and Salesforce with recordings and stand-ins,
+so it runs without keys. A separate set of tests in `tests/live` sends the same requests to
+the real services, to catch a provider that changed its API. They spend a little money and
+run only when asked, each provider only when its key is set:
+
+```bash
+HONEYGUIDE_LIVE_TESTS=1 ANTHROPIC_API_KEY=... uv run pytest -m live tests/live -v
+```
+
+| Service | What the tests need |
+|---|---|
+| Claude API | `ANTHROPIC_API_KEY` |
+| OpenAI | `OPENAI_API_KEY` |
+| Gemini, through its OpenAI-compatible endpoint | `GEMINI_API_KEY` |
+| Claude in Amazon Bedrock | An Amazon Bedrock API key in `AWS_BEARER_TOKEN_BEDROCK` |
+| A Salesforce sandbox | `SALESFORCE_DOMAIN`, `SALESFORCE_CLIENT_ID` and `SALESFORCE_CLIENT_SECRET`, and an org set up as the docstring of `tests/live/test_live_salesforce.py` describes. The tests create Leads and delete them again, so never point them at production. |
+
+The models they use are named in variables such as `HONEYGUIDE_LIVE_ANTHROPIC_MODEL`; the
+docstring of `tests/live/test_live_models.py` lists them with their defaults. The
+repository's Live APIs workflow runs these tests every night, for each service whose
+secrets are set.
+
 ## License
 
 Honeyguide is available under either the MIT license or the Apache License 2.0, at your

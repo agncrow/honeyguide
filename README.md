@@ -6,7 +6,7 @@ An open-source Python framework for AI agents you can trust with live systems. D
 workflows, safe actions, memory, evaluation and model routing, in one runtime and on one
 journal.
 
-Version 0.1.2 is an early release. The
+Version 0.2.0 is an early release. The
 [status page](https://agncrow.github.io/honeyguide/status/) says what is available, what
 is not, and the known limits.
 
@@ -170,9 +170,10 @@ only service it requires.
 
 It is aimed at agents that change real business systems, such as a CRM, a billing system
 or a ticketing system, where a duplicated or wrong write has a cost. If you already use
-another framework, the write-back and evaluation packages can run next to it. Adapters for
-LangGraph, Pydantic AI and the OpenAI Agents SDK are planned and are not part of the first
-release.
+another framework, the write-back and evaluation packages can run next to it, and any
+agent or app that calls tools over MCP can put its writes behind policy and approval with
+the [governed MCP proxy](https://agncrow.github.io/honeyguide/guides/mcp/). Adapters for
+LangGraph, Pydantic AI and the OpenAI Agents SDK are planned and are not in this release.
 
 ## Getting help
 

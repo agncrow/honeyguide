@@ -4,6 +4,123 @@ All notable changes to Honeyguide are recorded here. The project follows
 [semantic versioning](https://semver.org/); before 1.0, minor versions may change public
 interfaces.
 
+## 0.2.0 - 2026-12-20
+
+Honeyguide in front of other programs: MCP clients, HTTP callers, Slack, webhooks and
+OpenTelemetry collectors, with every write still going through the action plane. Run
+`honeyguide db migrate` after upgrading: it adds the tables and indexes below.
+
+### MCP: tools for agents, and a governed proxy for any client
+
+- `MCPServer` (`honeyguide.actions.mcp`, extra `mcp`) connects to an MCP server over
+  stdio, streamable HTTP or a transport you give, and sorts its tools into reads and
+  writes from their annotations, with `reads`, `writes`, `exclude` and `risk` to correct
+  them. A tool without annotations is a write. A dropped connection is opened again in
+  the background.
+- An agent gets the read tools as its tools, journaled and labelled with the server's
+  trust (`external` by default), and the write tools as actions named `<server>.<tool>`.
+- A new write operation, the *call*: `Write.call(arguments)`, the `CallConnector`
+  protocol, and `WriteReceipt.output` with what the target answered. The plane governs a
+  call like any write but cannot read it back, so a call whose outcome is unknown ends as
+  `needs_human`. [RFC 0001](https://agncrow.github.io/honeyguide/rfcs/0001-action-contract/)
+  describes it.
+- `MCPProxy` (`honeyguide.server.mcp_proxy`) serves the tools of MCP servers to any MCP
+  client, such as Claude Desktop, Claude Code or Cursor, as `<server>__<tool>`. Reads
+  pass through. A write is decided by policy, waits for a person when policy asks, and is
+  sent once: the same call from the same caller within `repeat_window` (10 minutes) is the
+  same action. What a caller read in the last `remember_reads` seconds counts in the
+  provenance of their next calls. A call that waits answers with its action id, and the
+  `honeyguide_action_status` tool tells how it ended.
+- `honeyguide mcp-proxy --proxy module:attribute` serves it over stdio, or over streamable
+  HTTP with `--http`, where every request needs an API key.
+- The action plane's housekeeping leaves alone the actions its registry does not declare,
+  so an application and an MCP proxy can share a database. Before, a plane continued
+  every action in its database and set another application's approved actions aside as
+  invalid.
+
+### An HTTP API for runs and approvals
+
+- `api_app(runtime, plane=..., api_keys=[...])` (`honeyguide.server`) is an ASGI service
+  with no new dependency. Routes under `/v1` start, list, show, signal, cancel and retry
+  runs, publish events, give a run's journal as JSON or as server-sent events that resume
+  with `Last-Event-ID`, give its trace, and list, show and decide approval requests, with
+  `diff_hash` to make sure the change decided is the one shown.
+- `ApiKey` binds a key to a tenant and a principal; a front end's key (`acts_for_users`)
+  may name the signed-in person in `Honeyguide-User` and `Honeyguide-Roles`. Browser
+  requests from other sites are refused.
+- `WebhookDispatcher` tells other systems when a run ends and when an approval is asked
+  for, decided, expired or voided. It reads the database, so it sees every worker; it
+  records each delivery before sending it, signs it with HMAC-SHA256 over a timestamp and
+  the body (`verify_signature` checks it), and retries for about a day. Any number of
+  dispatchers can share a database, each keeping its own place per target.
+- `honeyguide serve` runs the service with uvicorn (extra `server`), with the key in
+  `HONEYGUIDE_API_KEY`, a worker in the same process with `--worker`, and the
+  application's `api_keys`, `webhooks`, `slack` and `targets` attributes.
+
+### Approvals in Slack and on a page
+
+- `SlackApprovals` posts each approval request to a channel, with the exact change, why a
+  person must decide, the agent's reason marked as not checked, and Approve and Reject
+  buttons. Presses are checked with the app's signing secret and decided as the person
+  `people` or `resolve` names, under the usual rules. The message changes when the
+  request is decided anywhere, expires or is voided.
+- `GET /inbox` serves a page where people decide what waits for them, signed in with a key
+  of their own or through a sign-in proxy. It sends a strict content security policy and
+  shows request contents as text only. `approvals_page=False` turns it off.
+- The approval inbox leaves out requests the caller has already decided on.
+
+### Keeping data only as long as needed
+
+- `Runtime.prune`, `ActionPlane.prune` and `WebhookDispatcher.prune` delete runs, actions
+  and delivery records that ended before a time you give, in batches. A run that has not
+  ended is never deleted, nor is a run tagged `legal_hold` (`HOLD_TAG`), or the actions of
+  such a run, or an action that still needs a person.
+- `honeyguide prune --older-than 180d [--actions-older-than 730d]` shows what it would
+  delete and asks, or deletes with `--yes`; `--dry-run`, `--tenant`, `--workflow` and
+  `--keep-tag` narrow it. On Postgres the journal's append-only triggers let a delete
+  through only inside a transaction that opts in.
+
+### Traces to OpenTelemetry
+
+- `OtlpExporter` sends the trace of every run that ends over OTLP with HTTP and JSON. It
+  reads the standard `OTEL_EXPORTER_OTLP_*`, `OTEL_SERVICE_NAME`,
+  `OTEL_RESOURCE_ATTRIBUTES` and `OTEL_SDK_DISABLED` variables, and `honeyguide worker` and
+  `honeyguide serve` use it when an endpoint is set. A collector that is down gets the
+  traces later; one that refuses a trace is not asked again.
+
+### Model providers
+
+- `AnthropicProvider(platform="bedrock" | "bedrock-runtime" | "vertex", region=...,
+  project_id=...)` reaches Claude in Amazon Bedrock (the Messages API, or InvokeModel) and
+  on Vertex AI, with the platform's credentials. New extras `bedrock` and `vertex`. Where a
+  platform lacks server-side fallbacks, `inference_geo` or the Models API, the adapter says
+  so instead of sending a request that cannot work.
+- Gemini through its OpenAI-compatible endpoint: `GEMINI_BASE_URL`, a `reasoning_effort`
+  model option, and the reasoning signatures Gemini attaches to tool calls kept and sent
+  back to the same model, without which Gemini 3 and later refuse the next turn.
+- Live tests in `tests/live` call the Claude API, OpenAI, Gemini, Claude in Amazon Bedrock
+  and a Salesforce sandbox. They run only with `HONEYGUIDE_LIVE_TESTS=1` and the
+  service's keys, and every night in the Live APIs workflow with the repository's
+  secrets.
+
+### Salesforce
+
+- `SalesforceClientCredentials` gets access tokens with the OAuth 2.0 client credentials
+  flow, for one org (`SalesforceOrg`, or `SalesforceOrg.from_environment()` from
+  `SALESFORCE_DOMAIN`, `SALESFORCE_CLIENT_ID` and `SALESFORCE_CLIENT_SECRET`) or one org
+  per tenant. A token is kept until the org refuses it.
+- A write that cannot get a credential, or whose org answers from an address that is not
+  https, now fails with the reason. Before, it ended with an unknown outcome, although
+  nothing had been sent.
+
+### Documentation
+
+- New guides: [MCP servers and clients](https://agncrow.github.io/honeyguide/guides/mcp/),
+  [HTTP API and approvals](https://agncrow.github.io/honeyguide/guides/server/), and a
+  [security and compliance mapping](https://agncrow.github.io/honeyguide/architecture/compliance/)
+  to the OWASP Top 10 for Agentic Applications and the EU AI Act. New examples in
+  `examples/mcp` and `examples/server`, checked by the test suite like the others.
+
 ## 0.1.2 - 2026-12-19
 
 ### Less time per step

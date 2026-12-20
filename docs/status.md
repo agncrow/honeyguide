@@ -1,37 +1,44 @@
 # Status
 
-This page describes Honeyguide 0.1.2, an early release: what is in it, what is not,
+This page describes Honeyguide 0.2.0, an early release: what is in it, what is not,
 and the limits to know before you build on it. The rest of the documentation describes
 only what is listed here as available.
 
 ## Capabilities at a glance
 
-All five areas are in 0.1.2, in these packages: orchestration and durable execution in
+All five areas are in 0.2.0, in these packages: orchestration and durable execution in
 `honeyguide-core` and `honeyguide-runtime`, safe actions in `honeyguide-actions`,
 memory and retrieval in `honeyguide-context`, model routing in `honeyguide-routing`, and
-evaluation and trace debugging in `honeyguide-evals`.
+evaluation and trace debugging in `honeyguide-evals`. The HTTP API, webhooks, the
+approvals page and the governed MCP proxy are in `honeyguide.server`, part of the
+`honeyguide` package.
 
-| Area | Capability | In 0.1.2 | Tested against |
+| Area | Capability | In 0.2.0 | Tested against |
 |---|---|---|---|
 | Workflows | Graphs, typed state, steps, parallel branches, subgraphs | Yes | SQLite and Postgres |
 | Workflows | Recovery after a worker dies | Yes | Worker processes killed at crash points |
 | Workflows | Timers, signals and waits for approval | Yes | SQLite and Postgres, with a fake clock |
 | Workflows | Versions of a workflow, side by side | Yes | SQLite and Postgres |
-| Workflows | An HTTP API for runs | No | |
+| Workflows | An HTTP API for runs, with run events and webhooks | Yes | The service in process, on SQLite and Postgres |
+| Workflows | Pruning the journal of runs that ended long ago | Yes | SQLite and Postgres |
 | Agents | Tools, typed answers, budgets, handoffs, a supervisor | Yes | Scripted models |
 | Agents | One agent without a graph, a model named by one string, plain functions as tools | Yes | Scripted models, and the provider adapters over mocked HTTP |
-| Agents | Tools from MCP servers | No | |
+| Agents | Tools from MCP servers, with the write tools as actions | Yes | MCP servers in process and as subprocesses over stdio |
+| Agents | A governed MCP proxy for any MCP client | Yes | The MCP SDK's client, in process, over streamable HTTP and over stdio |
 | Safe actions | Actions, policy, approval, guards, a ledger | Yes | The simulated CRM, with injected failures and crashes on both sides of a write |
 | Safe actions | Policy in Open Policy Agent | Yes | A stand-in OPA server |
 | Safe actions | Policy in Cedar | Yes | The Cedar library |
-| Safe actions | Salesforce connector | Yes | A mocked Salesforce org, not a live one |
+| Safe actions | Approvals over HTTP, on a page and in Slack | Yes | The service in process; the page by hand in Chromium; a mocked Slack API |
+| Safe actions | Salesforce connector, with its own tokens | Yes | A mocked Salesforce org; a nightly live test for a sandbox, when its secrets are set |
 | Safe actions | Deletes, and writes that span records | No | |
 | Memory | Keyword and vector search, access lists, accounts | Yes | SQLite and Postgres |
 | Memory | pgvector and an approximate index | Yes | Postgres with pgvector in CI |
 | Memory | Row-level security | Yes, on the memory tables | Postgres, as a role that is not a superuser |
 | Memory | Injection detection, review of writes, erasure | Yes | Planted instructions, SQLite and Postgres |
 | Routing | Catalog, policy, fallback, budgets, caches | Yes | Scripted providers |
-| Routing | The Claude adapter | Yes | The Anthropic SDK over recorded HTTP exchanges, not the live API |
+| Routing | The Claude adapter | Yes | The Anthropic SDK over recorded HTTP exchanges; a nightly live test, when its key is set |
+| Routing | Claude on Amazon Bedrock and Vertex AI | Yes | The SDK's platform clients over mocked HTTP; a nightly live test for Bedrock, when its key is set |
+| Routing | Gemini, through its OpenAI-compatible endpoint | Yes | Mocked HTTP; a nightly live test, when its key is set |
 | Routing | Servers that speak the OpenAI chat format | Yes | A stand-in HTTP server |
 | Routing | The gateway service, in Python | Yes | The service and its client, in process |
 | Routing | A gateway service in Go | No | |
@@ -39,12 +46,15 @@ evaluation and trace debugging in `honeyguide-evals`.
 | Evaluation | Recorded runs as cases, replay, judges, reviews | Yes | Scripted models and judges |
 | Evaluation | Comparison on live traffic | No | |
 | Operations | The `honeyguide` command line | Yes | Tests that drive the commands, on SQLite and Postgres |
+| Operations | Traces sent to an OpenTelemetry collector | Yes | A stand-in collector, over OTLP with HTTP and JSON |
 | Operations | Packages on PyPI | Yes | `pip install honeyguide`; the release workflow uploads all seven with trusted publishing |
 | Operations | Load tests | On one machine | Four workers and one Postgres database on four cores, with workers killed under load: [Load tests](deployment/load-tests.md) |
 | Operations | Use in production | No | |
 
-"Scripted" means the test decides what a model or a provider answers. Nothing in the test
-suite calls a live model API.
+"Scripted" means the test decides what a model or a provider answers. Nothing in the tests
+that run on every commit calls a live service. The live tests in `tests/live` call the
+model APIs and a Salesforce sandbox every night, for each service whose key is set as a
+secret of the repository, and are skipped everywhere else.
 
 ## In this release
 
@@ -68,6 +78,18 @@ that survive restarts. Signals can be de-duplicated.
 claiming across tenants with per-tenant concurrency limits, tenant isolation on every
 read.
 
+**Over HTTP.** An ASGI service, `api_app`, served by `honeyguide serve`: start, read,
+signal, cancel and retry runs, publish events, and follow a run's journal as server-sent
+events that resume after a broken connection. Keys belong to a tenant and a principal, and
+a front end that signs its users in can act for them.
+
+**Webhooks.** Signed notifications when a run ends and when an approval is asked for or
+decided, found by reading the database so that every worker's runs are seen, recorded
+before they are sent, and sent again for about a day until the receiver accepts them.
+
+**Retention.** `honeyguide prune` deletes the journal of runs that ended before a time you
+give, never a run tagged `legal_hold`, and the action ledger only after a time of its own.
+
 **Bounds.** Budgets for iterations, time, tokens, cost and tool calls on agents, graphs
 and runs, and a step limit on every graph.
 
@@ -88,8 +110,14 @@ state into every proposal. A quarantine block and a constrained handoff let such
 inform a change without reaching it: only values of a declared type get out.
 
 **Traces and replay.** The journal as a trace with calls, visits, usage and
-OpenTelemetry spans. Recorded replay, partial replay, forking a run at one call, and
-comparing two traces.
+OpenTelemetry spans, sent to an OpenTelemetry collector as each run ends when
+`OTEL_EXPORTER_OTLP_ENDPOINT` is set. Recorded replay, partial replay, forking a run at one
+call, and comparing two traces.
+
+**MCP.** An agent uses an MCP server's read tools as its tools, and its write tools as
+actions. The governed MCP proxy serves the tools of MCP servers to any MCP client, over
+stdio or streamable HTTP: reads pass through, writes are decided by policy, approved by a
+person when policy asks, and sent once even when the client sends them again.
 
 **Actions.** Typed actions with a field allowlist, a risk class and business rules,
 proposed from a node, from an agent or from code outside a workflow. Every proposal is
@@ -101,7 +129,8 @@ behind the proposal came from. Policy engines fail closed.
 
 **Approval.** A person approves one exact change. Quorums, delegation, batches, timeouts
 that expire or escalate, and a run that pauses without a worker while it waits. An
-approval does not carry over to a record that has changed.
+approval does not carry over to a record that has changed. People decide through the
+API, on a page served at `/inbox`, in Slack, or on the command line.
 
 **Safe execution.** A ledger with one row per action, idempotency keys, conditional
 writes, read-back verification, and reconciliation of a write whose outcome is unknown.
@@ -154,8 +183,9 @@ answer without a model, an exact cache and a semantic cache.
 with fallback to another model when an answer is not accepted. Measured pass rates per
 model and task type as a score and as a floor, used with their confidence interval.
 
-**Providers.** Adapters for the Claude API and for servers that speak the OpenAI chat
-format, a scripted provider, and a one-method interface for an adapter of your own.
+**Providers.** Adapters for Claude, on the Claude API or through Amazon Bedrock and
+Vertex AI, and for servers that speak the OpenAI chat format, which covers OpenAI and
+Gemini, a scripted provider, and a one-method interface for an adapter of your own.
 Streaming and embeddings. The gateway in-process or as an HTTP service, configured in
 Python or from a TOML, JSON or YAML file.
 
@@ -179,9 +209,10 @@ the quality store that model routing decides on.
 a single HTML file.
 
 **The command line.** The `honeyguide` command creates the tables, starts runs and
-workers, lists and steers runs, sends signals, decides approvals, sets kill switches,
-exports, shows and compares traces, replays a recorded run on today's code, and runs,
-gates and reports eval suites. The [commands page](guides/commands.md) has every command.
+workers, serves the HTTP API and the MCP proxy, lists and steers runs, sends signals,
+decides approvals, sets kill switches, exports, shows and compares traces, replays a
+recorded run on today's code, prunes what ended long ago, and runs, gates and reports
+eval suites. The [commands page](guides/commands.md) has every command.
 
 **Testing.** A scripted model, a scripted model provider, a fake clock, crash points that
 can kill a real process, a simulated CRM that fails on request, a memory fixture, and
@@ -202,38 +233,38 @@ Each has example files that the tests check against the code.
 
 The [roadmap](project/roadmap.md) says which of these come next.
 
-**More model providers.** There are adapters for the Claude API and for servers that
-speak the OpenAI chat format. Both are tested against recorded HTTP exchanges, not
-against the live services. Another API needs an
+**More model providers.** There are adapters for Claude, also through Amazon Bedrock and
+Vertex AI, and for servers that speak the OpenAI chat format, which covers OpenAI and
+Gemini. Another API, such as Bedrock's Converse API for other models, needs an
 [adapter of your own](guides/routing.md#your-own-adapter).
 
 **A gateway service in Go.** The [gateway service](guides/routing.md#the-gateway-service)
 in the repository is written in Python. A Go service for deployments with many workers is
 planned for a later release.
 
-**More connectors.** There is one connector to a real system, for Salesforce's REST API
-(`honeyguide.actions.SalesforceConnector`): conditional updates, writes that are stamped
-with their idempotency key, per-tenant credentials and the org's API allowance. It is
-tested against a mocked org that answers the way Salesforce's REST API documentation
-describes, not against a live org. For another system you implement the
-[connector interface](guides/write-back.md#connectors).
+**More connectors.** There is one connector to a system of record, for Salesforce's REST
+API (`honeyguide.actions.SalesforceConnector`): conditional updates, writes that are
+stamped with their idempotency key, per-tenant credentials with tokens from the client
+credentials flow, and the org's API allowance. It is tested against a mocked org that
+answers the way Salesforce's REST API documentation describes, and a live test runs it
+against a sandbox when the repository has the sandbox's secrets. The tools of an MCP server
+reach many more systems, as calls the plane governs but cannot read back. For another
+system you implement the [connector interface](guides/write-back.md#connectors).
 
-**A screen for approvals and reviews.** Approvals of writes and reviews of memory are
-APIs, and the command line lists and decides approvals. An application builds its own
-inbox on them.
-
-**An HTTP API for runs.** Runs are started, signalled and read from Python or with the
-[command line](guides/commands.md). There is no server for runs, no event stream and no
-development server.
+**A screen for runs and reviews.** Approvals have a page. Runs are read through the API
+and the command line, or as single HTML files, and reviews of memory writes are an API.
+There is no web screen for either.
 
 **Adapters for other agent frameworks.** Safe actions and evaluation can be called
-from code outside a Honeyguide workflow. Ready-made adapters for LangGraph, Pydantic AI
-and the OpenAI Agents SDK are planned and are not in this release.
+from code outside a Honeyguide workflow, and an agent that calls tools over MCP can go
+through the governed proxy. Ready-made adapters for LangGraph, Pydantic AI and the OpenAI
+Agents SDK are planned and are not in this release.
 
 **Other stores for the journal.** The journal lives in Postgres or SQLite. There is no
 backend on another durable execution engine such as Temporal or DBOS.
 
-**Tools from MCP servers.** An agent's tools are Python functions.
+**Resources and prompts of MCP servers.** Agents and the proxy use the servers' tools
+only.
 
 **Deletes, and writes that span records.** An action updates or creates one record.
 
@@ -243,12 +274,12 @@ node gets a complete answer. The router can stream to code that calls it directl
 **Evaluation on live traffic.** Suites run before a release. A recorded run can become
 a case, and nothing compares two versions on production traffic.
 
-**Pruning the journal.** The journal is append-only, and no job removes the journal of
-runs that ended long ago.
+**Pruning on a schedule.** `honeyguide prune` deletes what ended long ago when it is run.
+The worker does not prune on its own, so run the command from a scheduler.
 
 ## Known limits
 
-0.1.2 is an early release. Its tests check correctness on SQLite and Postgres, with killed
+0.2.0 is an early release. Its tests check correctness on SQLite and Postgres, with killed
 workers, injected failures and planted instructions. It has been load-tested on one
 machine, as [Load tests](deployment/load-tests.md) describes, and it has not run in
 production yet. Each guide ends with the limits of its area. The ones that matter most:
@@ -261,13 +292,16 @@ production yet. Each guide ends with the limits of its area. The ones that matte
 | Durable execution | Only single calls may run side by side in a node. Chains of calls belong in nodes of their own. | [Workflows](guides/workflows.md#calls-side-by-side) |
 | Agents | Trust labels are kept per node visit, not per value. That errs on the side of asking a person. | [Agents](guides/agents.md#limits) |
 | Agents | What leaves a quarantine block or crosses a constrained handoff is checked for its shape, not for its truth. | [Safe actions](guides/write-back.md#constrained-values) |
-| Safe actions | The Salesforce connector is tested against a mocked org, not a live one. | [Safe actions](guides/write-back.md#limits) |
+| Safe actions | The Salesforce connector is tested against a mocked org on every commit. Its live test needs a sandbox's secrets. | [Safe actions](guides/write-back.md#limits) |
+| Safe actions | A write tool of an MCP server is a call: the plane cannot preview or read back what it changed, and a call cut off goes to a person. | [MCP](guides/mcp.md#limits) |
+| Safe actions | The governed MCP proxy has been tested with the MCP SDK's client, not yet with Claude Desktop, Claude Code or Cursor themselves. | [MCP](guides/mcp.md#limits) |
+| Operations | The HTTP API checks fixed keys and has no rate limit of its own. Slack approvals are tested against a mocked Slack API. | [HTTP API](guides/server.md#limits) |
 | Safe actions | On a target without idempotency keys, a program cannot find out every outcome of a write. Such an action ends as `needs_human`. | [Safe actions](guides/write-back.md#limits) |
 | Safe actions | The write rate limit and the circuit breaker are per process. Kill switches and blast-radius caps hold across processes. | [Safe actions](guides/write-back.md#limits) |
 | Memory | The default embedder compares wording, not meaning. Use an embedding model in production. | [Memory](guides/memory.md#limits) |
 | Memory | Row-level security in Postgres covers the memory tables. The other tables rely on the tenant filter that every query carries. | [Memory](guides/memory.md#who-can-read-what) |
 | Model routing | Health, cool-downs and caches live in one process. The gateway service is the way to share them. | [Routing](guides/routing.md#limits) |
-| Model routing | The adapters for model APIs are tested against recorded exchanges, not the live services. | [Routing](guides/routing.md#limits) |
+| Model routing | On every commit the adapters for model APIs are tested against recorded exchanges. The live tests need the providers' keys, and Claude on Vertex AI has none. | [Model providers](guides/real-models.md) |
 | Evaluation | The gate can only see what the number of attempts allows. A small fall in a pass rate needs many attempts to show. | [Evaluation](guides/evals.md#limits) |
 
 ## Compatibility

@@ -58,8 +58,9 @@ with parameters. It cannot widen what the action does.
 ```
 
 The function receives the validated parameters and returns the write it wants:
-`Write.update(record_id, changes)` or `Write.create(fields, record_id=None)`. Its
-docstring is the description a model sees. The parameter model must be defined at module
+`Write.update(record_id, changes)` or `Write.create(fields, record_id=None)`, or
+`Write.call(arguments)` for an operation that leaves no record to read back, such as a
+tool on an [MCP server](mcp.md). Its docstring is the description a model sees. The parameter model must be defined at module
 level.
 
 An *invariant* is a business rule. It returns a message when the proposed write breaks
@@ -645,6 +646,14 @@ A connector tells the plane what went wrong by the exception it raises:
 `idempotency_lookup` and `version_kind` (`counter`, `etag`, `timestamp` or `none`). Be
 honest in it: the plane relies on what it says.
 
+A connector that also takes calls, writes that leave no record behind such as a tool on an
+MCP server, implements `CallConnector`: one more method, `call(scope, operation, arguments,
+idempotency_key=)`, whose receipt holds the answer in `output`. The plane governs a call as
+it governs any write, but it cannot preview a field-level change or read the result back.
+A call whose outcome is unknown goes to a person, unless the target de-duplicates by
+idempotency key and can be sent the same call again. `MCPServer` is such a connector; the
+[MCP guide](mcp.md) shows it.
+
 Secrets for a connector come from a `CredentialBroker`, which fetches a credential at
 the moment of a call, scoped to the tenant, and caches it until shortly before it
 expires. Sources are `StaticCredentials`, `EnvCredentials` and `CallableCredentials` for
@@ -819,9 +828,10 @@ composite and bulk APIs are not used, and it does not delete.
 
 ## Limits
 
-- **One connector to a real system.** The [Salesforce connector](#salesforce) is tested
-  against a mocked org, not against a live one. For any other system you implement the
-  six members above.
+- **One connector to a system of record.** The [Salesforce connector](#salesforce) is
+  tested against a mocked org on every commit, and against a sandbox by a live test that
+  needs the sandbox's secrets. For any other system you implement the six members above,
+  or reach it through an [MCP server's tools](mcp.md), which the plane cannot read back.
 - **Updates and creates only.** There is no delete, and an action writes one record.
 - **A target with no safety features can be written twice.** If the target has neither
   conditional writes nor idempotency keys, a worker that stalls for longer than
@@ -836,6 +846,6 @@ composite and bulk APIs are not used, and it does not delete.
   are outcomes that no program can find out. The plane stops there on purpose.
 - **The rate limit and the circuit breaker are per process.** Kill switches and
   blast-radius caps are in the database and hold across processes.
-- **There is no approval screen.** Approvals are an API, and
-  [`honeyguide approvals`](commands.md#approvals) lists and decides them from a terminal.
-  An application builds its own inbox on the API.
+- **Approvals are decided through the HTTP API, its page or Slack**, as
+  [HTTP API and approvals](server.md#decide-approvals) shows, or with
+  [`honeyguide approvals`](commands.md#approvals) from a terminal.

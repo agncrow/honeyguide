@@ -78,6 +78,28 @@ where a model is involved, and the simulated CRM where a system of record is inv
 
     [:octicons-arrow-right-24: Evaluation examples](evals.md)
 
+-   :material-connection:{ .lg .middle } **MCP**
+
+    ---
+
+    An agent uses an MCP server's tools, and any MCP client uses them through the
+    governed proxy. Reads pass; a refund waits for a person and is sent once.
+
+    *Intermediate · no API key*
+
+    [:octicons-arrow-right-24: MCP examples](mcp.md)
+
+-   :material-api:{ .lg .middle } **HTTP API**
+
+    ---
+
+    A service starts a run over HTTP, a person approves its change, and a webhook
+    receiver checks each notification's signature.
+
+    *Intermediate · no API key*
+
+    [:octicons-arrow-right-24: HTTP API example](server.md)
+
 -   :material-test-tube:{ .lg .middle } **Testing**
 
     ---
@@ -135,6 +157,9 @@ reading the section and running the example.
 | Have a person approve a change | [`approve_a_change.py`](write-back.md#approve-a-change) | Intermediate | 10 min | No |
 | Keep untrusted external content from steering a write | [`constrained_values.py`](write-back.md#constrained-values) | Advanced | 20 min | No |
 | Keep a write from being repeated when the worker dies mid-write | [`crash_during_a_write.py`](write-back.md#a-crash-during-a-write) | Advanced | 15 min | No |
+| Let an agent use an MCP server's tools, with its writes governed | [`governed_tools.py`](mcp.md#an-agent-uses-an-mcp-servers-tools) | Intermediate | 10 min | No |
+| Put Claude Desktop, Cursor or any MCP client behind policy and approval | [`governed_proxy.py`](mcp.md#any-mcp-client-through-the-proxy) | Intermediate | 10 min | No |
+| Start runs and decide approvals over HTTP, with webhooks | [`runs_and_approvals.py`](server.md#a-run-and-its-approval) | Intermediate | 10 min | No |
 | Retrieve with sources and trust labels | [`first_retrieval.py`](memory.md#a-first-retrieval) | Beginner | 5 min | No |
 | Keep tenants and users apart in memory | [`who_can_read.py`](memory.md#who-can-read-what) | Intermediate | 10 min | No |
 | Erase everything about one person | [`episodes_and_erasure.py`](memory.md#episodes-and-erasure) | Intermediate | 15 min | No |

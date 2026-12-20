@@ -12,7 +12,7 @@ from .single import AgentRunState, run_agent
 from .store import Checkpoint, Lease, NewEvent, RunStore, ScheduleRecord, StoredRun, TaskRecord
 from .worker import Worker
 
-__version__ = "0.1.2"
+__version__ = "0.2.0"
 
 __all__ = [
     "HOLD_TAG",

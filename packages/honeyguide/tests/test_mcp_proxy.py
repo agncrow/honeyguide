@@ -19,7 +19,9 @@ from mcp.client.streamable_http import streamable_http_client
 from mcp.server.mcpserver import MCPServer as SDKServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp_types import CallToolResult, ToolAnnotations
+from pydantic import BaseModel
 
+from honeyguide.actions import ActionPlane, ActionRegistry, ActionState, SimulatedCrm, Write
 from honeyguide.actions.mcp import MCPServer
 from honeyguide.core import Principal, Scope
 from honeyguide.core.clock import FakeClock
@@ -29,6 +31,12 @@ from honeyguide.server import ApiKey
 from honeyguide.server.mcp_proxy import IDEMPOTENCY_META, STATUS_TOOL, MCPProxy
 
 ANN = Scope(tenant_id="default", principal=Principal(id="ann", roles=("approver",)))
+SYSTEM = Scope.system("default")
+
+
+class Rating(BaseModel):
+    lead_id: str
+    rating: str
 
 
 def shop_server() -> tuple[SDKServer, dict[str, int]]:
@@ -191,6 +199,54 @@ async def test_a_rejected_call_is_an_error_and_calling_again_asks_again(db: Data
     assert rejected.is_error and "the call was rejected: rejected by ann: not this one" in text(rejected)
     assert action_id(again) != action_id(waiting) and "waits for a person's approval" in text(again)
     assert shop.counts["cancels"] == 0
+
+
+async def test_an_application_on_the_same_database_leaves_the_proxys_calls_alone(db: Database) -> None:
+    """Each plane's housekeeping skips the actions it does not declare.
+
+    So the proxy can share a database with an application, and a person can decide on the
+    proxy's calls on the application's approvals page.
+    """
+    crm = SimulatedCrm(db)
+    registry = ActionRegistry()
+
+    @registry.action("lead.rate", connector="crm", object_type="Lead", fields=["Rating"], risk="high")
+    def rate(p: Rating) -> Write:
+        return Write.update(p.lead_id, {"Rating": p.rating})
+
+    application = ActionPlane(db, registry=registry, connectors={"crm": crm})
+    await application.migrate()
+    await crm.migrate()
+    await crm.seed("default", "Lead", "L1", {"Rating": "cold"})
+    await crm.seed("default", "Lead", "L2", {"Rating": "cold"})
+
+    async def rated(lead_id: str) -> str:
+        proposed = await application.propose(
+            "lead.rate",
+            {"lead_id": lead_id, "rating": "hot"},
+            scope=SYSTEM,
+            idempotency_key=f"rate-{lead_id}",
+        )
+        await application.approvals.approve(proposed.approval_id or "", scope=ANN)
+        return proposed.action_id
+
+    shop = Shop(db, wait=0)
+    async with shop.client() as client:
+        waiting = await client.call_tool("shop__cancel_order", {"order_id": "A-1"})
+        await application.approvals.approve(await shop.approval_of(waiting), scope=ANN)
+        first = await rated("L1")
+        await application.tick()  # what the approvals page and the application's worker do
+        proxied = await shop.plane.ledger.get(action_id(waiting))
+        second = await rated("L2")
+        await shop.plane.tick()  # the proxy's own housekeeping, every few seconds
+        done = await client.call_tool(STATUS_TOOL, {"action_id": action_id(waiting)})
+
+    assert proxied.state is ActionState.AWAITING_APPROVAL  # decided, and left to the proxy
+    assert done.structured_content == {"result": "cancelled A-1"} and shop.counts["cancels"] == 1
+    assert (await application.ledger.get(first)).state is ActionState.SUCCEEDED
+    assert (await application.ledger.get(second)).state is ActionState.AWAITING_APPROVAL
+    await application.tick()
+    assert (await application.ledger.get(second)).state is ActionState.SUCCEEDED
 
 
 async def test_the_same_call_after_the_window_is_a_new_one(db: Database, fake_clock: FakeClock) -> None:

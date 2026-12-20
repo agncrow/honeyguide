@@ -1,6 +1,6 @@
 [project]
 name = "honeyguide-workspace"
-version = "0.1.2"
+version = "0.2.0"
 description = "Workspace root for the Honeyguide monorepo. Not published."
 requires-python = ">=3.11"
 dependencies = []
@@ -121,6 +121,7 @@ mypy_path = [
     "examples/testing",
     "examples/crash-demo",
     "examples/mcp",
+    "examples/server",
 ]
 plugins = ["pydantic.mypy"]
 files = [
@@ -143,6 +144,7 @@ files = [
     "examples/testing",
     "examples/crash-demo",
     "examples/mcp",
+    "examples/server",
 ]
 
 [[tool.mypy.overrides]]

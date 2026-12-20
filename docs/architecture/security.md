@@ -7,7 +7,9 @@ came from, every write to another system passes deterministic policy, and tenant
 apart in the database.
 
 This page lists those controls, what each one relies on, and what is left to your
-application. The guides have the details and runnable examples.
+application. The guides have the details and runnable examples, and the
+[security and compliance mapping](compliance.md) relates the controls to the OWASP Top 10
+for Agentic Applications and to the EU AI Act.
 
 ## What Honeyguide assumes
 
@@ -15,7 +17,7 @@ application. The guides have the details and runnable examples.
 |---|---|
 | A model can be manipulated by text it reads, and can be wrong. | Nothing a model says changes who a run acts for, and a model never decides whether a write is allowed. |
 | Text from outside the tenant may be written by an attacker: web pages, inbound email, form fields, uploaded documents, tool results. | Such text is labelled `external`, and a change it influenced needs a person under the default policy. |
-| Your application authenticates its callers. | Honeyguide trusts the scope your code gives a run. It has no login of its own. |
+| Your application authenticates its callers. | Honeyguide trusts the scope your code gives a run. It has no login of its own: the HTTP API and the MCP proxy check fixed keys, each bound to a tenant and a principal. |
 | The database, the hosts that run workers, and their credentials are trusted. | Anyone who can write to the database can change runs, approvals and the ledger. |
 
 A model that *says* something wrong without causing an action is outside this model, as
@@ -122,6 +124,29 @@ The default policy, `default_policy()`:
 
 [Safe actions](../guides/write-back.md) covers each control.
 
+## Over HTTP and MCP
+
+The [HTTP API](../guides/server.md) and the [governed MCP proxy](../guides/mcp.md) let other
+programs start runs, decide approvals and call tools. They add these controls:
+
+- **Keys.** Every request carries a key, and the key fixes the tenant and the principal
+  the request acts for. Only a key marked `acts_for_users`, meant for a front end that signs
+  its users in itself, may name a person in a header. The services refuse to start
+  without keys; only the HTTP API can be told outright to serve without them, for a test.
+- **Other sites.** A browser request from another site is refused, so a page elsewhere
+  cannot ride on the sign-in of a proxy in front of the service. The approvals page sends a
+  strict content security policy, cannot be framed, and writes what it shows as text, never
+  as HTML. A key typed into the page stays in that browser tab.
+- **Signatures.** Webhooks are signed with HMAC-SHA256 over a timestamp and the body, and
+  a receiver refuses a request signed more than five minutes away. Presses of Slack's
+  buttons are checked with the Slack app's signing secret before anything is decided.
+- **The proxy.** Over stdio it acts for the person who started it. A server's annotations
+  are its own claims, so a tool without them is a write, and what read tools answer is
+  labelled `external` unless you say otherwise.
+
+The services speak plain HTTP and listen on 127.0.0.1 by default. Put TLS in front of
+them before they listen anywhere else.
+
 ## Memory
 
 | Control | What it does |
@@ -154,7 +179,9 @@ tool results, records read from systems of record, retrieved memory. Call inputs
 including prompts, are recorded too unless `RuntimeSettings(journal_inputs=False)` keeps
 only their hashes. Protect the database like the systems the data came from.
 
-- The journal is append-only, and this release has no job that prunes it.
+- The journal is append-only. Only [`honeyguide prune`](../guides/commands.md#prune)
+  deletes it, for runs that ended before the time you give, and nothing prunes it on its
+  own.
 - Erasing a person from memory does not remove what earlier runs read about them from
   the journal.
 
@@ -167,7 +194,9 @@ In code, `trace.redacted()` returns a masked copy.
 ## What you provide
 
 - Authentication of the people and services that start runs, approve changes and call
-  your application.
+  your application, and the keys of the HTTP API and the MCP proxy: kept as secrets, one
+  for each caller, and replaced when they leak.
+- TLS in front of the HTTP API and the MCP proxy.
 - The scope of each run, built from that authentication.
 - A database role for workers that is not a superuser, so row-level security applies.
 - Network access controls for the database and the gateway service.

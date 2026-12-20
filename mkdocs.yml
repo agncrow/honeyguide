@@ -145,11 +145,13 @@ nav:
       - Durable workflows: guides/workflows.md
       - Agents and tools: guides/agents.md
       - Safe actions: guides/write-back.md
+      - MCP servers and clients: guides/mcp.md
       - Memory and retrieval: guides/memory.md
       - Model routing: guides/routing.md
       - Evaluation: guides/evals.md
       - Testing: guides/testing.md
       - Model providers: guides/real-models.md
+      - HTTP API and approvals: guides/server.md
       - Debugging and tracing: guides/debugging.md
       - CLI reference: guides/commands.md
   - Architecture:
@@ -159,6 +161,7 @@ nav:
       - Execution lifecycle: architecture/lifecycle.md
       - Reliability guarantees: architecture/guarantees.md
       - Security model: architecture/security.md
+      - Security and compliance mapping: architecture/compliance.md
       - Design trade-offs: architecture/trade-offs.md
   - Examples:
       - examples/index.md
@@ -168,6 +171,8 @@ nav:
       - Memory: examples/memory.md
       - Routing: examples/routing.md
       - Evaluation: examples/evals.md
+      - MCP: examples/mcp.md
+      - HTTP API: examples/server.md
       - Testing: examples/testing.md
       - Command line: examples/command-line.md
       - Reference application: examples/lead-assignment.md

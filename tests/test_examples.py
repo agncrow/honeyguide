@@ -1,10 +1,10 @@
 """The example scripts run, and print exactly what the documentation shows.
 
 Each script in ``examples/quickstart``, ``examples/write-back``, ``examples/memory``,
-``examples/routing``, ``examples/evals`` and ``examples/mcp`` has its output recorded in the ``expected``
-folder next to it. The documentation includes those files, so this test is what keeps the
-documentation true. After changing an example on purpose, record
-its output again::
+``examples/routing``, ``examples/evals``, ``examples/mcp`` and ``examples/server`` has its
+output recorded in the ``expected`` folder next to it. The documentation includes those
+files, so this test is what keeps the documentation true. After changing an example on
+purpose, record its output again::
 
     uv run python examples/quickstart/<name>.py > examples/quickstart/expected/<name>.txt
 """
@@ -78,6 +78,10 @@ EXAMPLES: dict[str, list[object]] = {
     ],
     "mcp": [
         "governed_tools",
+        "governed_proxy",
+    ],
+    "server": [
+        "runs_and_approvals",
     ],
 }
 

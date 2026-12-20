@@ -9,8 +9,8 @@ reasoning at more length.
 
 | Choice | What it gives | What it costs |
 |---|---|---|
-| A library, not a server | Nothing to operate besides the database. Workflows are ordinary Python. | Every process that runs workflows needs the code and the database. There is no HTTP API for runs. |
-| A journal entry for every call | A run resumes exactly where it stopped, and the same record serves audit, debugging, replay and evaluation. | Two entries per call and one checkpoint per cycle: more writes than an engine that only saves state, and a table that grows with every run. This release removes nothing. |
+| A library, not a server | Nothing to operate besides the database. Workflows are ordinary Python. | Every process that runs workflows needs the code and the database. Runs over HTTP need [`honeyguide serve`](../guides/server.md) as one more process. |
+| A journal entry for every call | A run resumes exactly where it stopped, and the same record serves audit, debugging, replay and evaluation. | Two entries per call and one checkpoint per cycle: more writes than an engine that only saves state, and a table that grows with every run until [`honeyguide prune`](../guides/commands.md#prune) deletes what ended long ago. |
 | Writes of many runs share a commit | On Postgres, a busy worker makes one round trip and one commit for the writes its runs make at the same moment, so the time per step stays low as runs are added. | A write waits while the batch before it is in flight, usually one round trip. A commit that fails, for example on a dropped connection, fails every write in it. |
 | Started events wait for the next write | `run.started`, `superstep.started` and `node.started` cost no round trip of their own. | They reach the journal up to about 50 ms after they happened, and a worker that dies before writing them loses them. |
 | Calls that run at least once | A crash never loses work, and nothing has to know whether a call finished. | A call that was in flight runs again, so steps and tools have to be safe to repeat, or be marked `idempotent=False`, which escalates instead. |

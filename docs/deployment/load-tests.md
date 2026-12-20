@@ -304,8 +304,8 @@ the same test completed.
   start together in step; two tests vary the times. Nothing tested rate limits, errors,
   retries or streaming from a provider.
 - Short tests, 60 to 200 seconds each after a warm-up, on empty tables. Hours of load,
-  with the journal growing (nothing prunes it yet) and autovacuum at work, were not
-  tested.
+  with the journal growing (the tests did not prune it) and autovacuum at work, were
+  not tested.
 - Only workers were killed. Postgres was not restarted, failed over or cut off.
 - SQLite was not load-tested. It is meant for one process.
 

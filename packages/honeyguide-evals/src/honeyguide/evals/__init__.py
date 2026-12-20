@@ -58,7 +58,7 @@ from .targets import CallableTarget, EvalEnv, ModelTarget, Target, WorkflowTarge
 from .tracecase import add_trace, case_from_trace, suite_from_traces
 from .viewer import diff_summary, render_diff, render_report, render_trace, trace_summary
 
-__version__ = "0.1.2"
+__version__ = "0.2.0"
 
 __all__ = [
     "EVALS_MIGRATIONS",

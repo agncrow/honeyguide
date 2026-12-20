@@ -2,13 +2,17 @@
 
 The examples in this documentation use scripted models, so they run without a key and
 print the same every time. This page connects agents and workflows to real models,
-provider by provider: Claude, OpenAI, other servers that speak the OpenAI chat format,
-a model on your own machine, and an adapter of your own.
+provider by provider: Claude, on the Claude API or on Amazon Bedrock and Vertex AI;
+OpenAI; Gemini; other servers that speak the OpenAI chat format; a model on your own
+machine; and an adapter of your own.
 
 !!! warning "How the adapters are tested"
     The adapters for Claude and for OpenAI-compatible servers are tested against recorded
-    HTTP exchanges, through the real client libraries. They are not run against the live
-    services in this project's CI. The scripts here and on
+    HTTP exchanges, through the real client libraries, on every commit. A separate set of
+    live tests in `tests/live` calls the Claude API, OpenAI, Gemini and Claude in Amazon
+    Bedrock with a few short requests. It runs every night in the repository's Live APIs
+    workflow, for each provider whose key is set as a secret there, and is skipped
+    anywhere else. Claude on Vertex AI has no live test. The scripts here and on
     [First agent](../getting-started/first-agent.md) run in CI without a key:
     `real_model.py` builds its router and sends nothing, and the first-agent scripts run
     with a scripted model in place of the provider. Try your set-up with a few calls
@@ -56,8 +60,63 @@ the script below, when it finds `ANTHROPIC_API_KEY`:
 `forced_tool_choice=False` tells the router that the model rejects a request that forces
 a tool call. The adapter's settings, such as effort, thinking, prompt caching and
 fallbacks when the model declines a request, are in
-[Model routing](routing.md#claude). To reach Claude on a cloud platform, build that
-platform's async client from the `anthropic` package and pass it as `client=`.
+[Model routing](routing.md#claude).
+
+## Claude on Amazon Bedrock and Vertex AI { #claude-on-a-cloud-platform }
+
+The same adapter reaches Claude through a cloud platform, with the platform's own
+credentials and bill. Name the platform:
+
+```python
+from honeyguide.routing import AnthropicProvider
+
+bedrock = AnthropicProvider("bedrock", platform="bedrock", region="us-east-1")
+vertex = AnthropicProvider("vertex", platform="vertex", region="global", project_id="my-project")
+```
+
+| `platform` | What it reaches | Credentials | Model names | Extra |
+|---|---|---|---|---|
+| `"bedrock"` | Claude in Amazon Bedrock, through the Messages API | AWS credentials from the usual chain (environment, profile, role), or an Amazon Bedrock API key in `api_key` or `AWS_BEARER_TOKEN_BEDROCK` | With an `anthropic.` prefix | `bedrock` |
+| `"bedrock-runtime"` | Amazon Bedrock's InvokeModel endpoint, for models Bedrock serves only there | The same | Inference profile IDs, such as `global.anthropic.` and the model's name, or their ARNs | `bedrock` |
+| `"vertex"` | Claude on Vertex AI | Google's Application Default Credentials; `project_id` names the project | As Vertex AI lists them | `vertex` |
+
+`region` falls back to `AWS_REGION` on Bedrock and to `CLOUD_ML_REGION` on Vertex AI.
+`pip install "honeyguide[bedrock]"` or `"honeyguide[vertex]"` installs the `anthropic`
+client library with what the platform's client needs. A client you built yourself from
+the `anthropic` package can still be passed as `client=`; the adapter recognises its
+platform by its class.
+
+Some things the Claude API has are missing on these platforms, and the adapter says so
+rather than sending a request that cannot work:
+
+- **No server-side fallbacks.** `refusal_fallbacks` and `inference_geo` are refused. With
+  `on_refusal="fallback"` in the routing policy, the router tries the next model in your
+  catalog when one declines.
+- **No Models API.** `health()` asks nothing and the catalog cannot be filled in from the
+  platform, so write each entry in full, with its context window, its output limit and the
+  platform's price.
+- **Eager tool input streaming is off** unless a model's options turn it on, since not
+  every platform accepts the field.
+- **On InvokeModel**, prompt caching marks the end of the conversation, because that
+  endpoint does not take automatic caching.
+
+## Gemini
+
+Gemini is reached through its OpenAI-compatible endpoint, which `GEMINI_BASE_URL` holds,
+with a Gemini API key:
+
+```python
+from honeyguide.routing import GEMINI_BASE_URL, OpenAICompatibleProvider
+
+gemini = OpenAICompatibleProvider("gemini", base_url=GEMINI_BASE_URL, api_key_env="GEMINI_API_KEY")
+```
+
+Give the model's catalog entry `options={"reasoning_effort": "low"}` to set how hard it
+thinks; the values a model accepts are Google's. Gemini attaches a reasoning signature to
+each tool call and refuses the next turn without it. The adapter keeps such fields with
+the answer and sends them back when the conversation goes on with the same provider and
+model, so an agent's tool loop works without anything from you. The endpoint is marked
+beta by Google.
 
 ## OpenAI
 
@@ -144,7 +203,8 @@ question.
 ## Keys
 
 - **`AnthropicProvider()`** without `api_key` lets the SDK find the credentials itself,
-  for example in the `ANTHROPIC_API_KEY` environment variable.
+  for example in the `ANTHROPIC_API_KEY` environment variable. On a cloud platform the
+  platform's own credentials are used, as [above](#claude-on-a-cloud-platform).
 - **`OpenAICompatibleProvider(api_key_env="NAME")`** reads the key from that variable at
   each call. When the variable is not set, the adapter raises `ProviderAccessError`,
   which names the variable, and the router treats it like a wrong key.
@@ -216,5 +276,7 @@ in dollars per million tokens.
 
 - [Model routing](routing.md#providers): every option of the two adapters, the
   scripted provider, and an adapter of your own.
+- [Help and contributing](../project/help.md#live-tests): running the live tests with
+  your own keys.
 - [Model routing](routing.md#configuration-files): a gateway built from a TOML, JSON or
   YAML file.

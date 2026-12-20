@@ -23,15 +23,16 @@ record. All of it runs in your processes on your database.
 It is a first release. Its tests check correctness on SQLite and Postgres, with killed
 workers, injected failures and planted instructions. It has been load-tested on one
 machine, as [Load tests](../deployment/load-tests.md) describes, and it has not run in
-production yet. The [status page](../status.md) lists what is in 0.1.2,
+production yet. The [status page](../status.md) lists what is in 0.2.0,
 what is not, and the known limits, and the [roadmap](roadmap.md) what comes next.
 
 ## Is there a server to run?
 
 No. Honeyguide is a library that your application and your workers import. To start, it
 needs no service at all: runs are kept in a SQLite file that it sets up itself. In
-production, Postgres is the only service it needs. A gateway service for model calls is
-optional.
+production, Postgres is the only service it needs. A gateway service for model calls, the
+[HTTP API](../guides/server.md) for runs and approvals, and the
+[governed MCP proxy](../guides/mcp.md) are optional.
 [Deploying Honeyguide](../deployment/index.md) shows the parts.
 
 ## Which databases does it support?
@@ -43,12 +44,13 @@ pgvector is optional and gives memory vector search inside Postgres.
 
 ## Which models can I use?
 
-Claude, through the Anthropic SDK, and any server that speaks the OpenAI chat format,
-which covers many hosted services and local model servers. The quickest way is a name
-such as `model="anthropic:claude-opus-5-5"` or `"openai:<model>"`. An adapter of your own
-is a small class. The adapters are tested against recorded and stand-in exchanges, not against
-the live services; [Model providers](../guides/real-models.md) explains what to check before
-you rely on one.
+Claude, through the Anthropic SDK, on the Claude API or through Amazon Bedrock and
+Vertex AI, and any server that speaks the OpenAI chat format, which covers OpenAI, Gemini,
+many other hosted services and local model servers. The quickest way is a name such as
+`model="anthropic:claude-opus-5-5"` or `"openai:<model>"`. An adapter of your own is a
+small class. On every commit the adapters are tested against recorded and stand-in
+exchanges, and live tests check them against the real APIs when the keys are set;
+[Model providers](../guides/real-models.md) explains what to check before you rely on one.
 
 ## Does my code have to be async?
 
@@ -75,9 +77,10 @@ label that makes a person approve the changes it influenced. The
 
 ## Does Honeyguide send data anywhere?
 
-Only where you point it: the model providers, connectors, policy servers and gateway
-service you configure. It has no telemetry. Traces stay in your database until you export
-them.
+Only where you point it: the model providers, connectors, policy servers, gateway
+service, webhooks, Slack channel and OpenTelemetry collector you configure. It has no
+telemetry of its own. Traces stay in your database unless you export them or set an
+OpenTelemetry endpoint.
 
 ## How do I install it?
 

@@ -62,7 +62,7 @@ from .server import GatewayApp, gateway_app
 if TYPE_CHECKING:
     from .providers.anthropic import AnthropicProvider
 
-__version__ = "0.1.2"
+__version__ = "0.2.0"
 
 __all__ = [
     "GEMINI_BASE_URL",

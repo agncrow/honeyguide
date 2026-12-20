@@ -1,6 +1,6 @@
 [project]
 name = "honeyguide-runtime"
-version = "0.1.2"
+version = "0.2.0"
 description = "Honeyguide runtime: durable execution for AI agent workflows on a journal in Postgres or SQLite, with workers, leases, timers, signals, schedules, versions and replay."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -36,11 +36,11 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = [
-    "honeyguide-core==0.1.2",
+    "honeyguide-core==0.2.0",
 ]
 
 [project.optional-dependencies]
-postgres = ["honeyguide-core[postgres]==0.1.2"]
+postgres = ["honeyguide-core[postgres]==0.2.0"]
 
 [project.urls]
 Homepage = "https://agncrow.github.io/honeyguide/"

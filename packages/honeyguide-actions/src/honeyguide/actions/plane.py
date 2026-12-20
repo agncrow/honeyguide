@@ -1589,6 +1589,10 @@ class ActionPlane:
         was decided while they were parked, continues actions that no run is driving, finds
         out what happened to writes that a dead or cancelled run left in flight, and cancels
         actions that still wait for a run that has ended.
+
+        Actions this plane does not declare are left to the plane that does, so planes with
+        different actions can share a database: an application and a governed MCP proxy,
+        say.
         """
         changed = await self.approvals.sweep()
         just_announced = {request.approval_id for request in changed}
@@ -1597,7 +1601,7 @@ class ActionPlane:
 
         for record in await self.ledger.decided_while_waiting():
             if not record.run_id:
-                if await self._resume_quietly(record.action_id):
+                if self._declares(record) and await self._resume_quietly(record.action_id):
                     resumed += 1
                 continue
             if record.approval_id in just_announced or self._signaller is None:
@@ -1617,7 +1621,7 @@ class ActionPlane:
         for record in await self.ledger.in_states(
             [ActionState.READY, ActionState.RESERVED, *in_flight], in_a_run=False
         ):
-            if not self._due(record, now):
+            if not self._declares(record) or not self._due(record, now):
                 continue
             if await self._resume_quietly(record.action_id):
                 resumed += 1
@@ -1628,7 +1632,7 @@ class ActionPlane:
             in_flight, in_a_run=True, updated_before=now - self.settings.orphan_seconds
         )
         for record in orphans:
-            if not self._due(record, now):
+            if not self._declares(record) or not self._due(record, now):
                 continue
             if await self._resume_quietly(record.action_id, only=frozenset(in_flight)):
                 settled += 1
@@ -1724,6 +1728,10 @@ class ActionPlane:
         if record.retry_after is not None and record.retry_after > now:
             return False
         return not (record.state is ActionState.EXECUTING and (record.claim_expires_at or 0.0) > now)
+
+    def _declares(self, record: ActionRecord) -> bool:
+        """Whether this plane declares the action. Another application's are left to its own plane."""
+        return self.registry.find(record.action) is not None
 
     async def _resume_quietly(self, action_id: str, *, only: frozenset[ActionState] | None = None) -> bool:
         """Continue an action for the sweeper. One action that fails must not stop the sweep."""
