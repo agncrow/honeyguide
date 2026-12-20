@@ -14,6 +14,7 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, ParamSpec, TypeVar
+from urllib.parse import urlsplit, urlunsplit
 
 import click
 from pydantic import ValidationError
@@ -68,6 +69,12 @@ def handled(command: Callable[P, R]) -> Callable[P, R]:
             raise CliError(printable(str(exc))) from exc
 
     return wrapper
+
+
+def shown_url(url: str) -> str:
+    """A URL as it can be printed: without a user name, password or query."""
+    parts = urlsplit(url)
+    return urlunsplit((parts.scheme, parts.netloc.rpartition("@")[2], parts.path, "", ""))
 
 
 def use_working_folder() -> None:

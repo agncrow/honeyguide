@@ -163,8 +163,29 @@ below them.
 
 `trace.to_otlp()` returns a run as an OpenTelemetry trace in the OTLP/JSON format, with
 spans for the run, its node visits and its calls, following the OpenTelemetry conventions
-for generative AI. Send it to the `/v1/traces` endpoint of an OTLP HTTP collector to look
-at a run in an OpenTelemetry backend. Honeyguide does not send spans by itself.
+for generative AI. The spans carry names, times, models, token counts and costs, but no
+inputs, outputs or prompts.
+
+`honeyguide worker` and `honeyguide serve` send the trace of every run that ends to an
+OpenTelemetry collector when `OTEL_EXPORTER_OTLP_ENDPOINT` is set:
+
+```console
+$ export OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318
+$ export OTEL_SERVICE_NAME=lead-router
+$ honeyguide worker
+worker started: lead-assignment; up to 8 runs at a time. Stop it with Ctrl-C.
+sending the traces of runs that end to http://localhost:4318/v1/traces
+```
+
+They read the standard variables: `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` for a full URL,
+`OTEL_EXPORTER_OTLP_HEADERS` for a key the collector wants (`x-api-key=...`),
+`OTEL_EXPORTER_OTLP_COMPRESSION=gzip`, `OTEL_RESOURCE_ATTRIBUTES`, and
+`OTEL_SDK_DISABLED=true` to turn it off. Honeyguide speaks OTLP over HTTP with JSON, so
+point it at the collector's HTTP port, 4318 by default, not its gRPC port. With several
+workers, one of them sends each trace. A collector that is down gets the traces when it is
+back, retried as webhooks are for about a day; one that refuses a trace is not asked
+again. In your own service, pass an `OtlpExporter` from `honeyguide.server` to
+`api_app(..., targets=[...])`.
 
 A trace holds what the run read and wrote, including what people typed and what models
 answered. `--redact` on the trace commands, and `trace.redacted()` in Python, mask

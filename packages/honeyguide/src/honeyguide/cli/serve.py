@@ -1,4 +1,4 @@
-"""``honeyguide serve``: the HTTP API for runs and approvals, with webhooks and Slack."""
+"""``honeyguide serve``: the HTTP API for runs and approvals, with webhooks, Slack and traces."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ import click
 
 from honeyguide.core import DEFAULT_TENANT
 
-from .common import CliError, app_option, database_options, handled, open_app, say
+from .common import CliError, app_option, database_options, handled, open_app, say, shown_url
 
 KEY_VARIABLE = "HONEYGUIDE_API_KEY"
 WEBHOOK_URL_VARIABLE = "HONEYGUIDE_WEBHOOK_URL"
@@ -68,8 +68,9 @@ def serve_command(
     keys in an 'api_keys' list on your application, such as a key for each person who
     decides on the approvals page at /inbox. Webhooks come from a 'webhooks' list on your
     application, and from HONEYGUIDE_WEBHOOK_URL with HONEYGUIDE_WEBHOOK_SECRET; approvals
-    go to Slack when it has a 'slack' attribute. The routes are described in the
-    honeyguide.server module. Needs uvicorn: pip install "honeyguide[server]".
+    go to Slack when it has a 'slack' attribute. The traces of runs that end go to an
+    OpenTelemetry collector when OTEL_EXPORTER_OTLP_ENDPOINT is set. The routes are
+    described in the honeyguide.server module. Needs uvicorn: pip install "honeyguide[server]".
     """
     try:
         import uvicorn
@@ -79,7 +80,9 @@ def serve_command(
     if not key:
         raise CliError(f"set {KEY_VARIABLE} to the key that requests must carry")
 
-    from honeyguide.server import ApiKey, api_app
+    from honeyguide.server import ApiKey, OtlpExporter, api_app
+
+    exporter = OtlpExporter.from_environment()
 
     async def main() -> None:
         async with open_app(app_spec, db_url, db_schema, needed_for="serving the API") as app:
@@ -89,6 +92,7 @@ def serve_command(
                 api_keys=[ApiKey(key, tenant=tenant), *(getattr(app.app, "api_keys", None) or [])],
                 webhooks=_webhooks(app.app),
                 slack=getattr(app.app, "slack", None),
+                targets=[*(getattr(app.app, "targets", None) or []), *([exporter] if exporter else [])],
             )
             server = uvicorn.Server(
                 uvicorn.Config(service, host=host, port=port, lifespan="on", log_level="info")
@@ -102,6 +106,8 @@ def serve_command(
                 f"serving {names} for tenant {tenant} on http://{host}:{port}, with the approvals "
                 f"page at http://{host}:{port}/inbox. Stop it with Ctrl-C."
             )
+            if exporter is not None:
+                say(f"sending the traces of runs that end to {shown_url(exporter.endpoint)}")
             try:
                 await server.serve()
             finally:

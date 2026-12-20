@@ -28,6 +28,7 @@ from .common import (
     read_trace,
     say,
     say_json,
+    shown_url,
     table,
     when,
     write_file,
@@ -425,47 +426,74 @@ def worker_command(
 
     The worker claims runnable runs, executes them and keeps their leases alive. Stop it
     with Ctrl-C or SIGTERM: it stops claiming, lets active runs reach a checkpoint and
-    hands back what is left, so another worker continues those runs.
+    hands back what is left, so another worker continues those runs. The traces of runs
+    that end go to an OpenTelemetry collector when OTEL_EXPORTER_OTLP_ENDPOINT is set.
     """
+    from honeyguide.server import OtlpExporter, WebhookDispatcher
+
+    exporter = OtlpExporter.from_environment()
 
     async def main() -> int:
         async with open_app(app_spec, db_url, db_schema, needed_for="a worker") as app:
-            sweeps = app.plane is not None and not no_sweeps and hasattr(app.plane, "tick")
-            if once:
-                if sweeps:
-                    await app.plane.tick()
-                if not no_schedules:
-                    await app.runtime.tick_schedules()
-                executed = await app.runtime.drain()
-                if sweeps:
-                    await app.plane.tick()
-                    executed += await app.runtime.drain()
-                return executed
-
-            worker = app.runtime.worker(
-                concurrency=concurrency,
-                poll_interval=poll_interval,
-                claim_batch=claim_batch,
-                workflows=list(workflows) or None,
-                run_schedules=not no_schedules,
-            )
-            loop = asyncio.get_running_loop()
-            for number in (signals.SIGINT, signals.SIGTERM):
-                with contextlib.suppress(NotImplementedError):  # no signal handlers on Windows
-                    loop.add_signal_handler(number, worker.request_stop)
-            sweeper = (
-                asyncio.create_task(app.plane.sweep_forever(interval=sweep_interval)) if sweeps else None
-            )
-            names = ", ".join(sorted(app.runtime.registry.workflows())) or "no workflows"
-            say(f"worker started: {names}; up to {concurrency} runs at a time. Stop it with Ctrl-C.")
+            traces = None
+            if exporter is not None:
+                traces = WebhookDispatcher(app.runtime.db, [exporter], clock=app.runtime.clock)
+                await traces.migrate()
             try:
-                await worker.run(grace_seconds=grace)
+                if once:
+                    return await execute_once(app, traces)
+                return await serve_until_stopped(app, traces)
             finally:
-                if sweeper is not None:
-                    sweeper.cancel()
-                    with contextlib.suppress(asyncio.CancelledError):
-                        await sweeper
-            return int(worker.executed)
+                if traces is not None:
+                    await traces.aclose()
+
+    async def execute_once(app: Any, traces: Any) -> int:
+        sweeps = app.plane is not None and not no_sweeps and hasattr(app.plane, "tick")
+        if traces is not None:
+            await traces.tick()  # sends what ended since the last time; the first time, starts the scans
+        if sweeps:
+            await app.plane.tick()
+        if not no_schedules:
+            await app.runtime.tick_schedules()
+        executed = await app.runtime.drain()
+        if sweeps:
+            await app.plane.tick()
+            executed += await app.runtime.drain()
+        if traces is not None:
+            await traces.tick()
+        return int(executed)
+
+    async def serve_until_stopped(app: Any, traces: Any) -> int:
+        sweeps = app.plane is not None and not no_sweeps and hasattr(app.plane, "tick")
+        worker = app.runtime.worker(
+            concurrency=concurrency,
+            poll_interval=poll_interval,
+            claim_batch=claim_batch,
+            workflows=list(workflows) or None,
+            run_schedules=not no_schedules,
+        )
+        loop = asyncio.get_running_loop()
+        for number in (signals.SIGINT, signals.SIGTERM):
+            with contextlib.suppress(NotImplementedError):  # no signal handlers on Windows
+                loop.add_signal_handler(number, worker.request_stop)
+        sweeper = asyncio.create_task(app.plane.sweep_forever(interval=sweep_interval)) if sweeps else None
+        stop = asyncio.Event()
+        sending = asyncio.create_task(traces.run(stop=stop)) if traces is not None else None
+        names = ", ".join(sorted(app.runtime.registry.workflows())) or "no workflows"
+        say(f"worker started: {names}; up to {concurrency} runs at a time. Stop it with Ctrl-C.")
+        if exporter is not None:
+            say(f"sending the traces of runs that end to {shown_url(exporter.endpoint)}")
+        try:
+            await worker.run(grace_seconds=grace)
+        finally:
+            if sweeper is not None:
+                sweeper.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await sweeper
+            if sending is not None:
+                stop.set()
+                await sending
+        return int(worker.executed)
 
     executed = asyncio.run(main())
     say(

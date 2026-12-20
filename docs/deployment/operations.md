@@ -30,8 +30,10 @@ example, comes from `honeyguide.runtime`.
 
 A run's journal is its trace. `honeyguide trace export <run id> --tenant <t> -o run.json`
 writes it to a file, `honeyguide trace view` turns that file into a page, and
-`trace.to_otlp()` converts it for an OpenTelemetry backend. Honeyguide does not send
-spans by itself. [Debugging and tracing](../guides/debugging.md) walks through each.
+`trace.to_otlp()` converts it for an OpenTelemetry backend. `honeyguide worker` and
+`honeyguide serve` send the trace of every run that ends to an OpenTelemetry collector
+when `OTEL_EXPORTER_OTLP_ENDPOINT` is set. [Debugging and tracing](../guides/debugging.md#logs-and-spans)
+walks through each.
 
 ## Troubleshooting
 

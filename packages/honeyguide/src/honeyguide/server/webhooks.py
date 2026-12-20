@@ -54,7 +54,7 @@ from pydantic import BaseModel, ConfigDict
 
 from honeyguide.core.canonical import from_json, to_json, to_jsonable
 from honeyguide.core.clock import Clock, SystemClock
-from honeyguide.core.db import Database, migrate
+from honeyguide.core.db import Database, expand_in, migrate
 from honeyguide.core.errors import ConfigurationError, NotFoundError
 from honeyguide.runtime.retention import seconds_of
 from honeyguide.runtime.store import RunStore
@@ -65,6 +65,7 @@ __all__ = [
     "EVENT_TYPES",
     "Delivery",
     "DeliveryPruneReport",
+    "DeliveryRefused",
     "Target",
     "Webhook",
     "WebhookDispatcher",
@@ -127,6 +128,17 @@ def verify_signature(
 
 
 # -- targets -------------------------------------------------------------------------------------
+
+
+class DeliveryRefused(Exception):
+    """Raised by a target when trying again cannot help. The delivery is given up at once.
+
+    For example, a collector that answers 400 to a trace will answer 400 every time.
+    """
+
+    def __init__(self, problem: str, status: int | None = None) -> None:
+        super().__init__(problem)
+        self.status = status
 
 
 @dataclass(frozen=True)
@@ -336,6 +348,9 @@ class WebhookDispatcher:
 
     :func:`~honeyguide.server.api_app` runs one for the webhooks it is given. Any number
     of dispatchers can share a database: each delivery is claimed by one of them at a time.
+    Each target keeps its own place in the scans, so dispatchers that send to different
+    targets miss nothing for each other, and a target added later starts from its first
+    round without moving the others.
 
     * ``poll_interval``: seconds between rounds.
     * ``lookback``: how far before the last position each round looks again, in seconds,
@@ -422,15 +437,15 @@ class WebhookDispatcher:
         """Record a delivery for every new event a webhook wants. Returns (events, deliveries)."""
         if not self.targets:
             return 0, 0
-        events: list[_Event] = []
+        events: list[tuple[_Event, list[Target]]] = []
         events.extend(await self._scan("runs", self._ended_runs))
         if await self._has_approvals():
             events.extend(await self._scan("approvals.requested", self._requested))
             events.extend(await self._scan("approvals.decided", self._decided))
         queued = 0
         now = self.clock.now()
-        for event in events:
-            for hook in self.targets:
+        for event, targets in events:
+            for hook in targets:
                 if hook.wants(event.type, event.tenant_id):
                     queued += await self.db.execute(
                         """
@@ -461,55 +476,74 @@ class WebhookDispatcher:
                 self._approvals_table = True
         return self._approvals_table
 
-    async def _scan(self, source: str, between: _Scan) -> list[_Event]:
-        """The new events of one source, moving its position forward."""
-        cursor = await self._position(source)
-        if cursor is None:
-            # The first round starts from now: what happened before is not sent.
-            await self._start(source, self.clock.now())
-            return []
-        position, floor = cursor
-        # Look again at the last moments, for writes committed after a later one, but never
-        # before the first round. Then go on from the position.
+    async def _scan(self, source: str, between: _Scan) -> list[tuple[_Event, list[Target]]]:
+        """The new events of one source, each with the targets it is new to.
+
+        Each target has its own place in the source. The scan starts from the place of the
+        target furthest behind, and moves every target's place forward to where it ended.
+        """
+        places = await self._places(source)
+        now = self.clock.now()
+        for hook in self.targets:
+            if hook.id not in places:
+                # A target's first round starts from now: what happened before is not sent to it.
+                places[hook.id] = await self._start(source, hook.id, now)
+        # Each target looks again at its last moments, for writes committed after a later
+        # one, but never before its first round.
+        since = {
+            hook.id: max(places[hook.id][0] - self.lookback, places[hook.id][1]) for hook in self.targets
+        }
+        position = min(places[hook.id][0] for hook in self.targets)
         found = [
-            *await between(max(position - self.lookback, floor), position, None),
+            *await between(min(since.values()), position, None),
             *await between(position, None, self.batch_size),
         ]
         seen = self._seen.setdefault(source, {})
-        events: list[_Event] = []
+        events: list[tuple[_Event, list[Target]]] = []
         newest = position
         for item in found:
             newest = max(newest, item.at)
             if item.key in seen:
                 continue
-            event = await item.make()
-            if event is not None:
-                events.append(event)
             seen[item.key] = item.at
-        if newest > position:
-            await self._move(source, newest)
+            targets = [hook for hook in self.targets if item.at > since[hook.id]]
+            event = await item.make() if targets else None
+            if event is not None:
+                events.append((event, targets))
+        for hook in self.targets:
+            if newest > places[hook.id][0]:
+                await self._move(source, hook.id, newest)
         horizon = newest - self.lookback
         self._seen[source] = {key: at for key, at in seen.items() if at >= horizon}
         return events
 
-    async def _position(self, source: str) -> tuple[float, float] | None:
-        """Where a source's scan stands, and where its first round began."""
-        row = await self.db.fetch_one(
-            "SELECT position, floor FROM hg_webhook_cursors WHERE source = :source", {"source": source}
+    async def _places(self, source: str) -> dict[str, tuple[float, float]]:
+        """Where each target's scan of a source stands, and where its first round began."""
+        names = {f"{source}@{hook.id}": hook.id for hook in self.targets}
+        clause, params = expand_in("source", list(names))
+        rows = await self.db.fetch_all(
+            f"SELECT source, position, floor FROM hg_webhook_cursors WHERE source IN ({clause})",  # noqa: S608
+            params,
         )
-        return (float(row["position"]), float(row["floor"])) if row is not None else None
+        return {names[row["source"]]: (float(row["position"]), float(row["floor"])) for row in rows}
 
-    async def _start(self, source: str, now: float) -> None:
+    async def _start(self, source: str, target_id: str, now: float) -> tuple[float, float]:
+        """Give a target a place in a source, starting now, unless another dispatcher just did."""
+        key = f"{source}@{target_id}"
         await self.db.execute(
             "INSERT INTO hg_webhook_cursors (source, position, floor) VALUES (:source, :now, :now) "
             "ON CONFLICT (source) DO NOTHING",
-            {"source": source, "now": now},
+            {"source": key, "now": now},
         )
+        row = await self.db.fetch_one(
+            "SELECT position, floor FROM hg_webhook_cursors WHERE source = :source", {"source": key}
+        )
+        return (float(row["position"]), float(row["floor"])) if row is not None else (now, now)
 
-    async def _move(self, source: str, position: float) -> None:
+    async def _move(self, source: str, target_id: str, position: float) -> None:
         await self.db.execute(
             "UPDATE hg_webhook_cursors SET position = :position WHERE source = :source AND position < :position",
-            {"source": source, "position": position},
+            {"source": f"{source}@{target_id}", "position": position},
         )
 
     @staticmethod
@@ -701,8 +735,11 @@ class WebhookDispatcher:
                 clock=self.clock,
                 client=self._client,
             )
+            refused = False
             try:
                 status, problem = await hook.deliver(delivery)
+            except DeliveryRefused as exc:
+                status, problem, refused = exc.status, str(exc) or "refused", True
             except Exception as exc:
                 log.exception("target %s failed to deliver %s", hook.id, delivery.event_id)
                 status, problem = None, f"{type(exc).__name__}: {exc}"[:300]
@@ -719,7 +756,7 @@ class WebhookDispatcher:
                     {"now": done, "code": status, "webhook_id": hook.id, "event_id": row["event_id"]},
                 )
                 continue
-            give_up = attempt >= self.max_attempts
+            give_up = refused or attempt >= self.max_attempts
             wait = self.retry_schedule[min(attempt - 1, len(self.retry_schedule) - 1)]
             if give_up:
                 failed += 1

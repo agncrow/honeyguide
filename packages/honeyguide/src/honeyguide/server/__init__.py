@@ -1,4 +1,4 @@
-"""Honeyguide over HTTP: runs, run events and approvals, webhooks, and approvals in Slack.
+"""Honeyguide over HTTP: runs, run events and approvals, webhooks, approvals in Slack, traces.
 
 ::
 
@@ -17,12 +17,14 @@ uvicorn, which ``pip install "honeyguide[server]"`` installs.
 from __future__ import annotations
 
 from .app import ApiApp, ApiKey, api_app
+from .otlp import OtlpExporter
 from .schema import SERVER_MIGRATIONS
 from .slack import SlackApprovals, slack_signature
 from .webhooks import (
     EVENT_TYPES,
     Delivery,
     DeliveryPruneReport,
+    DeliveryRefused,
     Target,
     Webhook,
     WebhookDispatcher,
@@ -38,6 +40,8 @@ __all__ = [
     "ApiKey",
     "Delivery",
     "DeliveryPruneReport",
+    "DeliveryRefused",
+    "OtlpExporter",
     "SlackApprovals",
     "Target",
     "Webhook",

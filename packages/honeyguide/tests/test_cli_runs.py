@@ -7,7 +7,10 @@ is a process of its own in real use, so each call here opens the database afresh
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
@@ -32,8 +35,15 @@ class Shell:
         self.url = url
         self.runner = CliRunner()
 
-    def __call__(self, *arguments: str, app: bool = True, code: int = 0, input: str | None = None) -> Result:
-        env = {"HONEYGUIDE_DATABASE_URL": self.url, "HONEYGUIDE_APP": APP if app else ""}
+    def __call__(
+        self,
+        *arguments: str,
+        app: bool = True,
+        code: int = 0,
+        input: str | None = None,
+        env: dict[str, str] | None = None,
+    ) -> Result:
+        env = {"HONEYGUIDE_DATABASE_URL": self.url, "HONEYGUIDE_APP": APP if app else "", **(env or {})}
         result = self.runner.invoke(cli, list(arguments), env=env, input=input)
         assert result.exit_code == code, result.output + repr(result.exception)
         return result
@@ -85,6 +95,48 @@ def test_a_worker_executes_what_is_queued(shell: Shell) -> None:
 
     assert shell.json("runs", "show", run["run_id"])["status"] == "completed"
     assert shell("worker", "--once").output == "executed 0 runs\n"
+
+
+def test_a_worker_sends_the_traces_of_runs_that_end_to_a_collector(shell: Shell) -> None:
+    received: list[tuple[str, str | None, dict[str, Any]]] = []
+
+    class Collector(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            body = json.loads(self.rfile.read(int(self.headers["content-length"])))
+            received.append((self.path, self.headers.get("x-api-key"), body))
+            self.send_response(200)
+            self.send_header("content-type", "application/json")
+            self.end_headers()
+            self.wfile.write(b"{}")
+
+        def log_message(self, format: str, *args: Any) -> None:
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Collector)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    otel = {
+        "OTEL_EXPORTER_OTLP_ENDPOINT": f"http://127.0.0.1:{server.server_port}",
+        "OTEL_EXPORTER_OTLP_HEADERS": "x-api-key=collector-key",
+        "OTEL_SERVICE_NAME": "lead-router",
+    }
+    try:
+        run = start(shell, "L-1002")
+        assert shell("worker", "--once", env=otel).output == "executed 1 run\n"
+        assert shell("worker", "--once", env=otel).output == "executed 0 runs\n"
+    finally:
+        server.shutdown()
+        server.server_close()
+
+    ((path, key, body),) = received
+    assert (path, key) == ("/v1/traces", "collector-key")
+    (resource,) = body["resourceSpans"]
+    assert resource["resource"]["attributes"] == [
+        {"key": "service.name", "value": {"stringValue": "lead-router"}}
+    ]
+    spans = resource["scopeSpans"][0]["spans"]
+    assert {span["traceId"] for span in spans} == {hashlib.sha256(run["run_id"].encode()).hexdigest()[:32]}
+    wrong = shell("worker", "--once", env={**otel, "OTEL_EXPORTER_OTLP_PROTOCOL": "grpc"}, code=2).output
+    assert "not gRPC" in wrong
 
 
 def test_a_person_approves_and_rejects_from_the_command_line(shell: Shell) -> None:

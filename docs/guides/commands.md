@@ -147,7 +147,9 @@ worker stopped after 2 executions
 
 Stop a worker with Ctrl-C or SIGTERM. It stops claiming, lets the active runs reach a
 checkpoint and hands back what is left, so another worker continues those runs. Any
-number of workers can serve one database.
+number of workers can serve one database. When `OTEL_EXPORTER_OTLP_ENDPOINT` is set, the
+worker sends the trace of every run that ends to that OpenTelemetry collector; see
+[Logs and spans](debugging.md#logs-and-spans).
 
 `--once` executes what is runnable now and ends, which suits a scheduled job and the
 sessions on this page:
@@ -186,8 +188,9 @@ token: the one in `HONEYGUIDE_API_KEY`, which belongs to the tenant `--tenant` n
 one in an `api_keys` list on your application, such as a key for each person who decides
 on the approvals page. Webhooks come from a `webhooks` list on your application, and from
 `HONEYGUIDE_WEBHOOK_URL` with `HONEYGUIDE_WEBHOOK_SECRET`; approval requests go to Slack
-when your application has a `slack` attribute. The `honeyguide.server` module describes
-the routes, and builds the same service in your own code.
+when your application has a `slack` attribute. Traces go to an OpenTelemetry collector
+when `OTEL_EXPORTER_OTLP_ENDPOINT` is set, as they do from a worker. The `honeyguide.server`
+module describes the routes, and builds the same service in your own code.
 
 | Option | Meaning |
 |---|---|

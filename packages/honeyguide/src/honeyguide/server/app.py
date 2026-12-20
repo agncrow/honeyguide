@@ -245,6 +245,7 @@ class ApiApp:
         anonymous: ApiKey | None = None,
         webhooks: Sequence[Webhook] = (),
         slack: SlackApprovals | None = None,
+        targets: Sequence[Target] = (),
         dispatcher: WebhookDispatcher | None = None,
         approvals_page: bool = True,
         max_body_bytes: int = 1024 * 1024,
@@ -261,9 +262,9 @@ class ApiApp:
         self._anonymous = anonymous
         self.slack = slack
         self.dispatcher = dispatcher
-        targets: list[Target] = [*webhooks, *([slack] if slack is not None else [])]
-        if self.dispatcher is None and targets:
-            self.dispatcher = WebhookDispatcher(runtime.db, targets, clock=runtime.clock)
+        sending: list[Target] = [*webhooks, *([slack] if slack is not None else []), *targets]
+        if self.dispatcher is None and sending:
+            self.dispatcher = WebhookDispatcher(runtime.db, sending, clock=runtime.clock)
         self._http: httpx.AsyncClient | None = None
         self._approvals_page = approvals_page
         self._max_body = max_body_bytes
@@ -942,6 +943,7 @@ def api_app(
     api_keys: Collection[ApiKey | str] = (),
     webhooks: Sequence[Webhook] = (),
     slack: SlackApprovals | None = None,
+    targets: Sequence[Target] = (),
     approvals_page: bool = True,
     allow_anonymous: bool = False,
     max_body_bytes: int = 1024 * 1024,
@@ -961,6 +963,8 @@ def api_app(
       from a :class:`~honeyguide.server.WebhookDispatcher`.
     * ``slack``: ask for approvals in a Slack channel, with buttons to decide them. See
       :class:`~honeyguide.server.SlackApprovals`.
+    * ``targets``: other places the dispatcher sends to, such as an
+      :class:`~honeyguide.server.OtlpExporter` for the traces of runs that end.
     * ``approvals_page``: serve the approvals page at ``/inbox`` (see the module).
     * ``allow_anonymous``: serve requests without a key, as the service principal
       ``anonymous`` of the ``default`` tenant. Only for a test, or a network you control.
@@ -983,6 +987,7 @@ def api_app(
         anonymous=anonymous,
         webhooks=webhooks,
         slack=slack,
+        targets=targets,
         approvals_page=approvals_page,
         max_body_bytes=max_body_bytes,
     )
