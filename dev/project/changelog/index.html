@@ -2801,6 +2801,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#evals-on-live-traffic" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Evals on live traffic
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#hooks-around-model-calls" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3492,6 +3503,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#evals-on-live-traffic" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Evals on live traffic
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#hooks-around-model-calls" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3954,6 +3976,25 @@ interfaces.</p>
 <li>A plain node that runs out of time cannot be stopped; its next call to the context
   raises <code>asyncio.CancelledError</code>, and nothing it does after the timeout is journaled.</li>
 <li>Test a plain node with <code>SyncContext(LocalContext(...))</code>.</li>
+</ul>
+<h3 id="evals-on-live-traffic">Evals on live traffic<a class="headerlink" href="#evals-on-live-traffic" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>LiveEvals(name, checks=[...], sample=0.1)</code> scores a sample of the runs that end in
+  production with the checks of an eval suite. It is a target of a <code>WebhookDispatcher</code>,
+  which hands it each run that ends, from every worker. Which runs are in the sample
+  depends on the run id alone. <code>workflows=</code>, <code>statuses=</code>, <code>tenants=</code> and
+  <code>exclude_tenants=</code> narrow it down, runs tagged <code>no-eval</code> are never scored, and
+  <code>max_per_hour=</code> caps what judges cost.</li>
+<li>Checks see a run through <code>redact</code>, <code>Redactor.with_pii()</code> by default, so a judge's model
+  never sees e-mail addresses, phone numbers, US social security numbers or credentials,
+  and checks do not get the trace. Only the scores are kept, in the new table
+  <code>hg_eval_live_scores</code> (migration <code>evals:2</code>).</li>
+<li><code>live_summary(db, since=...)</code> and <code>honeyguide eval live</code> show the pass rate of each
+  workflow version with its confidence interval, each check, and the runs that failed.</li>
+<li>A check that cannot give a verdict, such as a judge whose model does not answer, is
+  tried twice more before it counts as failed.</li>
+<li><code>live.score_run(db, run_id)</code> scores one run now, for runs that ended before the
+  dispatcher started.</li>
 </ul>
 <h3 id="hooks-around-model-calls">Hooks around model calls<a class="headerlink" href="#hooks-around-model-calls" title="Permanent link">&para;</a></h3>
 <ul>

@@ -1655,6 +1655,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#eval-live" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        eval live
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -3531,6 +3542,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#eval-live" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        eval live
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -4558,6 +4580,10 @@ take a suite or a saved result and do not use <code>--app</code>: a suite names 
 <td>Brings the decisions made since into a saved result.</td>
 </tr>
 <tr>
+<td><code>honeyguide eval live</code></td>
+<td>Shows how the runs that <a href="../evals/#evals-on-live-traffic">live evals</a> scored in production did.</td>
+</tr>
+<tr>
 <td><code>honeyguide eval record RESULT</code></td>
 <td>Tells the model router how the models did in a saved result.</td>
 </tr>
@@ -4740,17 +4766,74 @@ the suite or in an option ends it with 2.</p>
 </tr>
 </tbody>
 </table>
-<p>The <code>reviews</code>, <code>apply-reviews</code>, <code>record</code> and <code>quality</code> commands work on the database.</p>
+<p>The <code>reviews</code>, <code>apply-reviews</code>, <code>record</code>, <code>quality</code> and <code>live</code> commands work on the database.</p>
+<h3 id="eval-live">eval live<a class="headerlink" href="#eval-live" title="Permanent link">&para;</a></h3>
+<p><code>honeyguide eval live</code> shows how the runs that <a href="../evals/#evals-on-live-traffic">live evals</a>
+scored did: for each live evals and workflow version, how many runs passed, the pass rate
+with its 95% confidence interval, each check, and the latest runs that failed.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-31-1" name="__codelineno-31-1" href="#__codelineno-31-1"></a><span class="gp">$ </span>honeyguide<span class="w"> </span><span class="nb">eval</span><span class="w"> </span>live<span class="w"> </span>--failures<span class="w"> </span><span class="m">2</span>
+<a id="__codelineno-31-2" name="__codelineno-31-2" href="#__codelineno-31-2"></a><span class="go">support-quality: workflow support, version 3</span>
+<a id="__codelineno-31-3" name="__codelineno-31-3" href="#__codelineno-31-3"></a><span class="go">  30 runs scored: 28 passed, 2 failed</span>
+<a id="__codelineno-31-4" name="__codelineno-31-4" href="#__codelineno-31-4"></a><span class="go">  pass rate 93.3% (95% interval 78.7% to 98.2%)</span>
+<a id="__codelineno-31-5" name="__codelineno-31-5" href="#__codelineno-31-5"></a><span class="go">  check          passed  rate</span>
+<a id="__codelineno-31-6" name="__codelineno-31-6" href="#__codelineno-31-6"></a><span class="go">  status         30/30   100.0%</span>
+<a id="__codelineno-31-7" name="__codelineno-31-7" href="#__codelineno-31-7"></a><span class="go">  output.answer  28/30   93.3%</span>
+<a id="__codelineno-31-8" name="__codelineno-31-8" href="#__codelineno-31-8"></a><span class="go">  latest failures: run_01a29211e3ea7330834d9dc3ea2bf6a0, run_01a29211e3d57efdad75fe635430eb46</span>
+<a id="__codelineno-31-9" name="__codelineno-31-9" href="#__codelineno-31-9"></a><span class="go">  runs that ended from 2026-12-17 06:39:35 to 2026-12-17 21:09:35 UTC</span>
+<a id="__codelineno-31-10" name="__codelineno-31-10" href="#__codelineno-31-10"></a>
+<a id="__codelineno-31-11" name="__codelineno-31-11" href="#__codelineno-31-11"></a><span class="go">support-quality: workflow support, version 4</span>
+<a id="__codelineno-31-12" name="__codelineno-31-12" href="#__codelineno-31-12"></a><span class="go">  30 runs scored: 25 passed, 5 failed</span>
+<a id="__codelineno-31-13" name="__codelineno-31-13" href="#__codelineno-31-13"></a><span class="go">  pass rate 83.3% (95% interval 66.4% to 92.7%)</span>
+<a id="__codelineno-31-14" name="__codelineno-31-14" href="#__codelineno-31-14"></a><span class="go">  check          passed  rate</span>
+<a id="__codelineno-31-15" name="__codelineno-31-15" href="#__codelineno-31-15"></a><span class="go">  status         30/30   100.0%</span>
+<a id="__codelineno-31-16" name="__codelineno-31-16" href="#__codelineno-31-16"></a><span class="go">  output.answer  25/30   83.3%</span>
+<a id="__codelineno-31-17" name="__codelineno-31-17" href="#__codelineno-31-17"></a><span class="go">  latest failures: run_01a29211e42871b4985b03a1207e1fd5, run_01a29211e4227c819a017429bc76d56e</span>
+<a id="__codelineno-31-18" name="__codelineno-31-18" href="#__codelineno-31-18"></a><span class="go">  runs that ended from 2026-12-17 21:39:35 to 2026-12-18 12:09:35 UTC</span>
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--name</code></td>
+<td>Only the scores of the live evals of this name.</td>
+</tr>
+<tr>
+<td><code>--workflow</code></td>
+<td>Only runs of this workflow.</td>
+</tr>
+<tr>
+<td><code>--tenant</code></td>
+<td>Only runs of this tenant.</td>
+</tr>
+<tr>
+<td><code>--since</code></td>
+<td>Count the runs that ended in this last stretch of time: a number and a unit, <code>s</code>, <code>m</code>, <code>h</code>, <code>d</code> or <code>w</code>. <code>7d</code> by default.</td>
+</tr>
+<tr>
+<td><code>--failures</code></td>
+<td>How many of the runs that failed to list for each workflow version. 5 by default.</td>
+</tr>
+<tr>
+<td><code>--json</code></td>
+<td>Print the summary as JSON.</td>
+</tr>
+</tbody>
+</table>
 <h2 id="prune">honeyguide prune<a class="headerlink" href="#prune" title="Permanent link">&para;</a></h2>
 <p><code>honeyguide prune</code> deletes what ended long enough ago, so data is kept only as long as it
 is needed. It deletes runs that ended before the time <code>--older-than</code> gives, each with its
 whole journal and its signals, and the records of webhook and Slack deliveries made before
 then. Without <code>--yes</code> it shows what it would delete and asks first.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-31-1" name="__codelineno-31-1" href="#__codelineno-31-1"></a><span class="gp">$ </span>honeyguide<span class="w"> </span>prune<span class="w"> </span>--older-than<span class="w"> </span>180d<span class="w"> </span>--actions-older-than<span class="w"> </span>730d
-<a id="__codelineno-31-2" name="__codelineno-31-2" href="#__codelineno-31-2"></a><span class="go">would delete:</span>
-<a id="__codelineno-31-3" name="__codelineno-31-3" href="#__codelineno-31-3"></a><span class="go">  runs        1 that ended before 2026-06-23 01:51:30 UTC, with 63 journal entries and 0 signals; 1 kept for the legal_hold tag</span>
-<a id="__codelineno-31-4" name="__codelineno-31-4" href="#__codelineno-31-4"></a><span class="go">  actions     2 that finished before 2024-12-20 01:51:30 UTC, with 18 stage entries and 0 approval requests; 2 kept for the legal_hold tag of their run</span>
-<a id="__codelineno-31-5" name="__codelineno-31-5" href="#__codelineno-31-5"></a><span class="go">Delete them? [y/N]:</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-32-1" name="__codelineno-32-1" href="#__codelineno-32-1"></a><span class="gp">$ </span>honeyguide<span class="w"> </span>prune<span class="w"> </span>--older-than<span class="w"> </span>180d<span class="w"> </span>--actions-older-than<span class="w"> </span>730d
+<a id="__codelineno-32-2" name="__codelineno-32-2" href="#__codelineno-32-2"></a><span class="go">would delete:</span>
+<a id="__codelineno-32-3" name="__codelineno-32-3" href="#__codelineno-32-3"></a><span class="go">  runs        1 that ended before 2026-06-23 01:51:30 UTC, with 63 journal entries and 0 signals; 1 kept for the legal_hold tag</span>
+<a id="__codelineno-32-4" name="__codelineno-32-4" href="#__codelineno-32-4"></a><span class="go">  actions     2 that finished before 2024-12-20 01:51:30 UTC, with 18 stage entries and 0 approval requests; 2 kept for the legal_hold tag of their run</span>
+<a id="__codelineno-32-5" name="__codelineno-32-5" href="#__codelineno-32-5"></a><span class="go">Delete them? [y/N]:</span>
 </code></pre></div>
 <p>A run that has not ended is never deleted, however old. Nor is a run tagged <code>legal_hold</code>
 (<code>honeyguide run --tag legal_hold=case-7</code>), or the writes it made. The action plane's
