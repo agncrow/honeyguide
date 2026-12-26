@@ -23,7 +23,7 @@ from pydantic import ValidationError
 from honeyguide.core.errors import ConfigurationError
 from honeyguide.core.trace import Trace
 
-from .case import EvalCase, ReplayMode, Suite, load_suite, save_suite
+from .case import EvalCase, ReplayMode, Suite, file_names, load_suite, save_suite
 from .checks import matches_recording
 from .scoring import Scorer, make_scorer
 
@@ -97,6 +97,9 @@ def add_trace(suite_file: str | Path, trace: Trace | str | Path, **settings: Any
     name. The trace is written to the ``traces`` folder next to the file. The file is
     written anew, so comments in it are lost and its ``defaults`` are written out in
     every case.
+
+    A recording that is already there, such as one of another suite in the same folder, is
+    not overwritten: the case is refused and needs another ``id``.
     """
     path = Path(suite_file)
     suite = load_suite(path) if path.exists() else Suite(name=path.stem)
@@ -104,5 +107,8 @@ def add_trace(suite_file: str | Path, trace: Trace | str | Path, **settings: Any
     if any(existing.id == case.id for existing in suite.cases):
         raise ConfigurationError(f"suite {suite.name} already has a case named {case.id}")
     suite.cases.append(case)
+    file = path.parent / f"traces/{file_names(suite.cases)[case.id]}.json"
+    if case.trace is not None and file.exists() and _trace(file) != case.trace:
+        raise ConfigurationError(f"{file} holds another recording: give the case another id")
     save_suite(suite, path)
     return case

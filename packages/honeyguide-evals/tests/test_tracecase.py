@@ -338,6 +338,20 @@ async def test_a_case_id_is_not_added_twice(tmp_path: Path) -> None:
     assert file.read_text(encoding="utf-8") == before
 
 
+async def test_the_recording_of_another_suite_is_not_overwritten(tmp_path: Path) -> None:
+    first, second = await record("How do I export?"), await record("Where is my invoice?")
+    add_trace(tmp_path / "desk.yaml", first, id="question")
+
+    with pytest.raises(ConfigurationError, match=r"question\.json holds another recording"):
+        add_trace(tmp_path / "other.yaml", second, id="question")
+    assert not (tmp_path / "other.yaml").exists()
+    add_trace(tmp_path / "other.yaml", second, id="another-question")
+    add_trace(tmp_path / "same.yaml", first, id="question")  # the same recording can be shared
+
+    assert load_suite(tmp_path / "desk.yaml").case("question").input == {"text": "How do I export?"}
+    assert load_suite(tmp_path / "same.yaml").case("question").input == {"text": "How do I export?"}
+
+
 async def test_a_suite_file_made_from_traces_runs(tmp_path: Path) -> None:
     file = tmp_path / "regressions.yaml"
     add_trace(file, await record(run="a"), id="export")

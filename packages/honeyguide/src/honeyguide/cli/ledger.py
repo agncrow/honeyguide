@@ -12,7 +12,7 @@ from pydantic import ValidationError
 from honeyguide.actions import ChainHead, ChainReport, Ledger, LedgerChain
 from honeyguide.actions.chain import CHAIN_VARIABLE, KEY_VARIABLE
 
-from .common import CliError, database_options, handled, open_app, say, say_json, table, when
+from .common import NAME, CliError, database_options, handled, open_app, say, say_json, table, when
 
 _NO_CHAIN = (
     f"no tenant has a chain: set {KEY_VARIABLE}, or {CHAIN_VARIABLE}=on for a chain without a key, "
@@ -35,6 +35,8 @@ def read_heads(path: Path) -> list[ChainHead]:
         text = path.read_text(encoding="utf-8")
     except OSError as exc:
         raise CliError(f"cannot read {path}: {exc.strerror}") from exc
+    except UnicodeDecodeError as exc:
+        raise CliError(f"{path} is not what `honeyguide ledger head --json` writes: {exc}") from exc
     decoder = json.JSONDecoder()
     heads: list[ChainHead] = []
     index = 0
@@ -66,7 +68,7 @@ def _summary(report: ChainReport) -> str:
 
 @ledger_group.command("verify")
 @database_options
-@click.option("--tenant", default=None, help="Only this tenant's chain.")
+@click.option("--tenant", type=NAME, default=None, help="Only this tenant's chain.")
 @click.option(
     "--heads",
     "heads_file",
@@ -117,7 +119,7 @@ def verify_command(
 
 @ledger_group.command("head")
 @database_options
-@click.option("--tenant", default=None, help="Only this tenant's head.")
+@click.option("--tenant", type=NAME, default=None, help="Only this tenant's head.")
 @click.option(
     "--json", "as_json", is_flag=True, help="Print the heads as JSON, to keep for `verify --heads`."
 )

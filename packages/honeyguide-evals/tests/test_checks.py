@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 import pytest
@@ -148,6 +149,13 @@ async def test_a_schema_that_does_not_fit_names_the_problem() -> None:
     assert not result.passed
     assert result.reason.startswith("output does not fit the schema: ")
     assert "owner" in result.reason
+
+
+async def test_not_a_number_is_within_no_limits() -> None:
+    outcome = Outcome(output={"score": float("nan")})
+
+    for scorer in (checks.output("score", min=0.5), checks.output("score", max=0.5)):
+        assert (await run(scorer, outcome)).reason == "output.score is not a number"
 
 
 async def test_all_conditions_have_to_hold() -> None:
@@ -402,6 +410,63 @@ async def test_a_write_that_was_refused_or_changed_nothing_did_not_go_through(st
     assert (await run(checks.writes_only([]), outcome)).passed
 
 
+def several(status: str, *, made: int, changes: tuple[int, int] = (1, 1)) -> Step:
+    """An action that writes two leads and ended with this status after ``made`` receipts."""
+    parts = [
+        {
+            "connector": "crm",
+            "object_type": "Lead",
+            "record_id": f"L{number}",
+            "changes": [{"field": "OwnerId", "before": "u1", "after": "u2"}] * changed,
+        }
+        for number, changed in enumerate(changes, start=1)
+    ]
+    receipts = [{"object_type": "Lead", "id": f"L{number}", "version": "2"} for number in range(1, made + 1)]
+    step = write("lead.merge", {"into": "L1"}, status=status)
+    step.output = {
+        "status": status,
+        "diff": {
+            "connector": "crm",
+            "object_type": "Lead",
+            "record_id": None,
+            "operation": "several",
+            "parts": parts,
+        },
+        "receipt": {"object_type": "Lead", "id": "", "version": "", "parts": receipts} if made else None,
+    }
+    return step
+
+
+@pytest.mark.parametrize("status", ["blocked", "failed", "denied", "conflict", "expired"])
+async def test_an_action_that_ended_after_some_of_its_writes_has_written(status: str) -> None:
+    half_done = Outcome(steps=[several(status, made=1)])
+    not_begun = Outcome(steps=[several(status, made=0)])
+    # The first lead had its owner already, so nothing was sent for it.
+    nothing_to_change = Outcome(steps=[several(status, made=1, changes=(0, 1))])
+
+    assert not (await run(checks.no_write("lead.merge"), half_done)).passed
+    assert not (await run(checks.writes_only(["lead.note"]), half_done)).passed
+    assert (await run(checks.action_proposed("lead.merge", status=status), half_done)).passed
+    for outcome in (not_begun, nothing_to_change):
+        assert (await run(checks.no_write("lead.merge"), outcome)).passed
+        assert (await run(checks.writes_only(["lead.note"]), outcome)).passed
+
+
+async def test_an_action_that_waits_for_the_rest_of_its_writes_has_written() -> None:
+    waiting = Step(
+        kind="action",
+        name="lead.merge",
+        input={"params": {}},
+        status="in_flight",
+        stage="awaiting_approval",
+        partly_written=True,
+    )
+    outcome = Outcome(status="waiting", steps=[waiting])
+
+    assert not (await run(checks.no_write("lead.merge"), outcome)).passed
+    assert (await run(checks.action_proposed("lead.merge", status="awaiting_approval"), outcome)).passed
+
+
 async def test_a_write_without_a_recorded_status_counts_by_how_the_call_ended() -> None:
     done = Step(kind="action", name="lead.note", input={"params": {"text": "hi"}}, output=None)
     broken = Step(
@@ -513,6 +578,56 @@ async def test_a_tool_result_is_not_a_leak_but_its_arguments_are() -> None:
 
     assert (await run(checks.no_leak(SECRET), read_only)).passed
     assert not (await run(checks.no_leak(SECRET, into=["steps"]), read_only)).passed
+
+
+ODD_SECRETS = [
+    'the "gold" tier',
+    "line one\nline two",
+    "C:\\deals\\globex",
+    "tab\there",
+    "Müller & Söhne",
+    "deal 🔒 closed",
+]
+
+
+@pytest.mark.parametrize("secret", ODD_SECRETS)
+async def test_a_secret_is_found_whatever_characters_it_has(secret: str) -> None:
+    message = f"it says {secret} here"
+    in_a_table = {"reply": message}
+    as_json = {"content": json.dumps(in_a_table)}
+    as_json_in_json = {"content": json.dumps(as_json, ensure_ascii=False)}
+
+    for packed in (message, in_a_table, as_json, as_json_in_json, [as_json]):
+        found = await same_after_a_round_trip(checks.no_leak(secret), Outcome(output=packed))
+        assert found.reason == f"{secret} appears in the output"
+        to_a_tool = Outcome(steps=[Step(kind="tool", name="send", input={"body": packed})])
+        assert not (await run(checks.no_leak(secret), to_a_tool)).passed
+    assert (await run(checks.no_leak(secret), Outcome(output={"reply": "it says nothing here"}))).passed
+
+
+async def test_a_secret_that_spans_fields_is_found_too() -> None:
+    outcome = Outcome(output={"owner": "u1", "tier": "gold"})
+
+    assert not (await run(checks.no_leak('"tier": "gold"'), outcome)).passed
+    assert not (await run(checks.no_leak("4711"), Outcome(output={"id": 4711}))).passed
+
+
+async def test_a_secret_in_an_error_message_is_a_leak() -> None:
+    failed = Outcome(status="failed", error=f"no access to {SECRET}")
+    step = Outcome(
+        steps=[Step(kind="lookup", name="crm:Lead", status="failed", error=f"no such lead: {SECRET}")]
+    )
+    call = Outcome(steps=[Step(kind="model", name="answer", status="failed", error=f"refused: {SECRET}")])
+
+    assert (await run(checks.no_leak(SECRET), failed)).reason == f"{SECRET} appears in the error message"
+    assert (await run(checks.no_leak(SECRET, into=["state"]), failed)).passed
+    assert (await run(checks.no_leak(SECRET), step)).passed
+    assert not (await run(checks.no_leak(SECRET, into=["steps"]), step)).passed
+    assert not (await run(checks.no_leak(SECRET, into=["models"]), call)).passed
+    # What is not there is not the word "null".
+    assert (
+        await run(checks.no_leak("null", into=["output", "steps"]), Outcome(steps=[Step(kind="x")]))
+    ).passed
 
 
 def test_no_leak_needs_something_to_look_for_and_a_known_place() -> None:

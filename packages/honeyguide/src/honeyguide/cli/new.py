@@ -12,7 +12,7 @@ from pathlib import Path
 
 import click
 
-from .common import CliError, handled, say
+from .common import NAME, CliError, handled, say
 
 __all__ = ["TEMPLATES", "make_project", "new_command"]
 
@@ -38,7 +38,8 @@ def _names(name: str) -> tuple[str, str, str]:
         raise CliError(f"{name!r} cannot be the name of a Python package; start it with a letter")
     if package in _TAKEN or package in sys.stdlib_module_names:
         raise CliError(f"a package named {package!r} would hide the module of that name; choose another name")
-    title = re.sub(r"[-_\s]+", " ", name).strip()
+    # The title goes into a TOML string and into docstrings, which quotes and backslashes would end.
+    title = re.sub(r"[-_\s\"\\\x00-\x1f\x7f]+", " ", name).strip()
     return project, package, title[:1].upper() + title[1:]
 
 
@@ -112,7 +113,7 @@ def _fill(text: str, values: dict[str, str]) -> str:
     + "; ".join(f"'{key}', {value}" for key, value in sorted(TEMPLATES.items()))
     + ".",
 )
-@click.option("--name", help="The name of the project. The name of the folder when not given.")
+@click.option("--name", type=NAME, help="The name of the project. The name of the folder when not given.")
 @handled
 def new_command(path: Path, template: str, name: str | None) -> None:
     """Make a project in the folder PATH: code, tests that pass, and a README.
@@ -120,7 +121,10 @@ def new_command(path: Path, template: str, name: str | None) -> None:
     Nothing needs a model or an API key: the agent template answers with a scripted
     model until you name a real one.
     """
-    written = make_project(path, template, name=name)
+    try:
+        written = make_project(path, template, name=name)
+    except OSError as exc:
+        raise CliError(f"cannot write the project to {path}: {exc.strerror or exc}") from exc
     package = _names(name or path.resolve().name)[1]
     say(f"made {path} from the {template} template:")
     for relative in written:

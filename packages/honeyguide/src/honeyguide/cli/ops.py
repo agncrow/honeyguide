@@ -11,6 +11,7 @@ from honeyguide.actions import ApprovalRequest, ApprovalStatus, ApprovalStore
 from honeyguide.core import DEFAULT_TENANT, ControlRecord, ControlStore
 
 from .common import (
+    NAME,
     CliError,
     Loaded,
     acting_scope,
@@ -67,7 +68,11 @@ def approvals_group() -> None:
 @app_option
 @database_options
 @click.option(
-    "--tenant", default=DEFAULT_TENANT, show_default=True, help="The tenant whose requests are listed."
+    "--tenant",
+    type=NAME,
+    default=DEFAULT_TENANT,
+    show_default=True,
+    help="The tenant whose requests are listed.",
 )
 @click.option(
     "--status",
@@ -114,7 +119,11 @@ def list_command(
 @app_option
 @database_options
 @click.option(
-    "--tenant", default=DEFAULT_TENANT, show_default=True, help="The tenant the request belongs to."
+    "--tenant",
+    type=NAME,
+    default=DEFAULT_TENANT,
+    show_default=True,
+    help="The tenant the request belongs to.",
 )
 @click.option("--json", "as_json", is_flag=True, help="Print the request as JSON.")
 @handled
@@ -144,12 +153,17 @@ def _decide(decision: str) -> Any:
     @app_option
     @database_options
     @click.option(
-        "--tenant", default=DEFAULT_TENANT, show_default=True, help="The tenant the request belongs to."
+        "--tenant",
+        type=NAME,
+        default=DEFAULT_TENANT,
+        show_default=True,
+        help="The tenant the request belongs to.",
     )
-    @click.option("--as", "user", required=True, metavar="USER", help="Who decides.")
+    @click.option("--as", "user", type=NAME, required=True, metavar="USER", help="Who decides.")
     @click.option(
         "--role",
         "roles",
+        type=NAME,
         multiple=True,
         help="A role of that person. May be given again.  [default: approver]",
     )
@@ -220,10 +234,10 @@ def _switch_options(command: Any) -> Any:
     for option in (
         click.option("--by", default="", help="Who sets the switch, for the record."),
         click.option("--reason", default="", help="Why, for the record and for the refusals it causes."),
-        click.option("--action", help="Only writes of this action."),
-        click.option("--workflow", help="Only writes made by runs of this workflow."),
-        click.option("--connector", help="Only writes to this connector."),
-        click.option("--tenant", help="Only writes of this tenant."),
+        click.option("--action", type=NAME, help="Only writes of this action."),
+        click.option("--workflow", type=NAME, help="Only writes made by runs of this workflow."),
+        click.option("--connector", type=NAME, help="Only writes to this connector."),
+        click.option("--tenant", type=NAME, help="Only writes of this tenant."),
     ):
         command = option(command)
     return command

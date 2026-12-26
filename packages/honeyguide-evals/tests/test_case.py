@@ -250,6 +250,18 @@ def test_a_suite_survives_being_saved_and_loaded(tmp_path: Path, suffix: str) ->
     assert replayed.input == {"text": "from the recording"}
 
 
+def test_every_recording_is_saved_in_a_file_of_its_own(tmp_path: Path) -> None:
+    ids = ["lead:1", "lead_1", "Lead_1"]
+    traces = {id: recorded(f"run_{number}") for number, id in enumerate(ids)}
+    suite = Suite("s", cases=[EvalCase(id, trace=trace) for id, trace in traces.items()])
+
+    written = save_suite(suite, tmp_path / "s.yaml")
+    loaded = load_suite(tmp_path / "s.yaml")
+
+    assert [file.name for file in written] == ["s.yaml", "lead_1.json", "lead_1-2.json", "Lead_1-3.json"]
+    assert [case.trace.run.run_id for case in loaded.cases if case.trace] == ["run_0", "run_1", "run_2"]
+
+
 def test_a_saved_suite_is_plain_to_read(tmp_path: Path) -> None:
     suite = Suite(
         "small",

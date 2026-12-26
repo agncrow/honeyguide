@@ -38,6 +38,7 @@ from honeyguide.evals import (
 
 from .common import (
     DATABASE_VARIABLE,
+    NAME,
     CliError,
     database_options,
     duration,
@@ -203,8 +204,12 @@ def _metadata(pairs: tuple[str, ...]) -> dict[str, str]:
     "--target", "-t", metavar="MODULE:ATTRIBUTE", help="What to run. Defaults to the suite's target."
 )
 @click.option("--runs", "-n", type=click.IntRange(min=1), help="How often each case is attempted.")
-@click.option("--case", "cases", multiple=True, metavar="ID", help="Run only this case. May be given again.")
-@click.option("--tag", "tags", multiple=True, help="Run only the cases with this tag. May be given again.")
+@click.option(
+    "--case", "cases", type=NAME, multiple=True, metavar="ID", help="Run only this case. May be given again."
+)
+@click.option(
+    "--tag", "tags", type=NAME, multiple=True, help="Run only the cases with this tag. May be given again."
+)
 @click.option(
     "--concurrency",
     type=click.IntRange(min=1),
@@ -280,7 +285,7 @@ def run_command(
     reference = target or loaded.target
     if not reference:
         raise CliError(f"suite {loaded.name} names no target: give --target MODULE:ATTRIBUTE")
-    asks_a_person = any(scorer.name == "human" for case in loaded.cases for scorer in loaded.checks_for(case))
+    asks_a_person = any(scorer.asks_a_person for case in loaded.cases for scorer in loaded.checks_for(case))
     if asks_a_person and not db_url:
         raise CliError(
             f"suite {loaded.name} has checks that ask a person, and their questions go on the review queue "
@@ -404,9 +409,13 @@ def promote_command(result_file: Path, out: Path) -> None:
 @eval_group.command("record")
 @click.argument("result_file", metavar="RESULT", type=_EXISTING)
 @database_options
-@click.option("--tenant", help="Record for this tenant only. For every tenant by default.")
+@click.option("--tenant", type=NAME, help="Record for this tenant only. For every tenant by default.")
 @click.option(
-    "--task-type", "task_types", multiple=True, help="Record only this task type. May be given again."
+    "--task-type",
+    "task_types",
+    type=NAME,
+    multiple=True,
+    help="Record only this task type. May be given again.",
 )
 @handled
 def record_command(
@@ -445,7 +454,7 @@ def record_command(
 @eval_group.command("quality")
 @click.argument("task_type")
 @database_options
-@click.option("--tenant", help="Add this tenant's own measurements to the shared ones.")
+@click.option("--tenant", type=NAME, help="Add this tenant's own measurements to the shared ones.")
 @handled
 def quality_command(task_type: str, db_url: str | None, db_schema: str | None, tenant: str | None) -> None:
     """Show what the model router knows about the models on TASK_TYPE."""
@@ -477,7 +486,9 @@ def quality_command(task_type: str, db_url: str | None, db_schema: str | None, t
 
 @eval_group.command("cases")
 @click.argument("suite", metavar="SUITE")
-@click.option("--tag", "tags", multiple=True, help="List only the cases with this tag. May be given again.")
+@click.option(
+    "--tag", "tags", type=NAME, multiple=True, help="List only the cases with this tag. May be given again."
+)
 @handled
 def cases_command(suite: str, tags: tuple[str, ...]) -> None:
     """List the cases of SUITE with their checks. Reading the file also checks it."""
@@ -504,7 +515,7 @@ def cases_command(suite: str, tags: tuple[str, ...]) -> None:
 @eval_group.command("add-trace")
 @click.argument("suite_file", metavar="SUITE", type=_FILE)
 @click.argument("trace_file", metavar="TRACE", type=_EXISTING)
-@click.option("--id", "case_id", help="The id of the new case. The run's id by default.")
+@click.option("--id", "case_id", type=NAME, help="The id of the new case. The run's id by default.")
 @click.option("--description", default="", help="What the case is about.")
 @click.option(
     "--replay",
@@ -551,9 +562,9 @@ def _percent(value: float | None) -> str:
 
 
 @eval_group.command("live")
-@click.option("--name", "evaluator", help="Only the scores of the live evals of this name.")
-@click.option("--workflow", help="Only runs of this workflow.")
-@click.option("--tenant", help="Only runs of this tenant.")
+@click.option("--name", "evaluator", type=NAME, help="Only the scores of the live evals of this name.")
+@click.option("--workflow", type=NAME, help="Only runs of this workflow.")
+@click.option("--tenant", type=NAME, help="Only runs of this tenant.")
 @click.option(
     "--since",
     metavar="DURATION",
@@ -667,7 +678,7 @@ def _indented(value: Any) -> str:
 
 
 @reviews_group.command("list")
-@click.option("--suite", help="Only the reviews of this suite.")
+@click.option("--suite", type=NAME, help="Only the reviews of this suite.")
 @click.option("--decided", is_flag=True, help="List the reviews that were decided, not the open ones.")
 @click.option("--limit", type=click.IntRange(min=1), default=100, show_default=True)
 @database_options
@@ -713,7 +724,7 @@ def reviews_show_command(review_id: str, db_url: str | None, db_schema: str | No
 @reviews_group.command("decide")
 @click.argument("review_id", metavar="REVIEW")
 @click.option("--pass/--fail", "passed", default=None, help="The decision.")
-@click.option("--by", "reviewer", required=True, help="Who decides.")
+@click.option("--by", "reviewer", type=NAME, required=True, help="Who decides.")
 @click.option("--reason", default="", help="A comment, shown in the report next to the check.")
 @click.option(
     "--value", type=click.FloatRange(min=0, max=1), help="A grade between 0 and 1, for a graded check."

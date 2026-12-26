@@ -11,7 +11,7 @@ from honeyguide.core.redaction import Redactor
 from honeyguide.core.trace import Trace
 from honeyguide.evals import diff_summary, render_diff, render_trace, trace_summary
 
-from .common import acting_scope, database_options, handled, open_app, read_trace, say, write_file
+from .common import NAME, acting_scope, database_options, handled, open_app, read_trace, say, write_file
 
 _FILE = click.Path(dir_okay=False, path_type=Path)
 _EXISTING = click.Path(exists=True, dir_okay=False, path_type=Path)
@@ -35,7 +35,9 @@ def _masked(trace: Trace, redact: bool, pii: bool) -> Trace:
 @database_options
 @click.option("--out", "-o", type=_FILE, required=True, help="The JSON file to write.")
 @click.option(
-    "--tenant", help="The tenant the run belongs to. When given, a run of another tenant is refused."
+    "--tenant",
+    type=NAME,
+    help="The tenant the run belongs to. When given, a run of another tenant is refused.",
 )
 @click.option("--redact", is_flag=True, help="Mask passwords, keys and tokens in the file.")
 @click.option(

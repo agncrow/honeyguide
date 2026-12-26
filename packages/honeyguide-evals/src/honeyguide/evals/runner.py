@@ -9,10 +9,10 @@ from __future__ import annotations
 
 import asyncio
 import json
-import re
-from collections.abc import Callable, Mapping, Sequence
+import logging
+from collections.abc import Callable, Coroutine, Iterable, Mapping, Sequence
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -22,7 +22,7 @@ from honeyguide.core.errors import ConfigurationError
 from honeyguide.core.llm import ModelGateway
 from honeyguide.core.stats import wilson_interval
 
-from .case import EvalCase, Suite
+from .case import EvalCase, Suite, file_names
 from .checks import status as status_check
 from .outcome import ModelUse, Outcome, Usage
 from .review import ReviewQueue
@@ -30,6 +30,10 @@ from .scoring import Score, grade
 from .targets import EvalEnv, Target, as_target
 
 __all__ = ["AttemptResult", "CaseResult", "SuiteResult", "run_suite"]
+
+log = logging.getLogger("honeyguide.evals")
+
+T = TypeVar("T")
 
 _MAX_OUTPUT_CHARS = 20_000
 
@@ -319,8 +323,15 @@ def _kept_output(outcome: Outcome) -> Any:
     return value
 
 
-def _file_name(case_id: str) -> str:
-    return re.sub(r"[^A-Za-z0-9_.\-]", "_", case_id)
+async def _gather(coroutines: Iterable[Coroutine[Any, Any, T]]) -> list[T]:
+    """Run these together. When one raises, the others are stopped before the error goes on."""
+    tasks = [asyncio.create_task(coroutine) for coroutine in coroutines]
+    try:
+        return await asyncio.gather(*tasks)
+    finally:
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
 
 
 def _write(file: Path, text: str) -> None:
@@ -337,7 +348,7 @@ async def _attempt(
     clock: Clock | Callable[[], Clock] | None,
     judge: ModelGateway | None,
     review_queue: ReviewQueue | None,
-    traces_dir: Path | None,
+    trace_file: Path | None,
     save_traces: str,
 ) -> AttemptResult:
     if clock is None:
@@ -389,14 +400,17 @@ async def _attempt(
             scores.append(score)
         verdict = grade(scores, suite.pass_mark)
     finally:
-        await env.aclose()
+        try:
+            await env.aclose()
+        except Exception:
+            # The attempt has its result, and the other attempts have databases of their own.
+            log.warning("cleaning up after case %s, attempt %d, failed", case.id, number, exc_info=True)
 
-    trace_file: str | None = None
+    saved_trace: str | None = None
     wanted = save_traces == "all" or (save_traces == "failed" and verdict.passed is not True)
-    if traces_dir is not None and outcome.trace is not None and wanted:
-        file = traces_dir / f"{_file_name(case.id)}.{number}.json"
-        await asyncio.to_thread(_write, file, outcome.trace.to_json(indent=2) + "\n")
-        trace_file = str(file)
+    if trace_file is not None and outcome.trace is not None and wanted:
+        await asyncio.to_thread(_write, trace_file, outcome.trace.to_json(indent=2) + "\n")
+        saved_trace = str(trace_file)
     return AttemptResult(
         attempt=number,
         passed=verdict.passed,
@@ -409,7 +423,7 @@ async def _attempt(
         usage=outcome.usage,
         latency_ms=outcome.latency_ms,
         model_use=dict(outcome.model_use),
-        trace_file=trace_file,
+        trace_file=saved_trace,
     )
 
 
@@ -445,21 +459,28 @@ async def run_suite(
       the ``failed`` ones (the default), ``all`` or ``none``.
     * ``on_attempt``: called after every attempt, for progress output.
     * ``cases`` and ``tags``: run only the cases with these ids, or with one of these tags.
+      An id that no case has is refused, and so are tags that no case has.
 
     A case without checks passes when the attempt completes.
 
     An attempt in which the target raises could not be run. It gets the status ``error``
     and fails. Its checks are not run: its one score, named ``status``, says what went
     wrong. A mistake in the set-up of the suite raises
-    :class:`~honeyguide.core.errors.ConfigurationError` and ends the run.
+    :class:`~honeyguide.core.errors.ConfigurationError` and ends the run: attempts that are
+    under way are stopped.
     """
     if concurrency < 1:
         raise ConfigurationError("concurrency must be at least 1")
     if runs is not None and runs < 1:
         raise ConfigurationError("runs must be at least 1")
     chosen = suite.select(ids=cases, tags=tags) if cases is not None or tags is not None else suite
+    if tags and suite.cases and not chosen.cases:
+        among = "" if cases is None else f" among {', '.join(cases)}"
+        label = "the tag" if len(tags) == 1 else "one of the tags"
+        raise ConfigurationError(f"suite {suite.name} has no case with {label} {', '.join(tags)}{among}")
     resolved = as_target(target)
     folder = Path(traces_dir) if traces_dir is not None else None
+    names = file_names(suite.cases)
     per_case = runs if runs is not None else suite.runs
     gate = asyncio.Semaphore(concurrency)
     timer = SystemClock()
@@ -475,7 +496,7 @@ async def run_suite(
                 clock=clock,
                 judge=judge,
                 review_queue=review_queue,
-                traces_dir=folder,
+                trace_file=folder / f"{names[case.id]}.{number}.json" if folder is not None else None,
                 save_traces=save_traces,
             )
         if on_attempt is not None:
@@ -484,12 +505,12 @@ async def run_suite(
 
     async def one_case(case: EvalCase) -> CaseResult:
         count = case.runs if case.runs is not None else per_case
-        attempts = await asyncio.gather(*(attempt(case, number) for number in range(1, count + 1)))
+        attempts = await _gather(attempt(case, number) for number in range(1, count + 1))
         return CaseResult(
-            case_id=case.id, description=case.description, tags=list(case.tags), attempts=list(attempts)
+            case_id=case.id, description=case.description, tags=list(case.tags), attempts=attempts
         )
 
-    results = await asyncio.gather(*(one_case(case) for case in chosen.cases))
+    results = await _gather(one_case(case) for case in chosen.cases)
     return SuiteResult(
         suite=chosen.name,
         target=resolved.name,
@@ -497,6 +518,6 @@ async def run_suite(
         pass_mark=chosen.pass_mark,
         started_at=started,
         finished_at=timer.now(),
-        cases=list(results),
+        cases=results,
         metadata={**chosen.metadata, **dict(metadata or {})},
     )

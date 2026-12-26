@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import importlib
+import json
 import os
 import sys
 import uuid
@@ -189,6 +190,19 @@ def test_a_mistake_in_a_suite_file_ends_with_exit_code_2_and_says_what_is_wrong(
 # -- running a suite -------------------------------------------------------------------------------
 
 
+def test_a_suite_file_is_read_in_any_unicode_encoding(project: Project) -> None:
+    text = SUITE.format(module=project.module).replace("my address", "my addréss")
+    for encoding in ("utf-8-sig", "utf-16"):
+        project.file("other.yaml").write_bytes(text.encode(encoding))
+        assert project.run("eval", "cases", "other.yaml").output.startswith("suite desk: 2 cases")
+        in_json = json.dumps({"suite": "désk", "cases": [{"id": "a"}]}, ensure_ascii=False)
+        project.file("other.json").write_bytes(in_json.encode(encoding))
+        assert project.run("eval", "cases", "other.json").output.startswith("suite désk: 1 case")
+
+    project.file("other.yaml").write_bytes(text.encode("latin-1"))
+    assert "other.yaml cannot be parsed" in project.run("eval", "cases", "other.yaml", code=2).output
+
+
 def test_run_reports_the_pass_rate_of_every_case(project: Project) -> None:
     result = project.run("eval", "run", "suite.yaml", "--quiet")
 
@@ -250,6 +264,29 @@ def test_run_can_be_narrowed_to_cases_and_tags(project: Project) -> None:
     assert "refund" not in by_tag.output
     unknown = project.run("eval", "run", "suite.yaml", "-q", "--case", "nope", code=2)
     assert unknown.output.strip() == "Error: suite desk has no case named nope"
+
+
+def test_a_tag_that_no_case_has_does_not_pass_the_gate(project: Project) -> None:
+    refused = project.run("eval", "run", "suite.yaml", "--tag", "acount", "--gate", "-q", code=2)
+
+    assert "suite desk has no case with the tag acount" in refused.output
+
+
+def test_the_gate_refuses_a_result_in_which_nothing_was_tested(project: Project) -> None:
+    project.file("empty.yaml").write_text(
+        f"suite: empty\ntarget: {project.module}:answer\n", encoding="utf-8"
+    )
+
+    ran = project.run("eval", "run", "empty.yaml", "-q", "--out", "empty.json")
+    refused = project.run("eval", "run", "empty.yaml", "-q", "--gate", code=1)
+    saved = project.run("eval", "gate", "empty.json", "--min-pass-rate", "0.5", code=1)
+    promoted = project.run("eval", "promote", "empty.json", "-o", "baseline.json", code=2)
+
+    assert "gate" not in ran.output
+    for result in (refused, saved):
+        assert "gate: failed\n  - no case was run, so there is nothing to judge\n" in result.output
+    assert "no case was run: there is nothing to make a baseline of" in promoted.output
+    assert not project.file("baseline.json").exists()
 
 
 def test_an_attempt_that_raises_is_an_attempt_that_could_not_be_run(project: Project) -> None:
@@ -687,7 +724,7 @@ def test_db_migrate_creates_the_tables_once(project: Project, database: list[str
     with_crm = project.run("db", "migrate", *database, "--simulated-crm")
 
     assert first.output.splitlines() == [
-        "applied 15 migrations:",
+        "applied 16 migrations:",
         "  core:1:controls",
         "  core:2:model_quality",
         "  runtime:1:runs_and_journal",
@@ -698,21 +735,22 @@ def test_db_migrate_creates_the_tables_once(project: Project, database: list[str
         "  actions:4:ledger_chain",
         "  actions:5:action_writes",
         "  context:1:memory",
+        "  context:2:word_index",
         "  routing:1:spend",
         "  evals:1:reviews",
         "  evals:2:live_scores",
         "  server:1:webhooks",
         "  server:2:slack_messages",
-        "in place: core 2, runtime 2, actions 5, context 1, routing 1, evals 2, server 2",
+        "in place: core 2, runtime 2, actions 5, context 2, routing 1, evals 2, server 2",
     ]
     assert again.output.splitlines() == [
         "the database is up to date",
-        "in place: core 2, runtime 2, actions 5, context 1, routing 1, evals 2, server 2",
+        "in place: core 2, runtime 2, actions 5, context 2, routing 1, evals 2, server 2",
     ]
     assert with_crm.output.splitlines() == [
         "applied 1 migration:",
         "  simcrm:1:simulated_crm",
-        "in place: core 2, runtime 2, actions 5, context 1, routing 1, evals 2, server 2, simcrm 1",
+        "in place: core 2, runtime 2, actions 5, context 2, routing 1, evals 2, server 2, simcrm 1",
     ]
 
 
@@ -720,7 +758,7 @@ def test_the_database_can_be_named_in_the_environment(project: Project, database
     names = {"--db": "HONEYGUIDE_DATABASE_URL", "--schema": "HONEYGUIDE_DATABASE_SCHEMA"}
     env = {names[option]: value for option, value in zip(database[::2], database[1::2], strict=True)}
 
-    assert project.run("db", "migrate", env=env).output.startswith("applied 15 migrations:")
+    assert project.run("db", "migrate", env=env).output.startswith("applied 16 migrations:")
     assert project.run("eval", "reviews", "list", env=env).output.strip() == "no reviews wait for a person"
 
 
@@ -734,7 +772,7 @@ def test_without_a_database_named_a_command_uses_the_file_in_the_working_folder(
     assert not project.file("honeyguide.db").exists()
 
     # Setting the database up creates the file, the one Runtime.open() uses when it is given no database.
-    assert project.run("db", "migrate").output.startswith("applied 15 migrations:")
+    assert project.run("db", "migrate").output.startswith("applied 16 migrations:")
     assert project.file("honeyguide.db").is_file()
     assert project.run("eval", "reviews", "list").output.strip() == "no reviews wait for a person"
     assert project.run("runs", "list").output.strip() == "no runs"
@@ -895,6 +933,20 @@ def test_a_check_that_asks_a_person_needs_the_database(project: Project) -> None
         "Error: suite tone has checks that ask a person, and their questions go on the review queue in the "
         "database: give --db or set HONEYGUIDE_DATABASE_URL"
     )
+
+
+def test_a_check_that_asks_a_person_is_known_whatever_its_name_is(project: Project) -> None:
+    text = SUITE.format(module=project.module)
+    renamed = "      - human: Is the tone right?\n        name: tone\n"
+    project.file("renamed.yaml").write_text(text + renamed, encoding="utf-8")
+    not_a_person = "      - output: {path: kind, equals: other}\n        name: human\n"
+    project.file("named.yaml").write_text(text + not_a_person, encoding="utf-8")
+
+    refused = project.run("eval", "run", "renamed.yaml", code=2)
+    ran = project.run("eval", "run", "named.yaml", "-q")
+
+    assert "suite desk has checks that ask a person" in refused.output
+    assert "all      10/10" in ran.output
 
 
 def test_a_review_that_does_not_exist_is_said_to_be_missing(project: Project, database: list[str]) -> None:

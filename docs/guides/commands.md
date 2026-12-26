@@ -30,6 +30,10 @@ in the process list. Without either, a command that finds no `honeyguide.db` in 
 current folder says so instead of creating an empty one; only `honeyguide db migrate`
 creates it.
 
+An option that names something cannot be empty. When a shell variable is not set,
+`honeyguide kill-switch release --tenant "$TENANT"` ends with exit code 2: it does not
+release the switch that covers every tenant.
+
 The application is a function that takes the opened database and returns a `Runtime`
 with your workflows registered. It may be an `async` function. This is the application
 of the first session on this page, `examples/commands/refunds.py`, without its imports:
@@ -114,7 +118,7 @@ column of the memory tables when the extension can be used.
 
 ```console
 $ honeyguide db migrate
-applied 15 migrations:
+applied 16 migrations:
   core:1:controls
   core:2:model_quality
   runtime:1:runs_and_journal
@@ -125,16 +129,17 @@ applied 15 migrations:
   actions:4:ledger_chain
   actions:5:action_writes
   context:1:memory
+  context:2:word_index
   routing:1:spend
   evals:1:reviews
   evals:2:live_scores
   server:1:webhooks
   server:2:slack_messages
-in place: core 2, runtime 2, actions 5, context 1, routing 1, evals 2, server 2
+in place: core 2, runtime 2, actions 5, context 2, routing 1, evals 2, server 2
 
 $ honeyguide db migrate
 the database is up to date
-in place: core 2, runtime 2, actions 5, context 1, routing 1, evals 2, server 2
+in place: core 2, runtime 2, actions 5, context 2, routing 1, evals 2, server 2
 ```
 
 `--simulated-crm` also creates the tables of the simulated CRM, which is for development
@@ -418,8 +423,9 @@ $ honeyguide approvals approve apr_5f4f026f0892c46ec9936aa9e3f7fd3e --tenant acm
 dana approved apr_5f4f026f0892c46ec9936aa9e3f7fd3e: the request is approved
 ```
 
-An approval covers the exact change that was shown and no other. A request that needs
-more than one approver stays pending, and the command says how many more are needed.
+For a write that deletes a record, `show` also lists the fields that will be gone. An
+approval covers the exact change that was shown and no other. A request that needs more
+than one approver stays pending, and the command says how many more are needed.
 `honeyguide approvals reject` takes the same options, and the write is not made:
 
 ```console

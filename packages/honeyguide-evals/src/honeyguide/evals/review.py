@@ -405,6 +405,8 @@ class DbReviewQueue:
 
 
 class _Human(Scorer):
+    asks_a_person = True
+
     def __init__(self, question: str, sample: float) -> None:
         if not question.strip():
             raise ConfigurationError("a human check needs a question")

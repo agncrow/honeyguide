@@ -9,7 +9,7 @@ from typing import Any
 
 import click
 
-from .common import CliError, database_options, handled, load_object, open_database, say
+from .common import NAME, CliError, database_options, handled, load_object, open_database, say
 
 PROXY_VARIABLE = "HONEYGUIDE_MCP_PROXY"
 KEY_VARIABLE = "HONEYGUIDE_API_KEY"
@@ -32,6 +32,7 @@ def _proxy(spec: str) -> Any:
 @click.option(
     "--proxy",
     "proxy_spec",
+    type=NAME,
     required=True,
     envvar=PROXY_VARIABLE,
     metavar="MODULE:ATTRIBUTE",

@@ -292,6 +292,45 @@ def test_a_kill_switch_stops_the_writes_it_covers(shell: Shell) -> None:
     assert "name one of" in shell("kill-switch", "engage", "--tenant", "acme", "--action", "x", code=2).output
 
 
+def test_a_name_that_is_empty_is_not_taken_for_one_that_was_not_given(shell: Shell) -> None:
+    """As in ``--tenant "$TENANT"`` when the variable is not set."""
+    shell("kill-switch", "engage", "--reason", "an incident", app=False)
+    run = start(shell, "L-1002")
+
+    for command in (
+        ["kill-switch", "release", "--tenant", ""],
+        ["kill-switch", "engage", "--workflow", " "],
+        ["runs", "cancel", run["run_id"], "--tenant", ""],
+        ["run", "lead-assignment", "--tenant", "acme", "--as", ""],
+        ["run", "lead-assignment", "--tenant", "acme", "--key", ""],
+        ["worker", "--once", "--workflow", ""],
+        ["approvals", "approve", "apr_1", "--as", ""],
+        ["prune", "--older-than", "1d", "--yes", "--tenant", ""],
+        ["runs", "list", "--tenant", "acme", "--db", ""],
+    ):
+        refused = shell(*command, code=2).output
+        option = next(word for word in reversed(command) if word.startswith("--"))
+        assert f"Invalid value for '{option}': the name is empty" in refused
+
+    switch = shell("kill-switch", "list", app=False).output
+    assert "global  engaged" in switch
+    assert len(switch.splitlines()) == 2
+    assert [entry["status"] for entry in shell.json("runs", "list", "--tenant", "acme")] == ["queued"]
+
+
+def test_input_is_read_from_a_file_in_any_unicode_encoding(shell: Shell, tmp_path: Path) -> None:
+    text = json.dumps({"lead_id": "L-1002"})
+    for number, encoding in enumerate(("utf-8", "utf-8-sig", "utf-16")):
+        file = tmp_path / f"input{number}.json"
+        file.write_bytes(text.encode(encoding))
+        run = shell.json("run", "lead-assignment", "--tenant", "acme", "--input", f"@{file}")
+        assert run["input"] == {"lead_id": "L-1002"}
+
+    (tmp_path / "latin.json").write_bytes('{"lead_id": "é"}'.encode("latin-1"))
+    refused = shell("run", "lead-assignment", "--input", f"@{tmp_path / 'latin.json'}", code=2).output
+    assert "--input is not JSON" in refused
+
+
 def test_a_recorded_run_is_exported_and_replayed(shell: Shell, tmp_path: Path) -> None:
     run = start(shell, "L-1001", "--here")
     golden = tmp_path / "golden" / "L-1001.json"

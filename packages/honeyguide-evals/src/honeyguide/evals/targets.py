@@ -101,15 +101,24 @@ class EvalEnv:
         self._cleanups.append(cleanup)
 
     async def aclose(self) -> None:
-        """Run the registered clean-ups and close the attempt's database."""
-        for cleanup in reversed(self._cleanups):
-            result = cleanup()
-            if inspect.isawaitable(result):
-                await result
-        self._cleanups.clear()
+        """Run the registered clean-ups, the last one first, and close the attempt's database.
+
+        A clean-up that raises does not keep the others from running. Its error is raised
+        at the end, the first one when there are several.
+        """
+        problem: Exception | None = None
+        while self._cleanups:
+            try:
+                result = self._cleanups.pop()()
+                if inspect.isawaitable(result):
+                    await result
+            except Exception as exc:
+                problem = problem or exc
         if self._db is not None:
             await self._db.close()
             self._db = None
+        if problem is not None:
+            raise problem
 
 
 @runtime_checkable

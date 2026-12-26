@@ -104,13 +104,16 @@ def promote(result: SuiteResult, *, created_at: float | None = None) -> Baseline
     """Make a result the new baseline.
 
     Attempts that still wait for a review are left out. A result with attempts that could
-    not be run is refused: an outage is not a baseline.
+    not be run is refused, because an outage is not a baseline. So is a result in which no
+    attempt has a verdict.
     """
     if result.errors:
         raise ConfigurationError(
             f"{count_attempts(result.errors)} could not be run: "
             "a result with errors cannot become the baseline"
         )
+    if not result.runs:
+        raise ConfigurationError(f"{_no_verdict(result)}: there is nothing to make a baseline of")
     return Baseline(
         suite=result.suite,
         created_at=SystemClock().now() if created_at is None else created_at,
@@ -125,6 +128,15 @@ def promote(result: SuiteResult, *, created_at: float | None = None) -> Baseline
         },
         metadata=dict(result.metadata),
     )
+
+
+def _no_verdict(result: SuiteResult) -> str:
+    """Why a result says nothing about the system."""
+    if not result.pending:
+        return "no case was run"
+    if result.pending == 1:
+        return "the only attempt waits for a review"
+    return f"all {result.pending} attempts wait for a review"
 
 
 class CaseComparison(BaseModel):
@@ -275,6 +287,10 @@ def compare(
     worse_adjusted = _holm(worse) if correction == "holm" else list(worse)
     better_adjusted = _holm(better) if correction == "holm" else list(better)
 
+    def counts(p: float) -> bool:
+        # A corrected p-value can be 1 for a real change, and alpha=1 lets every change count.
+        return p < alpha or alpha >= 1
+
     compared: list[CaseComparison] = []
     position = 0
     family = len(shared) if correction == "holm" else 1
@@ -293,11 +309,11 @@ def compare(
             # The smallest p-value this case could reach is the one of passing no attempt.
             # When even that would not count, the test can never object.
             floor = fisher_exact_less(before.passes, before.runs, 0, case.runs)
-            tested = min(1.0, floor * family) < alpha
+            tested = counts(min(1.0, floor * family))
             dropped = change < 0 and -change > min_drop
-            if dropped and (worse_adjusted[position] < alpha or not tested):
+            if dropped and (counts(worse_adjusted[position]) or not tested):
                 verdict = "regressed"
-            elif change > 0 and better_adjusted[position] < alpha:
+            elif change > 0 and counts(better_adjusted[position]):
                 verdict = "improved"
                 p_value, adjusted = better[position], better_adjusted[position]
         position += 1
@@ -338,7 +354,7 @@ def compare(
         min_drop=min_drop,
         cases=compared,
         suite_p_value=suite_p,
-        suite_regressed=bool(now_runs and then_runs and fell > min_drop and suite_p < alpha),
+        suite_regressed=bool(now_runs and then_runs and fell > 0 and fell > min_drop and counts(suite_p)),
     )
 
 
@@ -366,7 +382,7 @@ class GatePolicy(BaseModel):
     """Refuse a result that lacks a case the baseline has."""
     max_cost_increase: float | None = Field(default=None, ge=0)
     """Refuse a result whose average cost per attempt rose by more than this share of the
-    baseline's, for example 0.25 for a quarter."""
+    baseline's, for example 0.25 for a quarter. Only cases that are in both count."""
 
 
 class GateResult(BaseModel):
@@ -394,9 +410,14 @@ def gate(
     A gate needs something to measure against. When there is neither a baseline nor a
     minimum pass rate, nothing says how many failed attempts are acceptable, so none
     are: every attempt has to pass.
+
+    It also needs something to measure. A result in which no attempt has a verdict, because
+    no case was run or because all of them wait for a review, is refused.
     """
     policy = policy or GatePolicy()
     reasons: list[str] = []
+    if not result.runs:
+        reasons.append(f"{_no_verdict(result)}, so there is nothing to judge")
     if policy.fail_on_error and result.errors:
         reasons.append(f"{count_attempts(result.errors)} could not be run")
     if policy.fail_on_hard:
@@ -414,7 +435,7 @@ def gate(
                     f"{case.case_id}: hard check {', '.join(names)} failed in "
                     f"{case.hard_failures} of {len(case.attempts)} attempts"
                 )
-    if policy.min_pass_rate is not None and result.pass_rate < policy.min_pass_rate:
+    if policy.min_pass_rate is not None and result.runs and result.pass_rate < policy.min_pass_rate:
         reasons.append(
             f"the suite passes {result.pass_rate:.0%} of its attempts, below the minimum of "
             f"{policy.min_pass_rate:.0%}"
@@ -427,7 +448,8 @@ def gate(
             if case.runs and case.pass_rate < policy.min_case_pass_rate
         )
 
-    if baseline is None and policy.min_pass_rate is None and policy.min_case_pass_rate is None:
+    measured = baseline is not None and baseline.runs > 0
+    if not measured and policy.min_pass_rate is None and policy.min_case_pass_rate is None:
         # Attempts that could not be run have a rule of their own.
         failed = sum(
             1
@@ -465,10 +487,14 @@ def gate(
                 f"{case.case_id}: is in the baseline and was not run" for case in comparison.of("missing")
             )
         if policy.max_cost_increase is not None:
-            then = [before.mean_cost_usd for before in baseline.cases.values() if before.runs]
-            now = [case.mean_cost_usd for case in result.cases if case.case_id in baseline.cases]
-            before_cost = sum(then) / len(then) if then else 0.0
-            after_cost = sum(now) / len(now) if now else 0.0
+            # The cases that are in both, or a change of the suite would look like a change in cost.
+            both = [
+                (baseline.cases[case.case_id].mean_cost_usd, case.mean_cost_usd)
+                for case in result.cases
+                if case.attempts and case.case_id in baseline.cases and baseline.cases[case.case_id].runs
+            ]
+            before_cost = sum(then for then, _ in both) / len(both) if both else 0.0
+            after_cost = sum(now for _, now in both) / len(both) if both else 0.0
             if before_cost > 0 and after_cost > before_cost * (1 + policy.max_cost_increase):
                 reasons.append(
                     f"the average cost of an attempt rose from ${before_cost:.4f} to ${after_cost:.4f}, "

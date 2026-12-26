@@ -8,7 +8,18 @@ import click
 
 from honeyguide.runtime import HOLD_TAG
 
-from .common import CliError, Loaded, app_option, database_options, duration, handled, open_app, say, when
+from .common import (
+    NAME,
+    CliError,
+    Loaded,
+    app_option,
+    database_options,
+    duration,
+    handled,
+    open_app,
+    say,
+    when,
+)
 
 
 @click.command("prune")
@@ -28,8 +39,8 @@ from .common import CliError, Loaded, app_option, database_options, duration, ha
     default=None,
     help="Also delete the actions that finished longer ago than this, with their approvals.",
 )
-@click.option("--tenant", default=None, help="Only this tenant's runs and actions.")
-@click.option("--workflow", default=None, help="Only runs of this workflow.")
+@click.option("--tenant", type=NAME, default=None, help="Only this tenant's runs and actions.")
+@click.option("--workflow", type=NAME, default=None, help="Only runs of this workflow.")
 @click.option(
     "--keep-tag",
     default=HOLD_TAG,

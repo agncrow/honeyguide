@@ -42,6 +42,9 @@ class Step(BaseModel):
     stage: str | None = None
     """For a write that was still open when the run stopped: how far it had come, for
     example ``awaiting_approval``."""
+    partly_written: bool = False
+    """For an action that writes several records and was still open when the run stopped:
+    some of them were written."""
 
 
 class Usage(BaseModel):
@@ -111,12 +114,16 @@ class Outcome(BaseModel):
         steps: list[Step] = []
         model_use: dict[str, ModelUse] = {}
         stages: dict[tuple[str, int], str] = {}
+        partly_written: set[tuple[str, int]] = set()
         for event in trace.action_stages():
             # Every stage event carries the state the action was in. The last one of a
             # call says how far a write had come when the run stopped.
             state = event.payload.get("state") or event.payload.get("stage")
             if event.visit is not None and state:
-                stages[(event.visit, int(event.payload.get("call", -1)))] = str(state)
+                call_id = (event.visit, int(event.payload.get("call", -1)))
+                stages[call_id] = str(state)
+                if event.payload.get("stage") == "part_written":
+                    partly_written.add(call_id)
         for call in trace.ordered_calls():
             error = call.error or {}
             steps.append(
@@ -131,6 +138,7 @@ class Outcome(BaseModel):
                     stage=stages.get((call.visit, call.call))
                     if call.kind == "action" and call.status == "in_flight"
                     else None,
+                    partly_written=call.status == "in_flight" and (call.visit, call.call) in partly_written,
                 )
             )
             if call.kind == "model" and isinstance(call.output, Mapping) and call.output.get("model"):

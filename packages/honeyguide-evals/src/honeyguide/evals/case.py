@@ -40,6 +40,9 @@ from .scoring import Scorer, make_scorer, scorer_entry
 
 __all__ = ["EvalCase", "Suite", "load_suite", "save_suite"]
 
+_MAX_FILE_NAME = 200
+"""Most file systems take names of up to 255 bytes. What is left is for a number and an ending."""
+
 ReplayMode = Literal["recorded", "evidence", "live"]
 _REPLAY_MODES = ("recorded", "evidence", "live")
 _CASE_KEYS = {
@@ -140,7 +143,7 @@ class EvalCase:
     """Anything else worth keeping with the case."""
 
     def __post_init__(self) -> None:
-        if not isinstance(self.id, str) or not _ID.match(self.id):
+        if not isinstance(self.id, str) or not _ID.fullmatch(self.id):
             raise ConfigurationError(
                 f"case id {self.id!r} is not valid: use letters, digits, '.', '_', ':' and '-'"
             )
@@ -359,12 +362,13 @@ class Suite:
         if self.metadata:
             data["metadata"] = dict(self.metadata)
         cases: list[dict[str, Any]] = []
+        names = file_names(self.cases)
         for case in self.cases:
             entry: dict[str, Any] = {"id": case.id}
             if case.description:
                 entry["description"] = case.description
             if case.trace is not None:
-                name = f"{trace_dir}/{_file_name(case.id)}.json"
+                name = f"{trace_dir}/{names[case.id]}.json"
                 traces[name] = case.trace
                 entry["trace"] = name
                 entry["replay"] = case.replay
@@ -417,22 +421,36 @@ def _scope_data(scope: Scope) -> dict[str, Any]:
     return scope.model_dump(mode="json", exclude_defaults=True)
 
 
-def _file_name(case_id: str) -> str:
-    return re.sub(r"[^A-Za-z0-9_.\-]", "_", case_id)
+def file_names(cases: Iterable[EvalCase]) -> dict[str, str]:
+    """A file name, without its ending, for the id of every case.
+
+    No two cases share one, not even on a file system that ignores upper and lower case.
+    """
+    names: dict[str, str] = {}
+    taken: set[str] = set()
+    for case in cases:
+        wanted = re.sub(r"[^A-Za-z0-9_.\-]", "_", case.id)[:_MAX_FILE_NAME]
+        name, number = wanted, 2
+        while name.casefold() in taken:
+            name, number = f"{wanted}-{number}", number + 1
+        taken.add(name.casefold())
+        names[case.id] = name
+    return names
 
 
 def _read(path: Path) -> Any:
     try:
-        text = path.read_text(encoding="utf-8")
+        # As bytes: both parsers know a byte order mark, and UTF-16 as some Windows tools write it.
+        data = path.read_bytes()
     except OSError as exc:
         raise ConfigurationError(f"cannot read {path}: {exc.strerror or exc}") from exc
     try:
         if path.suffix.lower() == ".json":
-            return json.loads(text)
+            return json.loads(data)
         import yaml
 
-        return yaml.safe_load(text)
-    except ValueError as exc:
+        return yaml.safe_load(data)
+    except (ValueError, RecursionError) as exc:
         raise ConfigurationError(f"{path} cannot be parsed: {exc}") from exc
     except Exception as exc:
         if type(exc).__module__.startswith("yaml"):

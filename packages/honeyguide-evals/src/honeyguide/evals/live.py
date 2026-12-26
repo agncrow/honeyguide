@@ -71,7 +71,7 @@ from honeyguide.runtime.store import RunStore
 from .case import EvalCase, _scorers
 from .judge import LLMJudge
 from .outcome import Outcome
-from .review import EVALS_MIGRATIONS, _Human
+from .review import EVALS_MIGRATIONS
 from .scoring import Score, Scorer, grade
 from .targets import EvalEnv
 
@@ -258,7 +258,7 @@ class LiveEvals:
     timeout: float = 120.0
 
     def __post_init__(self) -> None:
-        if not isinstance(self.name, str) or not _NAME.match(self.name):
+        if not isinstance(self.name, str) or not _NAME.fullmatch(self.name):
             raise ConfigurationError(
                 f"live evals name {self.name!r} is not valid: use letters, digits, '.', '_', ':' and '-'"
             )
@@ -266,7 +266,7 @@ class LiveEvals:
         if not scorers:
             raise ConfigurationError(f"live evals {self.name} need at least one check")
         for scorer in scorers:
-            if isinstance(scorer, _Human):
+            if scorer.asks_a_person:
                 raise ConfigurationError(
                     f"live evals {self.name}: check {scorer.name} asks a person, which live evals do not support yet"
                 )
@@ -380,7 +380,9 @@ class LiveEvals:
             return None
         trace = Trace(run=record, events=await store.load_events(run_id))
         outcome = self._redacted(Outcome.from_trace(trace))
-        case_id = run_id if _NAME.match(run_id) else "run:" + hashlib.sha256(run_id.encode()).hexdigest()[:24]
+        case_id = (
+            run_id if _NAME.fullmatch(run_id) else "run:" + hashlib.sha256(run_id.encode()).hexdigest()[:24]
+        )
         scorers = cast(tuple[Scorer, ...], self.checks)  # made scorers by __post_init__
         case = EvalCase(id=case_id, input=self.redact.redact(record.input), expect=list(scorers))
         env = EvalEnv(

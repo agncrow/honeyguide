@@ -122,6 +122,8 @@ class Scorer(ABC):
     """How this scorer is written in a suite file, when it can be."""
     label: str | None = None
     """A name given to this one check, kept when the check is written to a suite file."""
+    asks_a_person: bool = False
+    """The check puts questions on the review queue, so a suite with it needs one."""
 
     @abstractmethod
     async def score(self, case: EvalCase, outcome: Outcome, env: EvalEnv) -> Score:

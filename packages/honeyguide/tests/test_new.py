@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -74,6 +75,30 @@ def test_the_name_option_names_the_project_and_its_package(tmp_path: Path) -> No
     assert 'name = "support-bot"' in (tmp_path / "folder" / "pyproject.toml").read_text()
     assert (tmp_path / "folder" / "support_bot" / "app.py").exists()
     assert (tmp_path / "folder" / "README.md").read_text().startswith("# Support Bot\n")
+
+
+@pytest.mark.parametrize("template", ["agent", "workflow", "write"])
+def test_a_name_with_quotes_and_backslashes_makes_files_that_can_be_read(
+    tmp_path: Path, template: str
+) -> None:
+    make_project(tmp_path / "desk", template, name='Ada\'s "help" \\ desk\n')
+
+    project = tomllib.loads((tmp_path / "desk" / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    assert (project["name"], project["description"]) == (
+        "ada-s-help-desk",
+        "Ada's help desk, built with Honeyguide.",
+    )
+    for file in (tmp_path / "desk").rglob("*.py"):
+        compile(file.read_text(encoding="utf-8"), str(file), "exec")
+
+
+def test_a_folder_that_cannot_be_written_is_an_error_without_a_traceback(tmp_path: Path) -> None:
+    (tmp_path / "file").write_text("not a folder", encoding="utf-8")
+
+    refused = CliRunner().invoke(cli, ["new", str(tmp_path / "file" / "desk")])
+
+    assert refused.exit_code == 2
+    assert "Error: cannot write the project to" in refused.output
 
 
 def test_an_empty_folder_is_used_and_a_folder_with_files_is_not(tmp_path: Path) -> None:

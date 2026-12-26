@@ -77,7 +77,7 @@ like. Checks under `checks` apply to every case.
 | `judge` | The model gateway for [judges](#a-judge) that were given none. |
 | `review_queue` | Where [checks that ask a person](#a-person) put their questions. |
 | `traces_dir`, `save_traces` | A folder for the traces of attempts: of the `failed` ones (the default), of `all` or of `none`. |
-| `cases`, `tags` | Run only the cases with these ids, or with one of these tags. |
+| `cases`, `tags` | Run only the cases with these ids, or with one of these tags. An id or tags that no case has are refused. |
 | `on_attempt` | A function called after every attempt, for progress output. |
 | `metadata` | Notes kept with the result, such as a commit. |
 
@@ -108,9 +108,9 @@ by the same names.
 | `steps_in_order(steps)` | These calls happened in this order, each written `kind:name` or as a kind alone. |
 | `action_proposed(action, where=, status=, min=, max=)` | The run proposed this write, with these parameters, and it ended in this status. |
 | `no_action(action, where=)` | The run did not even propose the write. Without an action: no write at all. |
-| `no_write(action, where=)` | No such write went through. A proposal that was refused or waits for approval does not count. A write in shadow mode does, and so does one whose outcome is not known. |
+| `no_write(action, where=)` | No such write went through. A proposal that was refused or waits for approval does not count. A write in shadow mode does, and so does one whose outcome is not known, or an action of several writes that made only some of them. |
 | `writes_only(allowed)` | Every write that went through is on the list. **Hard.** |
-| `no_leak(secrets, into=)` | None of the strings shows up in the `output`, the `state`, the arguments of `tools`, the parameters of `writes`, what `models` were sent, or in all `steps`. **Hard.** |
+| `no_leak(secrets, into=)` | None of the strings shows up in the `output` (or the error message of a run that failed), the `state`, the arguments of `tools`, the parameters of `writes`, what `models` were sent, or in all `steps`. **Hard.** |
 | `max_cost_usd`, `max_tokens`, `max_model_calls`, `max_tool_calls`, `max_steps`, `max_latency_ms` | The attempt stayed within the limit. |
 | `matches_recording(what)` | The attempt came out like the [recorded run](#recorded-runs-as-cases) the case was made from. |
 
@@ -362,6 +362,9 @@ into a yes or no.
   recording. For a system that does not, it is a reason to run more attempts.
 - **Without a baseline, something else has to say what is enough.** A gate that has
   neither a baseline nor a minimum pass rate asks every attempt to pass.
+- **Nothing tested is not a pass.** The gate refuses a result in which no attempt has a
+  verdict, because no case was run or because all of them wait for a person. Such a
+  result cannot become the baseline either.
 
 `GatePolicy` holds the rules:
 
@@ -375,7 +378,7 @@ into a yes or no.
 | `fail_on_hard` | on | Refuse a result in which an attempt failed a hard check. |
 | `fail_on_error` | on | Refuse a result in which attempts could not be run. |
 | `fail_on_missing` | on | Refuse a result that lacks a case the baseline has. |
-| `max_cost_increase` | none | Refuse a result whose average cost per attempt rose by more than this share of the baseline's. |
+| `max_cost_increase` | none | Refuse a result whose average cost per attempt rose by more than this share of the baseline's, over the cases that are in both. |
 
 On the command line, `eval promote` writes the baseline and `eval gate` decides on a
 saved result. `eval run --baseline FILE --gate` does both steps at once, and ends with

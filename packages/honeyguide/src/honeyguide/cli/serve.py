@@ -11,7 +11,7 @@ import click
 
 from honeyguide.core import DEFAULT_TENANT
 
-from .common import CliError, app_option, database_options, handled, open_app, say, shown_url
+from .common import NAME, CliError, app_option, database_options, handled, open_app, say, shown_url
 
 KEY_VARIABLE = "HONEYGUIDE_API_KEY"
 WEBHOOK_URL_VARIABLE = "HONEYGUIDE_WEBHOOK_URL"
@@ -39,6 +39,7 @@ def _webhooks(built: Any) -> list[Any]:
 @click.option("--port", type=click.IntRange(1, 65535), default=8000, show_default=True, help="The port.")
 @click.option(
     "--tenant",
+    type=NAME,
     default=DEFAULT_TENANT,
     show_default=True,
     help="The tenant of every request made with the key.",

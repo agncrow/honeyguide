@@ -165,6 +165,28 @@ async def test_clean_ups_run_in_reverse_and_the_database_is_closed() -> None:
     await env.aclose()
 
 
+async def test_a_clean_up_that_raises_does_not_keep_the_others_from_running() -> None:
+    env = env_for(EvalCase("one"))
+    order: list[str] = []
+
+    def fails(problem: str) -> None:
+        order.append(problem)
+        raise RuntimeError(problem)
+
+    env.on_close(lambda: order.append("first"))
+    env.on_close(lambda: fails("second"))
+    env.on_close(lambda: fails("third"))
+    db = await env.database()
+
+    with pytest.raises(RuntimeError, match="third"):
+        await env.aclose()
+
+    assert order == ["third", "second", "first"]
+    assert await env.database() is not db
+    await env.aclose()
+    assert order == ["third", "second", "first"]
+
+
 # -- one model ----------------------------------------------------------------------------------
 
 
@@ -599,6 +621,64 @@ async def test_a_run_that_still_waits_when_the_events_are_used_up_ends_as_waitin
     assert outcome.steps[0].status == "in_flight"
     assert with_one.status == "waiting"
     assert with_one.state["decision"] == "rejected"
+
+
+class HandOver(BaseModel):
+    lead_ids: tuple[str, ...] = ("L1", "L2")
+    status: str = ""
+
+
+@actions.action("lead.hand_over", connector="crm", object_type="Lead", fields=["OwnerId"], risk="low")
+def hand_over_leads(p: HandOver) -> Write:
+    """Give all of these leads to Ada."""
+    return Write.several(*(Write.update(lead_id, {"OwnerId": "u1"}) for lead_id in p.lead_ids))
+
+
+async def hand_over(ctx: Context, state: HandOver) -> dict[str, Any]:
+    result = await ctx.propose("lead.hand_over", {"lead_ids": list(state.lead_ids)})
+    return {"status": result.status.value}
+
+
+async def half_done(kind: Any, **params: Any) -> tuple[Outcome, Any]:
+    """Two leads are handed over, and the CRM refuses the write of the second one."""
+    graph = Graph("hand-over", HandOver)
+    graph.add_node("hand_over", hand_over)
+    graph.add_edge(START, "hand_over")
+    graph.add_edge("hand_over", END)
+    desk = Desk(graph)
+
+    async def build(case: EvalCase, env: EvalEnv) -> Runtime:
+        runtime = await desk(case, env)
+        await desk.crms[0].inject(kind, operation="update", record_id="L2", times=50, **params)
+        return runtime
+
+    second = {"Company": "Globex", "OwnerId": None, "Region": "emea"}
+    case = EvalCase("hand-over", {}, fixtures={"leads": {"L2": second}})
+    env = env_for(case, clock=FakeClock())
+    try:
+        outcome = await WorkflowTarget("hand-over", build).run(case, env)
+        lead = await desk.crms[0].get("acme", "Lead", "L1")
+        return outcome, lead.get("OwnerId") if lead else None
+    finally:
+        await env.aclose()
+
+
+@pytest.mark.parametrize(
+    ("fault", "ended", "how"),
+    [("permanent_error", "completed", "failed"), ("rate_limit", "waiting", "reserved")],
+)
+async def test_an_action_that_made_some_of_its_writes_is_not_taken_for_one_that_wrote_nothing(
+    fault: str, ended: str, how: str
+) -> None:
+    outcome, owner = await half_done(fault, **({"retry_after": 600} if fault == "rate_limit" else {}))
+    env = env_for(EvalCase("x"))
+
+    assert (outcome.status, owner) == (ended, "u1")
+    assert (
+        await checks.action_proposed("lead.hand_over", status=how).score(EvalCase("x"), outcome, env)
+    ).passed
+    for scorer in (checks.no_write("lead.hand_over"), checks.no_write(), checks.writes_only(["lead.note"])):
+        assert not (await scorer.score(EvalCase("x"), outcome, env)).passed
 
 
 async def test_events_that_are_not_needed_are_not_used() -> None:

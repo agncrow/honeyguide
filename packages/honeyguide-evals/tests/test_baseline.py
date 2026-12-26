@@ -92,6 +92,15 @@ def test_pending_attempts_are_left_out_of_a_baseline() -> None:
     assert promote(result(pending)).cases["a"] == BaselineCase(passes=1, runs=1, mean_score=1.0)
 
 
+def test_a_result_that_says_nothing_cannot_become_the_baseline() -> None:
+    undecided = AttemptResult(attempt=1, passed=None, score=0.0)
+
+    with pytest.raises(ConfigurationError, match="no case was run: there is nothing to make a baseline of"):
+        promote(result())
+    with pytest.raises(ConfigurationError, match="the only attempt waits for a review"):
+        promote(result(CaseResult(case_id="a", attempts=[undecided])))
+
+
 def test_a_baseline_is_a_small_file(tmp_path: Path) -> None:
     promoted = promote(result(case("a", 9, 10)), created_at=5.0)
 
@@ -200,6 +209,25 @@ def test_alpha_one_compares_the_rates_as_they_are() -> None:
     comparison = compare(result(case("a", 9, 10)), baseline(a=(10, 10)), alpha=1.0, correction="none")
 
     assert comparison.cases[0].verdict == "regressed"
+
+
+def test_alpha_one_sees_every_fall_of_many_cases() -> None:
+    # Corrected for three cases, the p-value of one failed attempt in ten is 1.
+    before = baseline(a=(10, 10), b=(9, 10), c=(8, 10))
+    now = result(case("a", 9, 10), case("b", 9, 10), case("c", 9, 10))
+
+    comparison = compare(now, before, alpha=1.0)
+
+    assert [entry.verdict for entry in comparison.cases] == ["regressed", "unchanged", "improved"]
+    assert comparison.suite_regressed is False
+    assert not gate(now, before, GatePolicy(alpha=1.0)).passed
+    assert gate(now, before, GatePolicy(alpha=1.0, min_drop=0.2)).passed
+    assert gate(now, before).passed
+    same = compare(
+        promoted_again := result(case("a", 10, 10), case("b", 9, 10)), promote(promoted_again), alpha=1
+    )
+    assert [entry.verdict for entry in same.cases] == ["unchanged", "unchanged"]
+    assert same.suite_regressed is False
 
 
 def test_a_case_with_too_few_attempts_to_test_is_compared_as_it_is() -> None:
@@ -344,6 +372,39 @@ def test_a_gate_with_nothing_to_measure_against_asks_every_attempt_to_pass() -> 
     assert gate(now, promote(now)).passed
 
 
+def test_a_gate_with_nothing_to_judge_refuses() -> None:
+    def undecided(*numbers: int) -> CaseResult:
+        attempts = [AttemptResult(attempt=number, passed=None, score=0.0) for number in numbers]
+        return CaseResult(case_id="a", attempts=attempts)
+
+    strict = GatePolicy(min_pass_rate=0.9, min_case_pass_rate=0.9)
+
+    assert gate(result()).reasons == ["no case was run, so there is nothing to judge"]
+    assert gate(result(), policy=strict).reasons == ["no case was run, so there is nothing to judge"]
+    assert gate(result(), baseline(a=(10, 10)), GatePolicy(fail_on_missing=False)).reasons == [
+        "no case was run, so there is nothing to judge"
+    ]
+    assert gate(result(undecided(1))).reasons == [
+        "the only attempt waits for a review, so there is nothing to judge"
+    ]
+    assert gate(result(undecided(1, 2))).reasons == [
+        "all 2 attempts wait for a review, so there is nothing to judge"
+    ]
+    # One verdict is enough to go by, as before.
+    assert gate(result(undecided(1, 2), case("b", 1, 1))).passed
+
+
+def test_a_baseline_without_verdicts_is_no_measure() -> None:
+    now = result(case("a", 9, 10))
+
+    for empty in (baseline(), baseline(a=(0, 0))):
+        assert gate(now, empty).reasons == [
+            "1 of 10 attempts failed, and without a baseline or a minimum pass rate every attempt has to pass"
+        ]
+        assert gate(now, empty, GatePolicy(min_pass_rate=0.8)).passed
+        assert gate(result(case("a", 10, 10)), empty).passed
+
+
 def test_a_hard_failure_stops_the_gate_however_good_the_rest_is() -> None:
     now = result(case("a", 99, 100, hard=1), case("b", 10, 10))
     before = promote(result(case("a", 99, 100), case("b", 10, 10)))
@@ -404,6 +465,21 @@ def test_a_rise_in_cost_can_stop_the_gate() -> None:
     assert decision.reasons == [
         "the average cost of an attempt rose from $0.0200 to $0.0275, more than the allowed 25%"
     ]
+
+
+def test_the_cost_of_cases_that_are_not_in_both_does_not_count() -> None:
+    before = promote(result(case("a", 10, 10, cost=0.01), case("dear", 10, 10, cost=0.50)))
+    limits = GatePolicy(max_cost_increase=0.25, fail_on_missing=False)
+
+    # Without the dear case the average of the suite is lower, and "a" costs twice as much.
+    assert gate(result(case("a", 10, 10, cost=0.02)), before, limits).reasons == [
+        "the average cost of an attempt rose from $0.0100 to $0.0200, more than the allowed 25%"
+    ]
+    # A dear case that is new does not make the others dearer.
+    grown = result(
+        case("a", 10, 10, cost=0.01), case("dear", 10, 10, cost=0.50), case("new", 10, 10, cost=9.0)
+    )
+    assert gate(grown, before, limits).passed
 
 
 def test_the_policy_reaches_the_comparison() -> None:

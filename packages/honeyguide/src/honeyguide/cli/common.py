@@ -42,15 +42,42 @@ class CliError(click.ClickException):
     exit_code = 2
 
 
+class _Name(click.types.StringParamType):
+    """The type of an option that names something, such as a tenant. It cannot be empty.
+
+    An empty name is most often a shell variable that is not set. Taken as an option that
+    was not given, ``kill-switch release --tenant "$TENANT"`` would release the switch
+    that stops every write.
+    """
+
+    def convert(self, value: Any, param: click.Parameter | None, ctx: click.Context | None) -> str:
+        text = str(super().convert(value, param, ctx))
+        if not text.strip():
+            self.fail("the name is empty; is the variable that should hold it set?", param, ctx)
+        try:
+            text.encode("utf-8")
+        except UnicodeEncodeError:
+            self.fail("the name is not valid UTF-8 text", param, ctx)
+        return text
+
+
+NAME = _Name()
+
+
 def printable(text: str) -> str:
     """Text that is safe to print: control characters other than the line break become blanks.
 
     Names, answers and error messages come from runs, and a run holds text that other
     people wrote. Printed as it is, such text could move the cursor or recolor the
-    terminal.
+    terminal. Bytes of an argument that are no text, which no terminal could print, become
+    question marks.
     """
-    return "".join(
-        char if char == "\n" or not (ord(char) < 32 or 127 <= ord(char) < 160) else " " for char in text
+    return (
+        "".join(
+            char if char == "\n" or not (ord(char) < 32 or 127 <= ord(char) < 160) else " " for char in text
+        )
+        .encode("utf-8", "replace")
+        .decode("utf-8")
     )
 
 
@@ -132,6 +159,7 @@ def database_options(command: Callable[P, R]) -> Callable[P, R]:
     schema: Callable[[Callable[P, R]], Callable[P, R]] = click.option(
         "--schema",
         "db_schema",
+        type=NAME,
         envvar=SCHEMA_VARIABLE,
         metavar="NAME",
         help="The Postgres schema that holds the tables, created when it does not exist. "
@@ -140,6 +168,7 @@ def database_options(command: Callable[P, R]) -> Callable[P, R]:
     url: Callable[[Callable[P, R]], Callable[P, R]] = click.option(
         "--db",
         "db_url",
+        type=NAME,
         envvar=DATABASE_VARIABLE,
         metavar="URL",
         help="The database: postgresql://user:password@host/name or sqlite:///file.db. "
@@ -193,6 +222,7 @@ def app_option(command: Callable[P, R]) -> Callable[P, R]:
     option: Callable[[Callable[P, R]], Callable[P, R]] = click.option(
         "--app",
         "app_spec",
+        type=NAME,
         envvar=APP_VARIABLE,
         metavar="MODULE:ATTRIBUTE",
         help="Your application: a function that takes the opened database and returns a Runtime, "
@@ -265,15 +295,18 @@ def read_json(value: str | None, *, what: str) -> Any:
     """Parse an option that holds JSON, or ``@file`` for JSON in a file."""
     if value is None:
         return None
-    text = value
+    text: str | bytes = value
     if value.startswith("@"):
         try:
-            text = Path(value[1:]).read_text(encoding="utf-8")
-        except OSError as exc:
-            raise CliError(f"{what}: cannot read {value[1:]}: {exc.strerror or exc}") from exc
+            # As bytes, so that a file in UTF-16, as some Windows shells write it, is read too.
+            text = Path(value[1:]).read_bytes()
+        except (OSError, ValueError) as exc:
+            raise CliError(
+                f"{what}: cannot read {value[1:]}: {getattr(exc, 'strerror', None) or exc}"
+            ) from exc
     try:
         return json.loads(text)
-    except ValueError as exc:
+    except (ValueError, RecursionError) as exc:
         raise CliError(f"{what} is not JSON: {exc}") from exc
 
 

@@ -218,6 +218,20 @@ async def test_only_some_cases_can_be_run() -> None:
         await run_suite(suite, Recorder(), cases=["z"])
 
 
+async def test_tags_that_no_case_has_are_refused() -> None:
+    suite = Suite("s", cases=[EvalCase("a", tags=("fast",)), EvalCase("b", tags=("slow",))])
+
+    with pytest.raises(ConfigurationError, match=r"suite s has no case with the tag fats$"):
+        await run_suite(suite, Recorder(), tags=["fats"])
+    with pytest.raises(ConfigurationError, match=r"no case with one of the tags fats, solw$"):
+        await run_suite(suite, Recorder(), tags=["fats", "solw"])
+    with pytest.raises(ConfigurationError, match=r"no case with the tag slow among a$"):
+        await run_suite(suite, Recorder(), cases=["a"], tags=["slow"])
+    # A list of ids may be empty, such as the cases that failed last time.
+    assert (await run_suite(suite, Recorder(), cases=[])).cases == []
+    assert (await run_suite(Suite("none"), Recorder(), tags=["fast"])).cases == []
+
+
 async def test_the_cases_scope_wins_over_the_suites() -> None:
     suite = Suite(
         "s",
@@ -273,6 +287,49 @@ async def test_a_mistake_in_the_suite_ends_the_run() -> None:
         await run_suite(Suite("s", cases=[EvalCase("a", expect=[odd])]), Recorder())
     with pytest.raises(ConfigurationError, match="needs an API key"):
         await run_suite(Suite("s", cases=[EvalCase("a")]), Misconfigured())
+
+
+async def test_a_mistake_in_the_suite_stops_the_attempts_that_are_under_way() -> None:
+    log: list[str] = []
+
+    async def target(case: EvalCase, env: EvalEnv) -> str:
+        env.on_close(lambda: log.append(f"closed {case.id}"))
+        if case.id == "wrong":
+            await asyncio.sleep(0.01)
+            raise ConfigurationError("the target needs an API key")
+        await asyncio.sleep(0.2)
+        log.append(f"finished {case.id}")
+        return "ok"
+
+    class Target:
+        name = "target"
+
+        async def run(self, case: EvalCase, env: EvalEnv) -> Outcome:
+            return Outcome(output=await target(case, env))
+
+    suite = Suite("s", cases=[EvalCase("slow"), EvalCase("wrong"), EvalCase("later")], runs=2)
+    with pytest.raises(ConfigurationError, match="needs an API key"):
+        await run_suite(suite, Target(), concurrency=3)
+    left_behind = [task for task in asyncio.all_tasks() if task is not asyncio.current_task()]
+
+    assert left_behind == []
+    assert "closed slow" in log  # an attempt that is stopped cleans up after itself
+    assert not [line for line in log if line.startswith("finished")]
+
+
+async def test_a_clean_up_that_fails_does_not_end_the_suite(caplog: pytest.LogCaptureFixture) -> None:
+    closed: list[str] = []
+
+    async def target(case: EvalCase, env: EvalEnv) -> str:
+        env.on_close(lambda: closed.append(f"{case.id}{env.attempt}"))
+        env.on_close(lambda: 1 / 0)  # type: ignore[arg-type,return-value]
+        return "ok"
+
+    result = await run_suite(Suite("s", cases=[EvalCase("a"), EvalCase("b")], runs=2), with_case(target))
+
+    assert (result.passes, result.runs) == (4, 4)
+    assert sorted(closed) == ["a1", "a2", "b1", "b2"]
+    assert "cleaning up after case a, attempt 1, failed" in caplog.text
 
 
 async def test_a_target_that_raises_is_an_error_of_the_attempt() -> None:
@@ -479,6 +536,26 @@ async def test_traces_of_attempts_are_saved(tmp_path: Path, save_traces: Any, ex
     if expected:
         saved = Trace.from_json((folder / expected[-1]).read_text(encoding="utf-8"))
         assert saved.run.run_id == "run_a:b_2"
+
+
+async def test_every_case_has_trace_files_of_its_own(tmp_path: Path) -> None:
+    ids = ["a:b", "a_b", "A_B", "a_b-2", "x" * 300]
+    suite = Suite("s", cases=[EvalCase(id) for id in ids], scope="acme")  # type: ignore[arg-type]
+
+    result = await run_suite(suite, with_case(traced), traces_dir=tmp_path, save_traces="all")
+
+    saved = {case.case_id: Path(str(case.attempts[0].trace_file)) for case in result.cases}
+    assert [saved[id].name for id in ids[:4]] == [
+        "a_b.1.json",
+        "a_b-2.1.json",
+        "A_B-3.1.json",
+        "a_b-2-2.1.json",
+    ]
+    for id, file in saved.items():
+        assert Trace.from_json(file.read_text(encoding="utf-8")).run.run_id == f"run_{id}_1"
+    # A case has the same file when only some of the cases are run.
+    alone = await run_suite(suite, with_case(traced), traces_dir=tmp_path, save_traces="all", cases=["a_b"])
+    assert alone.case("a_b").attempts[0].trace_file == str(saved["a_b"])
 
 
 async def test_without_a_folder_no_trace_is_saved() -> None:

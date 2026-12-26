@@ -17,6 +17,7 @@ from honeyguide.evals.targets import EVIDENCE_KINDS
 from honeyguide.runtime import RecordedReplay
 
 from .common import (
+    NAME,
     CliError,
     acting_scope,
     app_option,
@@ -85,17 +86,26 @@ def _scope_or_none(tenant: str | None) -> Scope | None:
 @click.argument("workflow")
 @app_option
 @database_options
-@click.option("--tenant", default=DEFAULT_TENANT, show_default=True, help="The tenant the run is made for.")
+@click.option(
+    "--tenant", type=NAME, default=DEFAULT_TENANT, show_default=True, help="The tenant the run is made for."
+)
 @click.option("--input", "input_text", metavar="JSON", help="The input of the run, as JSON or @FILE.")
 @click.option(
-    "--as", "user", metavar="USER", help="The person the run is made for. The command line itself by default."
+    "--as",
+    "user",
+    type=NAME,
+    metavar="USER",
+    help="The person the run is made for. The command line itself by default.",
 )
-@click.option("--role", "roles", multiple=True, help="A role of that person. May be given again.")
+@click.option("--role", "roles", type=NAME, multiple=True, help="A role of that person. May be given again.")
 @click.option(
-    "--key", "idempotency_key", help="Start the run once: a second start with this key returns the first run."
+    "--key",
+    "idempotency_key",
+    type=NAME,
+    help="Start the run once: a second start with this key returns the first run.",
 )
 @click.option("--mode", type=click.Choice(["live", "shadow", "eval"]), default="live", show_default=True)
-@click.option("--version", help="The version of the workflow. The default version when not given.")
+@click.option("--version", type=NAME, help="The version of the workflow. The default version when not given.")
 @click.option(
     "--tag", "tags", multiple=True, metavar="KEY=VALUE", help="A label for the run. May be given again."
 )
@@ -196,11 +206,13 @@ def runs_group() -> None:
 @runs_group.command("list")
 @app_option
 @database_options
-@click.option("--tenant", default=DEFAULT_TENANT, show_default=True, help="The tenant whose runs are listed.")
+@click.option(
+    "--tenant", type=NAME, default=DEFAULT_TENANT, show_default=True, help="The tenant whose runs are listed."
+)
 @click.option(
     "--status", type=click.Choice([status.value for status in RunStatus]), help="Only runs in this status."
 )
-@click.option("--workflow", help="Only runs of this workflow.")
+@click.option("--workflow", type=NAME, help="Only runs of this workflow.")
 @click.option("--limit", type=click.IntRange(min=1), default=50, show_default=True)
 @click.option("--json", "as_json", is_flag=True, help="Print the runs as JSON.")
 @handled
@@ -246,7 +258,7 @@ def list_command(
 @click.argument("run_id")
 @app_option
 @database_options
-@click.option("--tenant", help=_TENANT + " When given, a run of another tenant is not shown.")
+@click.option("--tenant", type=NAME, help=_TENANT + " When given, a run of another tenant is not shown.")
 @click.option("--json", "as_json", is_flag=True, help="Print the run as JSON.")
 @handled
 def show_command(
@@ -270,7 +282,7 @@ def show_command(
 @click.argument("run_id")
 @app_option
 @database_options
-@click.option("--tenant", help=_TENANT)
+@click.option("--tenant", type=NAME, help=_TENANT)
 @handled
 def cancel_command(
     run_id: str, app_spec: str | None, db_url: str | None, db_schema: str | None, tenant: str | None
@@ -292,7 +304,7 @@ def cancel_command(
 @click.argument("run_id")
 @app_option
 @database_options
-@click.option("--tenant", help=_TENANT)
+@click.option("--tenant", type=NAME, help=_TENANT)
 @click.option(
     "--discard-in-flight",
     is_flag=True,
@@ -331,8 +343,10 @@ def retry_command(
 @app_option
 @database_options
 @click.option("--payload", metavar="JSON", help="What the signal carries, as JSON or @FILE.")
-@click.option("--tenant", help=_TENANT)
-@click.option("--dedupe-key", help="Deliver the signal once: a second one with this key is dropped.")
+@click.option("--tenant", type=NAME, help=_TENANT)
+@click.option(
+    "--dedupe-key", type=NAME, help="Deliver the signal once: a second one with this key is dropped."
+)
 @handled
 def signal_command(
     run_id: str,
@@ -370,7 +384,11 @@ def signal_command(
     "--concurrency", type=click.IntRange(min=1), default=8, show_default=True, help="Runs executed at a time."
 )
 @click.option(
-    "--workflow", "workflows", multiple=True, help="Only take runs of this workflow. May be given again."
+    "--workflow",
+    "workflows",
+    type=NAME,
+    multiple=True,
+    help="Only take runs of this workflow. May be given again.",
 )
 @click.option(
     "--poll-interval",
@@ -510,7 +528,7 @@ def worker_command(
 @click.argument("source", metavar="RUN_ID|TRACE")
 @app_option
 @database_options
-@click.option("--tenant", help=_TENANT)
+@click.option("--tenant", type=NAME, help=_TENANT)
 @click.option(
     "--mode",
     type=click.Choice(["recorded", "evidence"]),
@@ -519,7 +537,9 @@ def worker_command(
     help="'recorded' answers every call from the recording. 'evidence' answers tools, lookups and "
     "retrievals from it and asks the models again.",
 )
-@click.option("--version", help="Replay on this version of the workflow instead of the recorded one.")
+@click.option(
+    "--version", type=NAME, help="Replay on this version of the workflow instead of the recorded one."
+)
 @click.option("--out", "-o", type=_FILE, help="Write the comparison of the two runs as an HTML page.")
 @click.option("--save", type=_FILE, help="Write the trace of the replayed run to this JSON file.")
 @handled
