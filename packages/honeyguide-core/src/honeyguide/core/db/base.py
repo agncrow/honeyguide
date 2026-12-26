@@ -30,9 +30,10 @@ from contextlib import asynccontextmanager
 from contextvars import ContextVar
 from typing import Any, Literal
 
+from ..canonical import clean_text
 from ..errors import ConfigurationError
 
-__all__ = ["Database", "Dialect", "Params", "Row", "expand_in", "missing_table"]
+__all__ = ["Database", "Dialect", "Params", "Row", "expand_in", "missing_table", "storable"]
 
 Row = dict[str, Any]
 Params = Mapping[str, Any] | None
@@ -74,6 +75,20 @@ def expand_in(name: str, values: Sequence[Any]) -> tuple[str, dict[str, Any]]:
         return "NULL", {}
     params = {f"{name}_{index}": value for index, value in enumerate(values)}
     return ", ".join(f":{key}" for key in params), params
+
+
+def storable(value: Any) -> Any:
+    """A SQL parameter that both databases can hold.
+
+    A character that Postgres refuses is replaced in text (see
+    :func:`~honeyguide.core.canonical.clean_text`), so that text from outside cannot make a
+    statement fail, and both databases hold the same.
+    """
+    if type(value) is str:
+        return value if value.isascii() and "\x00" not in value else clean_text(value)
+    if type(value) is list:
+        return [storable(item) for item in value]
+    return value
 
 
 class _TxState:
@@ -233,6 +248,14 @@ class Database(ABC):
     async def advisory_lock(self, key: str) -> None:
         """Take a lock that is released when the current transaction ends. No-op where not needed."""
 
+    def is_outage(self, exc: BaseException) -> bool:
+        """Whether a statement failed because of the database, not because of what it said.
+
+        A lost connection, for example, or a server that restarts, or a disk that is full.
+        The same statement may work a moment later.
+        """
+        return isinstance(exc, OSError)
+
 
 def to_positional(sql: str, params: Params) -> tuple[str, list[Any]]:
     """Convert ``:name`` parameters to ``$1, $2, ...`` for drivers that need positional arguments."""
@@ -242,7 +265,7 @@ def to_positional(sql: str, params: Params) -> tuple[str, list[Any]]:
     for name in names:
         if name not in source:
             raise ConfigurationError(f"missing SQL parameter :{name}")
-        values.append(source[name])
+        values.append(storable(source[name]))
     return query, values
 
 

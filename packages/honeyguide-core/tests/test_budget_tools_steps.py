@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import threading
+from typing import Annotated
 
 import pytest
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from honeyguide.core import (
     Budget,
@@ -129,6 +130,35 @@ async def test_tool_schema_from_signature() -> None:
         lookup_company.validate_arguments({"domain": "acme.com", "unknown": 1})
     with pytest.raises(ValidationFailedError):
         lookup_company.validate_arguments({})
+
+
+async def test_what_annotated_says_about_an_argument_reaches_the_model_and_is_checked() -> None:
+    @tool
+    async def search(
+        query: Annotated[str, Field(description="What to look for", min_length=2)],
+        limit: Annotated[int, Field(description="How many results", ge=1, le=50)] = 10,
+    ) -> list[str]:
+        return [query] * limit
+
+    properties = search.spec().parameters["properties"]
+    assert properties["query"] == {"description": "What to look for", "minLength": 2, "type": "string"}
+    assert properties["limit"]["description"] == "How many results"
+    assert (properties["limit"]["minimum"], properties["limit"]["maximum"]) == (1, 50)
+    with pytest.raises(ValidationFailedError, match="less than or equal to 50"):
+        search.validate_arguments({"query": "leads", "limit": 1000})
+
+
+class Search(BaseModel):
+    query: str
+
+
+async def test_an_annotated_model_is_still_the_whole_argument() -> None:
+    @tool
+    async def search(request: Annotated[Search, "the request"]) -> str:
+        return request.query
+
+    assert search.params_model is Search
+    assert await LocalContext().tool(search, {"query": "leads"}) == "leads"
 
 
 async def test_a_plain_function_is_a_tool_that_runs_in_a_worker_thread() -> None:

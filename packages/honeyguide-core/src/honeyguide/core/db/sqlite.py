@@ -9,7 +9,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
 
-from .base import Database, Dialect, Params, Row, missing_table
+from .base import Database, Dialect, Params, Row, missing_table, storable
 
 __all__ = ["SqliteDatabase"]
 
@@ -71,11 +71,13 @@ class SqliteDatabase(Database):
             conn.execute("BEGIN IMMEDIATE")
             try:
                 yield conn
-            except BaseException:
-                conn.execute("ROLLBACK")
-                raise
-            else:
                 conn.execute("COMMIT")
+            except BaseException:
+                # Also when the commit failed, or the transaction would stay open and every
+                # later one would be refused. SQLite has ended it itself after some errors.
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK")
+                raise
 
     async def _execute(self, conn: Any, sql: str, params: Params) -> int:
         cursor = _run(conn, sql, params)
@@ -100,10 +102,19 @@ class SqliteDatabase(Database):
         # BEGIN IMMEDIATE already serializes writers.
         return None
 
+    def is_outage(self, exc: BaseException) -> bool:
+        if isinstance(exc, sqlite3.OperationalError):
+            return str(getattr(exc, "sqlite_errorname", "")).startswith(_OUTAGES)
+        return super().is_outage(exc)
+
+
+# Another process holds the lock, or the file cannot be read, written or grown.
+_OUTAGES = ("SQLITE_BUSY", "SQLITE_LOCKED", "SQLITE_IOERR", "SQLITE_FULL", "SQLITE_CANTOPEN")
+
 
 def _run(conn: sqlite3.Connection, sql: str, params: Params) -> sqlite3.Cursor:
     try:
-        return conn.execute(sql, dict(params or {}))
+        return conn.execute(sql, {name: storable(value) for name, value in (params or {}).items()})
     except sqlite3.OperationalError as exc:
         problem = missing_table(exc)
         if problem is None:

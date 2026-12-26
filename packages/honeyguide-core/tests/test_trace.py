@@ -249,6 +249,29 @@ def test_redacted_copy_masks_secrets() -> None:
     assert trace.run.input["password"] == "hunter2"
 
 
+def test_a_redacted_copy_masks_every_part_of_the_header() -> None:
+    trace = make_trace()
+    secret = "Bearer abcdefghijklmnopqrstuvwxyz"
+    trace.run = trace.run.model_copy(
+        update={
+            "error": {"type": "HTTPError", "message": f"401 for {secret}"},
+            "tags": {"note": secret, "token": "t0ps3cret"},
+            "pins": {"config": {"api_key": "k3y"}},
+            "idempotency_key": f"webhook {secret}",
+            "principal": Principal(id="u1", attributes={"session": secret, "region": "emea"}),
+        }
+    )
+
+    safe = trace.redacted()
+
+    text = safe.to_json()
+    assert not [word for word in ("abcdefghij", "t0ps3cret", "k3y") if word in text]
+    assert safe.run.principal.id == "u1"
+    assert safe.run.principal.attributes["region"] == "emea"
+    assert safe.run.error is not None and safe.run.error["type"] == "HTTPError"
+    assert secret in trace.to_json()  # the trace itself is not changed
+
+
 def test_otlp_export_follows_genai_conventions() -> None:
     otlp = make_trace().to_otlp(service_name="svc")
     resource = otlp["resourceSpans"][0]

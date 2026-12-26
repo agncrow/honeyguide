@@ -21,6 +21,7 @@ journaled like any other, and it does not go through the hooks.
 from __future__ import annotations
 
 import re
+from collections import Counter
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass, field
@@ -179,19 +180,48 @@ class RedactPII(ModelHook):
     async def before(self, call: ModelCall) -> dict[str, str]:
         found: dict[str, str] = {}  # value -> placeholder
         counts: dict[str, int] = {}
+        taken: set[str] = set()
+
+        def look(text: str) -> str:
+            taken.update(self._placeholder.findall(text))
+            return text
+
+        if self.restore:
+            # Text that already looks like a placeholder is not one of ours. Its number is not
+            # given out, or the answer would get somebody's address where the text said this.
+            for message in call.request.messages:
+                look(message.content)
+                for block in message.data:
+                    look(block.content)
+                for tool_call in message.tool_calls:
+                    _strings(tool_call.arguments, look)
+
+        def placeholder(label: str, value: str) -> str:
+            while value not in found:
+                counts[label] = counts.get(label, 0) + 1
+                candidate = f"[{label}_{counts[label]}]"
+                if candidate not in taken:
+                    found[value] = candidate
+            return found[value]
 
         def mask(text: str) -> str:
+            # Each pattern looks only at the text that is left between the placeholders, so
+            # that a pattern for numbers does not find the number in ``[EMAIL_1]``.
+            parts = [text]  # text, placeholder, text, placeholder, ..., text
             for label, pattern in self._patterns:
-
-                def swap(match: re.Match[str], label: str = label) -> str:
-                    value = match.group(0)
-                    if value not in found:
-                        counts[label] = counts.get(label, 0) + 1
-                        found[value] = f"[{label}_{counts[label]}]"
-                    return found[value]
-
-                text = pattern.sub(swap, text)
-            return text
+                split: list[str] = []
+                for index, part in enumerate(parts):
+                    if index % 2:
+                        split.append(part)
+                        continue
+                    position = 0
+                    for match in pattern.finditer(part):
+                        if match.group(0):
+                            split += [part[position : match.start()], placeholder(label, match.group(0))]
+                            position = match.end()
+                    split.append(part[position:])
+                parts = split
+            return "".join(parts)
 
         messages = []
         for message in call.request.messages:
@@ -207,7 +237,8 @@ class RedactPII(ModelHook):
             )
         if found:
             call.request = call.request.model_copy(update={"messages": messages})
-            call.note(replaced={label.lower(): count for label, count in counts.items()})
+            replaced = Counter(mark[1:-1].rpartition("_")[0].lower() for mark in found.values())
+            call.note(replaced=dict(replaced))
         return {placeholder: value for value, placeholder in found.items()}
 
     async def after(self, call: ModelCall, kept: Any) -> None:

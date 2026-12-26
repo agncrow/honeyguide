@@ -1,6 +1,12 @@
 from __future__ import annotations
 
 import asyncio
+import os
+import sqlite3
+import uuid
+from collections.abc import AsyncIterator
+from typing import Any
+from urllib.parse import urlsplit, urlunsplit
 
 import pytest
 
@@ -9,6 +15,8 @@ from honeyguide.core.db import (
     Database,
     Migration,
     MigrationSet,
+    PostgresDatabase,
+    SqliteDatabase,
     applied_versions,
     connect,
     expand_in,
@@ -232,3 +240,105 @@ async def test_a_postgres_connection_keeps_its_session_unless_reset_is_asked(res
     finally:
         await db.close()
     assert (name == "honeyguide-session-test") is not reset
+
+
+@pytest.mark.parametrize("text", ["nul \x00 byte", "half an emoji \ud83d"], ids=["nul", "surrogate"])
+async def test_text_a_database_cannot_hold_does_not_fail_the_statement(db: Database, text: str) -> None:
+    await migrate(db, SCHEMA)
+    await insert(db, text, {"text": text, text: 1})
+
+    stored = text[:-1] + "\ufffd" if text.endswith("\ud83d") else "nul \ufffd byte"
+    row = await db.fetch_one("SELECT name, data FROM t_items WHERE name = :name", {"name": text})
+
+    assert row is not None  # the text finds its row again
+    assert row["name"] == stored
+    assert from_json(row["data"]) == {"text": stored, stored: 1}
+    rows = await db.fetch_many(
+        "INSERT INTO t_items (name, data) VALUES (:name, :data) RETURNING name",
+        [{"name": f"{index} {text}", "data": "{}"} for index in range(2)],
+    )
+    assert [row["name"] for row in rows] == [f"0 {stored}", f"1 {stored}"]
+
+
+async def test_a_commit_that_fails_does_not_leave_the_transaction_open() -> None:
+    class Refusing:
+        """A connection that cannot commit once, as when the disk is full."""
+
+        def __init__(self, inner: Any) -> None:
+            self.inner = inner
+            self.failures = 1
+
+        def execute(self, sql: str, *args: Any) -> Any:
+            if sql == "COMMIT" and self.failures:
+                self.failures -= 1
+                raise sqlite3.OperationalError("database or disk is full")
+            return self.inner.execute(sql, *args)
+
+        def __getattr__(self, name: str) -> Any:
+            return getattr(self.inner, name)
+
+    db = SqliteDatabase()
+    await db.open()
+    try:
+        await migrate(db, SCHEMA)
+        db._conn = Refusing(db._conn)  # type: ignore[assignment]
+        with pytest.raises(sqlite3.OperationalError, match="disk is full"):
+            await insert(db, "lost")
+        await insert(db, "kept")
+        assert [row["name"] for row in await db.fetch_all("SELECT name FROM t_items")] == ["kept"]
+    finally:
+        await db.close()
+
+
+@pytest.fixture
+async def pg_schema() -> AsyncIterator[tuple[str, str]]:
+    """A Postgres address and a schema name with capital letters, dropped at the end."""
+    dsn = os.environ.get("HONEYGUIDE_TEST_PG_DSN")
+    if not dsn:
+        pytest.skip("HONEYGUIDE_TEST_PG_DSN is not set")
+    schema = f"HgTest_{uuid.uuid4().hex[:12]}"
+    yield dsn, schema
+    async with PostgresDatabase(dsn) as db:
+        await db.execute(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE')
+
+
+async def test_tables_land_in_a_schema_with_capital_letters(pg_schema: tuple[str, str]) -> None:
+    dsn, schema = pg_schema
+    async with PostgresDatabase(dsn, schema=schema) as db:
+        await migrate(db, SCHEMA)
+        rows = await db.fetch_all(
+            "SELECT tablename FROM pg_tables WHERE schemaname = :schema", {"schema": schema}
+        )
+        assert "t_items" in {row["tablename"] for row in rows}
+
+
+async def test_processes_that_start_together_can_all_create_the_schema(pg_schema: tuple[str, str]) -> None:
+    dsn, schema = pg_schema
+    databases = [PostgresDatabase(dsn, schema=schema, max_size=1) for _ in range(8)]
+    try:
+        await asyncio.gather(*(db.open() for db in databases))
+    finally:
+        await asyncio.gather(*(db.close() for db in databases))
+
+
+async def test_a_role_that_cannot_create_schemas_can_open_one_that_exists(
+    pg_schema: tuple[str, str],
+) -> None:
+    dsn, schema = pg_schema
+    role = f"hgtest_{uuid.uuid4().hex[:12]}"
+    async with PostgresDatabase(dsn, schema=schema) as owner:
+        if not await owner.fetch_val(
+            "SELECT rolsuper OR rolcreaterole FROM pg_roles WHERE rolname = current_user"
+        ):
+            pytest.skip("this test creates a role, which the test user may not do")
+        await owner.execute(f"CREATE ROLE {role} LOGIN PASSWORD 'hgtest'")
+        try:
+            await owner.execute(f'GRANT USAGE ON SCHEMA "{schema}" TO {role}')
+            parts = urlsplit(dsn)
+            address = f"{parts.hostname}:{parts.port or 5432}"
+            limited = urlunsplit(parts._replace(netloc=f"{role}:hgtest@{address}"))
+            async with PostgresDatabase(limited, schema=schema) as db:
+                assert await db.fetch_val("SELECT current_schema()") == schema
+        finally:
+            await owner.execute(f'REVOKE ALL ON SCHEMA "{schema}" FROM {role}')
+            await owner.execute(f"DROP ROLE {role}")

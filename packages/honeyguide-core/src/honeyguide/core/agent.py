@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import inspect
 import json
+import re
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
@@ -94,7 +95,8 @@ class HandoffTarget:
 
     @property
     def tool_name(self) -> str:
-        return f"handoff_to_{self.node}"
+        """The name of the tool the model calls. Providers take letters, digits, ``_`` and ``-`` only."""
+        return "handoff_to_" + re.sub(r"[^A-Za-z0-9_-]", "_", self.node)
 
     def tool_spec(self) -> ToolSpec:
         schema = _schema_of(self.payload)
@@ -229,7 +231,11 @@ class Agent:
             }
         )
 
-        names = [t.name for t in self.tools] + [h.tool_name for h in self.handoffs]
+        names = [
+            *(t.name for t in self.tools),
+            *(h.tool_name for h in self.handoffs),
+            *(ActionDescription(name=action).tool_name() for action in dict.fromkeys(self.actions)),
+        ]
         duplicates = {n for n in names if names.count(n) > 1}
         if duplicates:
             raise ConfigurationError(f"agent {name!r} has duplicate tool names: {sorted(duplicates)}")

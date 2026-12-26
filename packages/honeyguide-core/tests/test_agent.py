@@ -285,6 +285,21 @@ def test_duplicate_tool_names_are_rejected() -> None:
         Agent("q", instructions="x", tools=[company_size, company_size])
 
 
+def test_a_tool_and_an_action_of_the_same_name_are_rejected() -> None:
+    @tool
+    async def propose_lead__assign(lead_id: str) -> str:
+        return lead_id
+
+    with pytest.raises(ConfigurationError, match="propose_lead__assign"):
+        Agent("a", instructions="x", tools=[propose_lead__assign], actions=["lead.assign"])
+    Agent("a", instructions="x", tools=[company_size], actions=["lead.assign", "lead.assign"])
+
+
+def test_a_handoff_tool_has_a_name_that_providers_accept() -> None:
+    assert HandoffTarget("sales.emea team", QualifiedLead).tool_name == "handoff_to_sales_emea_team"
+    assert HandoffTarget("assigner-2", QualifiedLead).tool_name == "handoff_to_assigner-2"
+
+
 def test_fingerprint_tracks_the_prompt() -> None:
     a = Agent("q", instructions=Prompt(name="p", version="1", text="one"))
     b = Agent("q", instructions=Prompt(name="p", version="2", text="one"))

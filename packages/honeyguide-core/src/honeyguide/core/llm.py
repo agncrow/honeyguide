@@ -8,6 +8,7 @@ know which one they talk to.
 
 from __future__ import annotations
 
+import re
 from collections.abc import AsyncIterator
 from typing import Any, Literal, Protocol, runtime_checkable
 
@@ -48,6 +49,15 @@ class ToolCall(BaseModel):
     """The arguments, as the model wrote them. Validate them before use."""
 
 
+_DATA_TAG = re.compile(r"<(\s{0,8}/?\s{0,8}data)(?=[\s/>]|$)", re.IGNORECASE)
+
+
+def _attribute(text: str) -> str:
+    """``text`` inside the quotes of a tag, on one line."""
+    text = " ".join(text.split())
+    return text.replace("&", "&amp;").replace('"', "&quot;").replace("<", "&lt;").replace(">", "&gt;")
+
+
 class DataBlock(BaseModel):
     """Retrieved content, kept apart from instructions.
 
@@ -64,9 +74,10 @@ class DataBlock(BaseModel):
     provenance: Provenance = Field(default_factory=Provenance.empty)
 
     def render(self) -> str:
+        """The block as the model sees it. Nothing in it can end the block or start another."""
         trust = self.provenance.min_trust.name.lower()
-        header = f'<data id="{self.id}" source="{self.source}" trust="{trust}">'
-        body = self.content.replace("</data>", "<\\/data>")
+        header = f'<data id="{_attribute(self.id)}" source="{_attribute(self.source)}" trust="{trust}">'
+        body = _DATA_TAG.sub(r"<\\\1", self.content)
         return f"{header}\n{body}\n</data>"
 
 

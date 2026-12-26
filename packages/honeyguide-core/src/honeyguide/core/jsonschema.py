@@ -317,7 +317,7 @@ def extract_json(text: str) -> Any:
         stripped = (rest if first.strip().isalnum() or not first.strip() else body).strip()
     try:
         return json.loads(stripped, parse_constant=_no_constants)
-    except ValueError:
+    except (ValueError, RecursionError):
         pass
     best: Any = None
     longest = 0
@@ -328,7 +328,7 @@ def extract_json(text: str) -> Any:
             continue
         try:
             value, end = _DECODER.raw_decode(stripped, index)
-        except ValueError:
+        except (ValueError, RecursionError):
             index += 1
             continue
         if end - index > longest:

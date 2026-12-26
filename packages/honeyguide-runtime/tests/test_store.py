@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from typing import Any
 
 import pytest
@@ -210,10 +211,14 @@ async def test_a_batch_refuses_only_the_write_whose_lease_is_gone(rt: Runtime, f
     assert isinstance(results[1], LeaseLostError)
 
 
-async def test_a_value_the_database_refuses_fails_only_its_own_write(rt: Runtime) -> None:
+async def test_a_value_the_database_refuses_fails_only_its_own_write(
+    rt: Runtime, monkeypatch: pytest.MonkeyPatch
+) -> None:
     if rt.store.db.dialect != "postgres":
         pytest.skip("only Postgres refuses a NUL character in JSON")
     good, bad = await claimed(rt, 2)
+    # to_json replaces the characters that Postgres refuses. Without it one gets through.
+    monkeypatch.setattr("honeyguide.runtime.store.to_json", json.dumps)
 
     results = await asyncio.gather(
         rt.store.append(good, NewEvent("custom", None, {"text": "fine"})),

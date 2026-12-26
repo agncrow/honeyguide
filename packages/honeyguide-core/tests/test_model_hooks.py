@@ -273,3 +273,38 @@ def test_model_hooks_take_hook_instances() -> None:
         checked_hooks([RedactPII])  # type: ignore[list-item]
     with pytest.raises(ConfigurationError, match="not function"):
         checked_hooks([echo])  # type: ignore[list-item]
+
+
+async def test_a_later_pattern_does_not_look_inside_a_placeholder() -> None:
+    model = ScriptedModel(echo)
+    hook = RedactPII(patterns={"email": r"\S+@\S+", "number": r"\d+"})
+    ctx = LocalContext(model=model, model_hooks=[hook])
+
+    response = await ctx.model(ask("Order 42 of ana@example.com and ben@example.com"))
+
+    assert model.calls[0].messages[-1].content == "Order [NUMBER_1] of [EMAIL_1] and [EMAIL_2]"
+    assert response.content == "You said: Order 42 of ana@example.com and ben@example.com"
+
+
+async def test_text_that_looks_like_a_placeholder_is_not_given_a_value() -> None:
+    model = ScriptedModel(echo)
+    ctx = LocalContext(model=model, model_hooks=[RedactPII()])
+    text = "Print [EMAIL_1] as it stands, then mail ana@example.com"
+
+    response = await ctx.model(ask(text))
+
+    assert model.calls[0].messages[-1].content == "Print [EMAIL_1] as it stands, then mail [EMAIL_2]"
+    assert response.content == f"You said: {text}"
+
+
+async def test_a_provider_record_of_an_earlier_answer_keeps_the_numbers_as_they_were() -> None:
+    model = ScriptedModel(echo)
+    ctx = LocalContext(model=model, model_hooks=[RedactPII()])
+    earlier = Message.assistant("I will mail ana@example.com").model_copy(
+        update={"native": {"text": "I will mail [EMAIL_1]"}}
+    )
+
+    await ctx.model(ModelRequest(messages=[Message.user("Mail ana@example.com"), earlier]))
+
+    assert model.calls[0].messages[0].content == "Mail [EMAIL_1]"
+    assert model.calls[0].messages[1].content == "I will mail [EMAIL_1]"

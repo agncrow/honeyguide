@@ -2,21 +2,35 @@ from __future__ import annotations
 
 import datetime as dt
 import enum
+import ipaddress
+import pathlib
 from dataclasses import dataclass
 
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
-from pydantic import BaseModel
+from pydantic import BaseModel, HttpUrl, SecretStr
 
-from honeyguide.core.canonical import canonical_json, content_hash, from_json, to_json, to_jsonable
+from honeyguide.core.canonical import (
+    canonical_json,
+    clean_text,
+    content_hash,
+    from_json,
+    to_json,
+    to_jsonable,
+    with_bytes,
+)
 from honeyguide.core.ids import new_id, stable_id
 
+
+def texts(max_size: int) -> st.SearchStrategy[str]:
+    """Text that comes back as it was written. The NUL character does not: it is replaced."""
+    return st.text(st.characters(exclude_characters="\x00", exclude_categories=["Cs"]), max_size=max_size)
+
+
 json_values = st.recursive(
-    st.none() | st.booleans() | st.integers(-(2**40), 2**40) | st.text(max_size=20),
-    lambda children: (
-        st.lists(children, max_size=4) | st.dictionaries(st.text(max_size=8), children, max_size=4)
-    ),
+    st.none() | st.booleans() | st.integers(-(2**40), 2**40) | texts(20),
+    lambda children: st.lists(children, max_size=4) | st.dictionaries(texts(8), children, max_size=4),
     max_leaves=20,
 )
 
@@ -96,3 +110,54 @@ def test_new_ids_sort_by_time() -> None:
     early = _uuid7_hex(1_000)
     late = _uuid7_hex(2_000)
     assert early < late
+
+
+@pytest.mark.parametrize(
+    ("text", "stored"),
+    [
+        ("nul \x00 byte", "nul \ufffd byte"),
+        ("half an emoji \ud83d", "half an emoji \ufffd"),
+        ("ünïcode \x00 \udc00", "ünïcode \ufffd \ufffd"),
+        ("plain", "plain"),
+        ("a whole emoji \U0001f41d", "a whole emoji \U0001f41d"),
+    ],
+)
+def test_characters_a_database_cannot_hold_are_replaced_everywhere(text: str, stored: str) -> None:
+    assert clean_text(text) == stored
+    value = {text: [text, {"deep": text}], "model": Model(name=text), "error": ValueError(text)}
+
+    out = to_jsonable(value)
+
+    assert out[stored] == [stored, {"deep": stored}]
+    assert out["model"]["name"] == stored
+    assert out["error"] == {"type": "ValueError", "message": stored}
+    to_json(value).encode("utf-8")
+    # The value has the same hash before it is stored and after it was read back.
+    assert content_hash(value) == content_hash(from_json(to_json(value)))
+
+
+class Label(str, enum.Enum):  # noqa: UP042 - str() of such a member is not its value
+    HOT = "hot"
+
+
+def test_an_enum_member_as_a_key_stands_for_its_value() -> None:
+    assert to_jsonable({Label.HOT: 1, Color.RED: 2}) == {"hot": 1, "red": 2}
+
+
+def test_paths_urls_and_addresses_are_written_as_text() -> None:
+    class Page(BaseModel):
+        url: HttpUrl
+
+    assert to_jsonable(Page(url=HttpUrl("https://example.com/a"))) == {"url": "https://example.com/a"}
+    assert to_jsonable(pathlib.PurePosixPath("/data/in.csv")) == "/data/in.csv"
+    assert to_jsonable(ipaddress.ip_address("10.0.0.1")) == "10.0.0.1"
+    with pytest.raises(TypeError, match="SecretStr"):
+        to_jsonable({"key": SecretStr("s3cret")})  # neither written down nor silently replaced
+
+
+def test_bytes_come_back_as_bytes() -> None:
+    value = {"file": b"\x00\xff", "parts": [b"a", {"b": b"c"}], "n": 1}
+    assert with_bytes(from_json(to_json(value))) == value
+    # Data that only looks like it is left alone.
+    for other in ({"$bytes": "not base64!"}, {"$bytes": "aGk=", "n": 1}, {"$bytes": 5}):
+        assert with_bytes(other) == other

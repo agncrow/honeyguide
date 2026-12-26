@@ -3,10 +3,20 @@ from __future__ import annotations
 from typing import Annotated
 
 import pytest
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field, computed_field
 
 from honeyguide.core.errors import ConcurrentUpdateError, ValidationFailedError
-from honeyguide.core.state import add, append, get_reducers, keep_last, merge_dict, merge_updates, union
+from honeyguide.core.state import (
+    STORED,
+    add,
+    append,
+    get_reducers,
+    keep_last,
+    load_state,
+    merge_dict,
+    merge_updates,
+    union,
+)
 
 
 class State(BaseModel):
@@ -81,3 +91,33 @@ def test_input_state_is_not_mutated() -> None:
     before = dict(BASE)
     merge_updates(State, BASE, [("a", {"notes": ["x"]})])
     assert before == BASE
+
+
+class Contact(BaseModel):
+    full_name: str = Field(alias="fullName")
+
+
+class FromAnApi(BaseModel):
+    """State read from an API: camel case on the outside, a computed field, nothing unknown."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    company_name: str = Field(default="", alias="companyName")
+    contact: Contact | None = None
+    seats: int = 0
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def large(self) -> bool:
+        return self.seats > 100
+
+
+@pytest.mark.skipif(not STORED, reason="reading by field name needs pydantic 2.11")
+def test_state_with_aliases_and_computed_fields_survives_being_stored() -> None:
+    first = FromAnApi.model_validate({"companyName": "Acme", "contact": {"fullName": "Dana"}})
+
+    stored = merge_updates(FromAnApi, first.model_dump(mode="json"), [("a", {"seats": 500})])
+
+    state = load_state(FromAnApi, stored)
+    assert (state.company_name, state.seats, state.large) == ("Acme", 500, True)
+    assert state.contact is not None and state.contact.full_name == "Dana"

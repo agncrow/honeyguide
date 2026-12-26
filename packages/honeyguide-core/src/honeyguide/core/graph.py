@@ -494,7 +494,9 @@ class Graph(Generic[S]):
                 raise GraphError("a join needs at least two source nodes")
             if START in sources or END in sources or target in (START, END):
                 raise GraphError("joins connect ordinary nodes")
-            self._joins.append(Join(sources=sources, target=target))
+            join = Join(sources=sources, target=target)
+            if join not in self._joins:  # like an edge, a join that is added twice counts once
+                self._joins.append(join)
         return self
 
     def add_conditional_edges(
@@ -511,6 +513,11 @@ class Graph(Generic[S]):
         """
         if source == END:
             raise GraphError("END cannot be the source of an edge")
+        if source == START:
+            raise GraphError(
+                "START cannot have conditional edges: start with a node that does nothing "
+                "(return None) and route from it"
+            )
         if isinstance(mapping, Mapping):
             edge = ConditionalEdge(
                 source=source, router=router, mapping=dict(mapping), targets=tuple(mapping.values())

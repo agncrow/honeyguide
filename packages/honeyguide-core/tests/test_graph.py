@@ -198,3 +198,24 @@ def test_code_hash_changes_with_code_and_structure() -> None:
     assert make(one) == make(one)
     assert make(one) != make(two)
     assert make(one) != make(one, extra_edge=True)
+
+
+def test_a_join_added_twice_counts_once() -> None:
+    g = build()
+    g.add_edge(START, "a")
+    g.add_edge("a", "b")
+    g.add_edge("a", "c")
+    g.add_edge(["b", "c"], "d")
+    g.add_edge(["b", "c"], "d")
+    compiled = g.compile()
+
+    tasks, progress = resolve_next(compiled, [("b", None, None), ("c", None, None)], S(), {})
+
+    assert [task.node for task in tasks] == ["d"]
+    assert progress == {}  # nothing is left over that would start d early the next time
+
+
+def test_conditional_edges_from_the_start_are_refused() -> None:
+    g = build()
+    with pytest.raises(GraphError, match="START cannot have conditional edges"):
+        g.add_conditional_edges(START, lambda state: state.route, ["a", "b"])

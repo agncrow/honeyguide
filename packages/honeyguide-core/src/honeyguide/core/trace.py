@@ -435,14 +435,15 @@ class Trace(BaseModel):
         events = [
             event.model_copy(update={"payload": redactor.redact(event.payload)}) for event in self.events
         ]
-        run = self.run.model_copy(
-            update={
-                "input": redactor.redact(self.run.input),
-                "state": redactor.redact(self.run.state),
-                "result": redactor.redact(self.run.result) if self.run.result is not None else None,
-            }
-        )
-        return Trace(run=run, events=events)
+        run = self.run
+        principal = run.principal
+        if principal.attributes:
+            principal = principal.model_copy(update={"attributes": redactor.redact(principal.attributes)})
+        # Everything of the header that a person, a system or a model may have written. The
+        # ids stay as they are: they say which run this is.
+        written = ("input", "state", "result", "error", "pins", "tags", "idempotency_key")
+        update = {name: redactor.redact(getattr(run, name)) for name in written}
+        return Trace(run=run.model_copy(update={**update, "principal": principal}), events=events)
 
     # -- OpenTelemetry --------------------------------------------------------------------
 

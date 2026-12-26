@@ -20,7 +20,7 @@ import os
 import random
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping, Sequence
-from typing import Any, ParamSpec, TypeVar
+from typing import Any, ParamSpec, TypeVar, cast
 
 from pydantic import BaseModel
 
@@ -39,7 +39,7 @@ from .clock import Clock, FakeClock
 from .connectors import Connector, Record
 from .context import Context, RunMode, TaintCell
 from .db import Database, SqliteDatabase
-from .errors import ConfigurationError, NotFoundError
+from .errors import BudgetExceededError, CallFailedError, ConfigurationError, NotFoundError
 from .handoff import Handoff
 from .hooks import ModelHook, call_with_hooks, checked_hooks
 from .ids import stable_id
@@ -57,6 +57,7 @@ from .memory import ContextBundle, ContextProvider, ContextQuery, MemoryWrite, M
 from .provenance import Provenance
 from .refs import ContextRef
 from .scope import Scope
+from .state import load_result
 from .step import StepFunction
 from .tools import Tool
 
@@ -64,6 +65,7 @@ __all__ = ["LocalContext", "ScriptedModel", "SimulatedCrash", "crash_at", "tool_
 
 P = ParamSpec("P")
 R = TypeVar("R")
+T = TypeVar("T")
 
 ModelHandler = Callable[[ModelRequest], "ModelResponse | Awaitable[ModelResponse]"]
 
@@ -229,11 +231,29 @@ class LocalContext(Context):
         self._counter += 1
         return self._counter
 
+    async def _run(self, name: str, call: Awaitable[T]) -> T:
+        """Make a call. One that fails raises what it raises in a run: a ``CallFailedError``."""
+        try:
+            return await call
+        except (BudgetExceededError, CallFailedError):
+            raise
+        except Exception as exc:
+            details = getattr(exc, "details", None)
+            raise CallFailedError(
+                name,
+                type(exc).__name__,
+                str(exc) or type(exc).__name__,
+                details=dict(details) if isinstance(details, Mapping) else None,
+            ) from exc
+
     async def step(self, fn: StepFunction[P, R], /, *args: P.args, **kwargs: P.kwargs) -> R:
         self._next()
-        result = await fn.invoke(*args, **kwargs)
-        self.effects.append(("step", fn.name, to_jsonable(result)))
-        return result
+        result = await self._run(fn.name, fn.invoke(*args, **kwargs))
+        output = to_jsonable(result)
+        if fn.trust is not None:
+            self.add_taint(Provenance.single(f"step:{fn.name}", fn.trust))
+        self.effects.append(("step", fn.name, output))
+        return cast(R, load_result(fn.result_adapter, output))
 
     async def model(self, request: ModelRequest) -> ModelResponse:
         if self._model is None:
@@ -248,10 +268,9 @@ class LocalContext(Context):
 
     async def _complete(self, request: ModelRequest) -> ModelResponse:
         assert self._model is not None
-        response: ModelResponse = await self._model.complete(
-            request,
-            scope=self.scope,
-            context=CallContext(run_id=self.run_id, workflow=self.workflow, node=self.node),
+        context = CallContext(run_id=self.run_id, workflow=self.workflow, node=self.node)
+        response: ModelResponse = await self._run(
+            request.task_type, self._model.complete(request, scope=self.scope, context=context)
         )
         self._usage.model_calls += 1
         self._usage.tokens += response.usage.total
@@ -262,11 +281,11 @@ class LocalContext(Context):
     async def tool(self, tool: Tool, arguments: Mapping[str, Any]) -> Any:
         self._next()
         validated = tool.validate_arguments(arguments)
-        result = await tool.invoke(validated)
+        output = to_jsonable(await self._run(tool.name, tool.invoke(validated)))
         self._usage.tool_calls += 1
         self.add_taint(Provenance.single(f"tool:{tool.name}", tool.trust))
-        self.effects.append(("tool", tool.name, to_jsonable(result)))
-        return result
+        self.effects.append(("tool", tool.name, output))
+        return load_result(tool.result_adapter, output)
 
     async def propose(
         self,
@@ -322,7 +341,9 @@ class LocalContext(Context):
     ) -> Record:
         self._next()
         conn = self._connector(connector)
-        record = await conn.read(self.scope, object_type, record_id, fields=fields)
+        record = await self._run(
+            f"{connector}:{object_type}", conn.read(self.scope, object_type, record_id, fields=fields)
+        )
         self.add_taint(record.provenance(connector, conn.object_spec(object_type)))
         self.effects.append(("lookup", f"{connector}:{object_type}/{record_id}", record))
         return record
@@ -338,7 +359,10 @@ class LocalContext(Context):
     ) -> list[Record]:
         self._next()
         conn = self._connector(connector)
-        records = await conn.query(self.scope, object_type, where, fields=fields, limit=limit)
+        records = await self._run(
+            f"{connector}:{object_type}",
+            conn.query(self.scope, object_type, where, fields=fields, limit=limit),
+        )
         for record in records:
             self.add_taint(record.provenance(connector, conn.object_spec(object_type)))
         self.effects.append(("query", f"{connector}:{object_type}", records))
@@ -348,10 +372,14 @@ class LocalContext(Context):
         self._next()
         if isinstance(query, str):
             query = ContextQuery(text=query, **options)
+        elif options:
+            query = query.model_copy(update=options)
+        if query.account_id is None and self.scope.account_id is not None:
+            query = query.model_copy(update={"account_id": self.scope.account_id})
         if self._memory is None:
             bundle = ContextBundle()
         else:
-            bundle = await self._memory.assemble(query, scope=self.scope)
+            bundle = await self._run("memory", self._memory.assemble(query, scope=self.scope))
         self.add_taint(bundle.provenance)
         self.effects.append(("retrieve", query.text, bundle))
         return bundle
@@ -363,8 +391,9 @@ class LocalContext(Context):
         else:
             # Every call has its own origin, so two writes from one test are two items.
             origin = f"local:{self._local_id}/{self.visit_id}#{seq}"
-            result = await self._memory.remember(
-                write, scope=self.scope, provenance=self.taint, origin=origin
+            result = await self._run(
+                write.layer.value,
+                self._memory.remember(write, scope=self.scope, provenance=self.taint, origin=origin),
             )
         self.effects.append(("remember", write.key or "", result))
         return result

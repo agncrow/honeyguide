@@ -17,14 +17,35 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, TypeVar
 
-from pydantic import BaseModel
+from pydantic import VERSION, BaseModel, TypeAdapter
 
-from .canonical import to_jsonable
+from .canonical import to_jsonable, with_bytes
 from .errors import ConcurrentUpdateError, ValidationFailedError
 
-__all__ = ["Reducer", "add", "append", "get_reducers", "keep_last", "merge_dict", "merge_updates", "union"]
+__all__ = [
+    "Reducer",
+    "add",
+    "append",
+    "get_reducers",
+    "keep_last",
+    "load_result",
+    "load_state",
+    "merge_dict",
+    "merge_updates",
+    "union",
+]
+
+M = TypeVar("M", bound=BaseModel)
+
+STORED: dict[str, Any] = (
+    {"by_alias": True, "by_name": True} if tuple(map(int, VERSION.split(".")[:2])) >= (2, 11) else {}
+)
+"""Options to validate a value that was stored by field name, for models whose fields have aliases.
+
+Pydantic takes them since 2.11. With an older version such a model needs
+``populate_by_name=True`` to be read back."""
 
 
 @dataclass(frozen=True)
@@ -80,6 +101,30 @@ def get_reducers(model: type[BaseModel]) -> dict[str, Reducer]:
     return reducers
 
 
+def load_state(model: type[M], state: Mapping[str, Any]) -> M:
+    """The state object for stored state, which is what ``model_dump(mode="json")`` gave.
+
+    The dump is keyed by field name, also for a field that has an alias. It holds the
+    model's computed fields too. They are computed again, not read, so that a model that
+    forbids extra fields accepts its own dump.
+    """
+    computed = model.model_computed_fields
+    values = {key: value for key, value in state.items() if key not in computed}
+    return model.model_validate(values, **STORED)
+
+
+def load_result(adapter: TypeAdapter[Any], output: Any) -> Any:
+    """The result of a step or a tool as the type its function declares, from its JSON form.
+
+    A result that does not fit the declared type is given as the JSON data it was stored as.
+    """
+    output = with_bytes(output)
+    try:
+        return adapter.validate_python(output, **STORED)
+    except Exception:
+        return output
+
+
 def merge_updates(
     model: type[BaseModel],
     state: Mapping[str, Any],
@@ -114,7 +159,7 @@ def merge_updates(
                 written_by[key] = source
 
     try:
-        validated = model.model_validate(result)
+        validated = load_state(model, result)
     except Exception as exc:
         raise ValidationFailedError(f"state update does not satisfy {model.__name__}: {exc}") from exc
     return validated.model_dump(mode="json")

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import time
+
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
@@ -150,6 +152,25 @@ def test_redactor_pii_is_opt_in() -> None:
     assert "415-555-0100" not in masked
     assert "123-45-6789" not in masked
     assert Redactor.disabled().redact({"password": "x"}) == {"password": "x"}
+
+
+@pytest.mark.parametrize("unit", ["a.", "a@", "a-", "1-", "123-", "(123) ", "sk-a", "eyJa."])
+def test_redaction_takes_time_in_step_with_the_length_of_the_text(unit: str) -> None:
+    redactor = Redactor.with_pii()
+    text = unit * (200_000 // len(unit))
+    start = time.perf_counter()
+    redactor.redact_text(text)
+    # A fraction of a second is plenty for 200 KB. A search that tries every position of a
+    # long run again takes half a minute, with the event loop standing still.
+    assert time.perf_counter() - start < 3
+
+
+def test_an_address_is_masked_whole_wherever_it_starts() -> None:
+    redact = Redactor.with_pii().redact_text
+    assert redact("Mail dana.k+x@mail.acme.com, now") == "Mail [REDACTED:email], now"
+    assert redact("(o'hara@acme.com)") == "(o'[REDACTED:email])"
+    assert redact("to:dana@acme.com;lee@acme.com") == "to:[REDACTED:email];[REDACTED:email]"
+    assert redact("not an address: a@b") == "not an address: a@b"
 
 
 def test_wilson_interval() -> None:

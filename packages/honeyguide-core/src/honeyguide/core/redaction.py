@@ -42,7 +42,9 @@ SECRET_PATTERNS: dict[str, str] = {
 }
 
 PII_PATTERNS: dict[str, str] = {
-    "email": r"\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b",
+    # The first part keeps a match from starting inside a run of address characters. Without
+    # it the search of a long run with no "@" takes time that grows with its length squared.
+    "email": r"(?<![A-Za-z0-9._%+\-])[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b",
     "us_ssn": r"\b\d{3}-\d{2}-\d{4}\b",
     "phone": r"(?<!\d)(?:\+?\d{1,3}[\s.\-]?)?(?:\(\d{3}\)|\d{3})[\s.\-]\d{3}[\s.\-]\d{4}(?!\d)",
 }

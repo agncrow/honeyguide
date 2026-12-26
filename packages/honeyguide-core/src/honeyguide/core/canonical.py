@@ -14,35 +14,100 @@ import datetime as _dt
 import decimal
 import enum
 import hashlib
+import ipaddress
 import json
 import math
+import pathlib
+import re
 import uuid
 from collections.abc import Mapping
 from typing import Any
 
-from pydantic import BaseModel
+import pydantic_core
+from pydantic import AnyUrl, BaseModel
 
-__all__ = ["canonical_json", "content_hash", "from_json", "key_sorted", "to_json", "to_jsonable"]
+__all__ = [
+    "canonical_json",
+    "clean_text",
+    "content_hash",
+    "from_json",
+    "key_sorted",
+    "to_json",
+    "to_jsonable",
+    "with_bytes",
+]
+
+_NOT_STORABLE = re.compile("[\x00\ud800-\udfff]")
+# Values that are written as their text. Pydantic's URL types stopped being classes of
+# pydantic_core in 2.10, so both are listed.
+_AS_TEXT = (
+    decimal.Decimal,
+    uuid.UUID,
+    pathlib.PurePath,
+    AnyUrl,
+    pydantic_core.Url,
+    pydantic_core.MultiHostUrl,
+    ipaddress.IPv4Address,
+    ipaddress.IPv6Address,
+    ipaddress.IPv4Network,
+    ipaddress.IPv6Network,
+)
+
+
+def clean_text(text: str) -> str:
+    """``text`` without the characters that a database cannot hold.
+
+    Postgres refuses the NUL character, and half of a surrogate pair is not valid Unicode.
+    Both turn up in text from outside, such as text taken out of a PDF or cut off in the
+    middle of an emoji. Each is replaced with U+FFFD, the character for "could not be read".
+    """
+    if text.isascii():
+        return text.replace("\x00", "\ufffd")
+    if "\x00" not in text:
+        try:
+            text.encode()  # much faster than a search
+        except UnicodeEncodeError:
+            pass
+        else:
+            return text
+    return _NOT_STORABLE.sub("\ufffd", text)
+
+
+def _key(key: Any) -> str:
+    """A dict key as JSON has it. An enum member stands for its value, as it does elsewhere."""
+    if isinstance(key, enum.Enum):
+        key = key.value
+    return clean_text(str(key))
 
 
 def to_jsonable(value: Any) -> Any:
     """Convert ``value`` into plain JSON types (dict, list, str, int, float, bool, None).
 
     Supports pydantic models, dataclasses, enums, sets, tuples, bytes, datetimes,
-    decimals and UUIDs. Sets are sorted so the output is deterministic.
+    decimals, UUIDs, paths, URLs and IP addresses. Sets are sorted so the output is
+    deterministic. Characters that a database cannot hold are replaced (see
+    :func:`clean_text`), so that a value reads the same before and after it was stored.
     """
     # The common cases first, by exact type: this runs for every value of every journal
     # event. Subclasses, such as enums based on str or int, take the general path below.
+    # ASCII text needs no search: ``isascii`` reads a flag of the string.
     cls = type(value)
-    if cls is str or cls is int or cls is bool or value is None:
+    if cls is str:
+        return value if value.isascii() and "\x00" not in value else clean_text(value)
+    if cls is int or cls is bool or value is None:
         return value
     if cls is dict:
-        return {key if type(key) is str else str(key): to_jsonable(item) for key, item in value.items()}
+        return {
+            key if type(key) is str and key.isascii() and "\x00" not in key else _key(key): to_jsonable(item)
+            for key, item in value.items()
+        }
     if cls is list:
         return [to_jsonable(item) for item in value]
     if isinstance(value, enum.Enum):
         return to_jsonable(value.value)
-    if value is None or isinstance(value, bool | int | str):
+    if isinstance(value, str):
+        return clean_text(value)
+    if isinstance(value, bool | int):
         return value
     if isinstance(value, float):
         if math.isnan(value) or math.isinf(value):
@@ -54,7 +119,7 @@ def to_jsonable(value: Any) -> Any:
     if dataclasses.is_dataclass(value) and not isinstance(value, type):
         return {f.name: to_jsonable(getattr(value, f.name)) for f in dataclasses.fields(value)}
     if isinstance(value, Mapping):
-        return {str(k): to_jsonable(v) for k, v in value.items()}
+        return {_key(k): to_jsonable(v) for k, v in value.items()}
     if isinstance(value, list | tuple):
         return [to_jsonable(v) for v in value]
     if isinstance(value, set | frozenset):
@@ -66,12 +131,10 @@ def to_jsonable(value: Any) -> Any:
         return value.isoformat()
     if isinstance(value, _dt.timedelta):
         return value.total_seconds()
-    if isinstance(value, decimal.Decimal):
-        return str(value)
-    if isinstance(value, uuid.UUID):
-        return str(value)
+    if isinstance(value, _AS_TEXT):
+        return clean_text(str(value))
     if isinstance(value, BaseException):
-        return {"type": type(value).__name__, "message": str(value)}
+        return {"type": type(value).__name__, "message": clean_text(str(value))}
     raise TypeError(f"value of type {type(value).__name__} is not JSON serializable")
 
 
@@ -90,6 +153,20 @@ def from_json(text: Any) -> Any:
     if isinstance(text, str | bytes | bytearray):
         return json.loads(text)
     return text
+
+
+def with_bytes(value: Any) -> Any:
+    """``value`` with the bytes in it restored from the form :func:`to_jsonable` gives them."""
+    if isinstance(value, dict):
+        if len(value) == 1 and isinstance(value.get("$bytes"), str):
+            try:
+                return base64.b64decode(value["$bytes"], validate=True)
+            except ValueError:
+                return value
+        return {key: with_bytes(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [with_bytes(item) for item in value]
+    return value
 
 
 def key_sorted(value: Any) -> Any:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
@@ -65,13 +66,19 @@ class PostgresDatabase(Database):
         if self.schema is not None:
             conn = await asyncpg.connect(self.dsn)
             try:
-                await conn.execute(f'CREATE SCHEMA IF NOT EXISTS "{self.schema}"')
+                # Looked for first: IF NOT EXISTS asks for the right to create schemas even
+                # when the schema exists, and a service usually runs without that right.
+                if not await conn.fetchval("SELECT 1 FROM pg_namespace WHERE nspname = $1", self.schema):
+                    # Two processes that start together may both find it missing.
+                    with contextlib.suppress(asyncpg.DuplicateSchemaError, asyncpg.UniqueViolationError):
+                        await conn.execute(f'CREATE SCHEMA IF NOT EXISTS "{self.schema}"')
             finally:
                 await conn.close()
 
         server_settings = {"application_name": "honeyguide"}
         if self.schema is not None:
-            server_settings["search_path"] = f"{self.schema},public"
+            # In quotes, as it was created: Postgres reads a bare name as lower case.
+            server_settings["search_path"] = f'"{self.schema}",public'
         self._pool = await asyncpg.create_pool(
             self.dsn,
             min_size=self._min_size,
@@ -166,10 +173,31 @@ class PostgresDatabase(Database):
         number = int.from_bytes(hashlib.sha256(key.encode()).digest()[:8], "big", signed=True)
         await self.execute("SELECT pg_advisory_xact_lock(:n)", {"n": number})
 
+    def is_outage(self, exc: BaseException) -> bool:
+        sqlstate = getattr(exc, "sqlstate", None)
+        if isinstance(sqlstate, str):
+            return sqlstate[:2] in _OUTAGES
+        if isinstance(exc, asyncpg_errors()) and not isinstance(exc, ValueError):
+            return True  # the client's own errors, such as "connection is closed"
+        return super().is_outage(exc)
+
 
 async def _keep_session(connection: Any) -> None:
     """Hand a connection back to the pool as it is (see :class:`PostgresDatabase`)."""
 
+
+def asyncpg_errors() -> tuple[type[Exception], ...]:
+    """The errors that asyncpg raises on its side of the connection."""
+    try:
+        import asyncpg
+    except ImportError:  # pragma: no cover - depends on the environment
+        return ()
+    return (asyncpg.InterfaceError, asyncpg.InternalClientError)
+
+
+# SQLSTATE classes: connection exception, transaction rollback, insufficient resources,
+# object not in the state it needs (a lock), operator intervention, system error.
+_OUTAGES = frozenset({"08", "40", "53", "55", "57", "58"})
 
 _UNDEFINED_TABLE = "42P01"
 

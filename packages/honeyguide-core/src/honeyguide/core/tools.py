@@ -16,7 +16,7 @@ import copy
 import inspect
 import weakref
 from collections.abc import Callable, Mapping
-from typing import Any, get_type_hints, overload
+from typing import Annotated, Any, get_args, get_origin, get_type_hints, overload
 
 from pydantic import BaseModel, ConfigDict, TypeAdapter, create_model
 
@@ -60,11 +60,14 @@ def _schema_of(model: type[BaseModel]) -> dict[str, Any]:
     return copy.deepcopy(schema)
 
 
-def _type_hints(fn: Callable[..., Any]) -> dict[str, Any]:
-    """The type hints of a function, or of the ``__call__`` of a callable object."""
+def _type_hints(fn: Callable[..., Any], *, extras: bool = False) -> dict[str, Any]:
+    """The type hints of a function, or of the ``__call__`` of a callable object.
+
+    ``extras`` keeps what ``Annotated`` adds to a type, such as a description or a limit.
+    """
     target = fn if inspect.isroutine(fn) or hasattr(fn, "__wrapped__") else type(fn).__call__
     try:
-        return get_type_hints(target)
+        return get_type_hints(target, include_extras=extras)
     except Exception:
         return {}
 
@@ -100,12 +103,14 @@ class Tool:
     @staticmethod
     def _build_params_model(fn: Callable[..., Any], name: str) -> tuple[type[BaseModel], bool]:
         signature = inspect.signature(fn)
-        hints = _type_hints(fn)
+        hints = _type_hints(fn, extras=True)
         params = [
             p for p in signature.parameters.values() if p.kind in (p.POSITIONAL_OR_KEYWORD, p.KEYWORD_ONLY)
         ]
         if len(params) == 1:
             annotation = hints.get(params[0].name)
+            if get_origin(annotation) is Annotated:
+                annotation = get_args(annotation)[0]
             if isinstance(annotation, type) and issubclass(annotation, BaseModel):
                 return annotation, True
         fields: dict[str, Any] = {}
