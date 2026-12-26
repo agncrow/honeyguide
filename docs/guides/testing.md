@@ -163,7 +163,9 @@ that you call directly, with no runtime and no database. A
 
 `LocalContext` takes the things a node may need: `signals`, a `model`, a `handoff`, a
 `clock`, and `model_hooks` such as [`RedactPII`](agents.md#hooks-around-model-calls). It
-records what the node did in `ctx.effects`.
+records what the node did in `ctx.effects`. Calls behave as they do in a run: results pass
+through JSON, and a step or a tool that raises reaches the node as `CallFailedError`, with
+the error it raised in `error_type` and in the message. It does not retry.
 
 ## Agents
 

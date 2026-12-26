@@ -66,18 +66,20 @@ each would wait for the work of the others at every step.
 
 A worker stops on Ctrl-C or SIGTERM. It stops claiming, gives its active runs up to
 `--grace` seconds to reach a checkpoint, and hands back what is left. Another worker
-continues those runs from their last checkpoint.
+continues those runs from their last checkpoint. The worker keeps the leases of its active
+runs until then, so `--grace` may be longer than a lease. The worker in
+`honeyguide serve --worker` stops in the same way, with 20 seconds.
 
 *Recommendation:* give the process manager a longer timeout than `--grace` before it
 kills the process, for example `terminationGracePeriodSeconds` in Kubernetes.
 
 ## When a worker dies
 
-A worker renews its leases every 10 seconds. When it dies, its leases run out after 30
-seconds and other workers take the runs over. Workers look for such runs every 5
-seconds or so, a sixth of the lease, because such a look reads every running run. The
-first worker to look takes them a batch at a time and looks again soon while it finds
-full batches, so it can take all the runs of a dead worker within a second. A worker
+A worker renews the leases of the runs it is executing every 10 seconds. When it dies, its
+leases run out after 30 seconds and other workers take the runs over. Workers look for such
+runs every 5 seconds or so, a sixth of the lease, because such a look reads every running
+run. The first worker to look takes them a batch at a time and looks again soon while it
+finds full batches, so it can take all the runs of a dead worker within a second. A worker
 that lost a lease cannot write to the run any more, so one that was only slow cannot
 spoil a run that another worker took. Its code may still be running until its next
 write or heartbeat, so a call can be made twice ([Ownership, commits and execution](../architecture/guarantees.md#ownership-commits-and-execution)).

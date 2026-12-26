@@ -59,6 +59,9 @@ it for.
 
 ## Done recently
 
+- **On `main`, for the next release**: fixes from a review of the whole code base and from
+  stress tests with killed workers and cut connections. The
+  [status page](../status.md#on-main-for-the-next-release) names the most important ones.
 - **0.3.0** (20 December 2026): nodes and steps as
   [plain functions](../guides/workflows.md#plain-functions), project templates with
   `honeyguide new`, answer checks for agents, hooks around model calls that keep personal

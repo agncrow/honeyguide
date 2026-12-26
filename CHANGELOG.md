@@ -4,6 +4,171 @@ All notable changes to Honeyguide are recorded here. The project follows
 [semantic versioning](https://semver.org/); before 1.0, minor versions may change public
 interfaces.
 
+## Unreleased
+
+Fixes from a review of the whole code base, package by package, and from testing it harder
+than before: worker processes killed, frozen and cut off from the database at random moments,
+the HTTP service stopped the way systemd and Docker stop it, hundreds of thousands of odd
+requests, and the test suite run with the oldest supported versions of every dependency and
+on Python 3.14. Each fix has a test that fails without it.
+
+Run `honeyguide db migrate` after upgrading. On Postgres it adds a column to the memory
+tables. `await memory.reindex(scope=scope)`, once for each tenant, then makes the email
+addresses, URLs and invoice numbers in the items that are there already findable.
+
+### Before you upgrade
+
+- **Cedar policies need cedarpy 4.8.5.** With the older versions that were allowed before,
+  every request was denied.
+- **In tests, `LocalContext` raises what a run raises.** A step or a tool that fails gives
+  `CallFailedError`, with the original error in `error_type`, and results pass through JSON.
+- **A memory key belongs to one account.** A write for one account used to replace what
+  another account, or the whole tenant, had under the same key. `MemoryStore.outdated_chunks`
+  replaces `chunks_to_embed`.
+- **The evaluation gate refuses a result in which nothing was tested**, and tags that no case
+  has are an error. A misspelt `--tag` used to pass the gate.
+- **Options that name something cannot be empty.** `kill-switch release --tenant "$TENANT"`
+  with a variable that was not set released the switch for every tenant.
+- **An action writes a record once.** Two writes to one record in a `Write.several` are
+  refused. The second one always ended in a conflict.
+- **`max_api_usage` no longer stops the Salesforce connector for good.** One request goes out
+  every `retry_after` seconds once the share is used.
+- **A stream that ends without a finish reason fails.** The tool calls of an answer that was
+  cut off are not passed on, and a refusal has the finish reason `content_filter`.
+- **Idle transactions end after five minutes** on Postgres (`idle_transaction_timeout=`).
+- **A conditional edge from `START` is refused.** It was never followed.
+- **A cron day field that starts with `*`**, such as `*/2`, narrows the other day field, as in
+  cron itself. It used to widen it.
+- **`Annotated[..., Field(description=...)]` on a tool's argument reaches the model.** A graph
+  with such a tool therefore counts as changed code when you deploy this release.
+- The HTTP API refuses `NaN` and `Infinity` in a body, and keys of more than 1,000 bytes.
+
+### Durable execution
+
+- A run could stay `running` for ever. When the connection to the database broke before the
+  answer to a claim arrived, or while a run was handed back, the worker went on renewing a
+  lease on a run that it was not executing. In a test that cut connections at random, a fifth
+  of the runs hung.
+- A database that is away for a moment no longer fails the run, and node code cannot go on
+  down its error path after it. The run is handed back and goes on from its journal.
+- On Postgres, a worker whose machine or network went away could leave rows locked, which
+  kept its runs from other workers until Postgres noticed, two hours by default.
+- A worker that was told to stop ended its heartbeat first. With a `--grace` longer than a
+  lease another worker took over runs that were still at work, and their calls were made
+  twice. A worker also no longer claims a run that it is executing itself, after an outage
+  longer than a lease.
+- A cancel request that arrived as the run paused was lost, and a run whose worker had died
+  could not be cancelled before another worker took it. Both are carried out now.
+- A router, a reducer or a merged state that raises fails the run. The run went back to the
+  queue and raised again, without end. The same goes for a cancellation that nobody asked for.
+- Taking a signal and another write of the run could wait for each other for ever.
+- Two waits never get the same signal, a signal delivered twice at once is stored once, and
+  work that is discarded gives its signals back.
+- Retries that wait longer than a couple of seconds no longer count as crashes of the worker,
+  and a step with `idempotent=False` can wait for its retry.
+- `retry()` repeats the calls that ended the node, not one whose failure the node had handled,
+  and lets a step with `idempotent=False` run again once.
+- `run()` could lose its new run to a worker on the same database, and `drive()` stopped
+  renewing its lease after one failed heartbeat.
+- Input given under an alias, and fields that a validator fills from it, carry their trust
+  label. The timeout and the time budget of a subgraph node apply.
+- Only the process that has the recording executes a run in the mode `replay`.
+- Tenant limits that cannot work are refused. A weight of 0 stopped the queue on Postgres.
+- Workers no longer warn that they lost the lease on runs that have just ended.
+
+### Schedules and events
+
+- Registering a schedule again, as an application does each time it starts, keeps its next
+  time. With frequent restarts an hourly job never ran.
+- A fire time is not lost when a worker stops in the middle, one schedule that cannot start
+  does not hold up the others, and a schedule of another tenant is not replaced.
+- `every=` counts from the time the schedule was due, so the times no longer drift.
+- A workflow that subscribes to an event twice gets a run for each subscription that matches.
+- A version registered with `default=True` stays the default, whatever is registered later.
+
+### Safe actions
+
+- A Salesforce write counts as made when only the read of the record's new version fails. The
+  write used to be sent again, which could make a second record, or be reported as refused.
+- An action that writes several records and meets a change halfway keeps the writes it has
+  made. The approver is told which they are and decides on the rest. However such an action
+  ends, its reasons say what it wrote, the writes count against the caps, and what someone
+  else deleted meanwhile does not keep it from being compensated.
+- Housekeeping goes on with proposals whose record could not be read, gives up on an action
+  that only raises errors, and gets past the 200 oldest actions and past a target that does
+  not answer.
+- The approval inbox finds requests behind any number of requests for other people, and
+  deciding a batch covers all of it. It could show nothing.
+- `approval_binding="fields"` asks again when policy wants more or other approvers.
+- `ledger verify` no longer reports an entry that was written while the chain was started.
+- Deciding on an approval logs a warning when `plane.connect(runtime)` was forgotten: the
+  paused run was not woken, and nothing said why.
+
+### The HTTP service, webhooks and Slack
+
+- `honeyguide serve` did not stop on SIGTERM or Ctrl-C while a client was following a run that
+  waits. With `--worker`, it dropped the runs at work, which then waited for their leases to
+  run out. It now ends the streams, hands the runs back and exits with 0; `mcp-proxy --http`
+  does the same. In your own server, call `ApiApp.end_streams()`.
+- `serve --worker` ends, and says why, when its worker cannot start. It went on without one.
+- Approval events were never sent when the service started before the action tables existed.
+  An error between finding an event and recording it lost the event.
+- Two services could send the same event, or send one again before its time. 100 deliveries
+  of a webhook that was removed held up all others, and so did a receiver that was down. Each
+  target is served on its own now, in the order things happened.
+- Slack refused a request whose summary was longer than 3,000 characters, so nobody was
+  asked. Messages have a bounded size and say when they do not show all of a change. A
+  decision goes on when Slack is down, and a press that fails is answered.
+- Bodies nested too deeply, priorities beyond 32 bits, odd headers and keys with half a
+  character are refused or ignored. They answered 500.
+- `honeyguide.server` carries its types, so type checkers see them.
+
+### Memory and retrieval
+
+- The injection detector could block the event loop: 2 KB of hostile text took 7 seconds, and
+  twice as much eight times as long. The time now grows with the length of the text.
+- On Postgres the keyword search never found email addresses, hosts, paths, versions or
+  invoice numbers. It now finds all of one, or a part.
+- Text with a NUL or half of a surrogate pair is stored with a replacement character.
+- Two writes at the same time cannot both have one episodic key, and a review sees what
+  another review, a write or a deletion did meanwhile.
+- A playbook that starts with a byte order mark lost its header, and with it the list of
+  tenants that may read it. Quoted values in lists work.
+
+### Model routing
+
+- Streaming from an OpenAI-compatible server lost text that held certain line separators, and
+  counted an answer that broke off as whole.
+- Parallel tool calls that share an index, as Gemini streams them, were merged into one.
+- A refusal that comes in its own field is a refusal, not an empty answer.
+- A caller that hangs up stops the call at the gateway service. The model went on writing an
+  answer that was paid for and that nobody read.
+- The semantic cache no longer fails a call when another empties the group meanwhile, and the
+  spend ledger in memory drops what is older than 31 days (`keep_seconds=`).
+
+### Agents, tools and state
+
+- A model's answer or a web page with a NUL or half of a surrogate pair stopped the run on
+  Postgres. Such characters are replaced with U+FFFD.
+- State models with aliases or computed fields, and results of such models, are read back.
+- Two tools of an agent with the same name are refused, also when one is an action, and the
+  text in a data block cannot close the block.
+- `RedactPII` leaves its own placeholders alone. The e-mail pattern took time that grew with
+  the square of the text.
+- `Trace.redacted()` also masks errors, pins, tags, the idempotency key and the principal's
+  attributes.
+
+### Evaluation and the command line
+
+- `no_leak` finds a secret with quotes, line breaks or non-ASCII letters in JSON, and looks at
+  error messages. `no_write` and `writes_only` count an action that made some of its writes.
+- A baseline without verdicts is no measure, `alpha=1.0` compares the pass rates as they are,
+  and `max_cost_increase` compares the cases that are in both results.
+- A mistake in a suite stops the attempts under way, a clean-up that fails does not end the
+  others, and `add_trace` does not overwrite the recording of another suite.
+- Suite files and `--input` files are read in UTF-16 and with a byte order mark.
+- `approvals show` lists what a delete removes.
+
 ## 0.3.0 - 2026-12-20
 
 Plain Python where it fits, and more control over what models see and what agents write:

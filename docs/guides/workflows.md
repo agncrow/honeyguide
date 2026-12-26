@@ -131,7 +131,8 @@ graph.add_edge(["news", "filings"], "summarise")
 ### Conditional edges
 
 A router is a function of the state that returns a key. The mapping translates keys to
-node names.
+node names. A router follows a node, so a graph cannot begin with one: start with a node
+that returns `None` and route from there.
 
 ```python
 graph.add_conditional_edges(
@@ -272,6 +273,10 @@ process.
 A call that kills its worker every time is not retried forever. After five restarts
 (`RuntimeSettings.max_call_restarts`) the call is failed for good.
 
+A database that is away for a moment is not a failure of the run. The worker stops
+executing it, whatever the node's code does with the error, and the run goes on from its
+journal once the database is back.
+
 ### The one rule: nodes must be deterministic
 
 Because a node is executed again after a crash, its code must make the same calls in the
@@ -405,7 +410,7 @@ Other operations on a run:
 | `completed` | Reached `END`. |
 | `stopped` | Ended on purpose before the goal, for example by a budget or by `Stop`. |
 | `escalated` | Handed to a person or an operator. |
-| `failed` | A node raised an error that was not retried. |
+| `failed` | A node raised an error that was not retried, or a router or a reducer raised one. |
 | `cancelled` | Cancelled by a caller. |
 
 ## Workers
@@ -496,7 +501,9 @@ await runtime.publish("lead.created", {"id": "L-1", "source": "web_form"}, scope
 ```
 
 With a `dedupe_key`, publishing the same event twice starts each workflow once. Webhooks
-are often delivered more than once, so pass the event id of the sender.
+are often delivered more than once, so pass the event id of the sender. A workflow that
+subscribes to an event twice, with another `when=` for example, gets a run for each
+subscription that matches.
 
 ```python
 await runtime.schedule("nightly-refresh", "refresh", scope=scope, cron="0 2 * * *")
@@ -505,7 +512,12 @@ await runtime.schedule("poll", "refresh", scope=scope, every=900)
 
 Cron expressions are evaluated in UTC. Workers fire schedules. When several workers run,
 each fire time is taken by exactly one of them, and a schedule that was due several
-times while no worker was running fires once.
+times while no worker was running fires once. With `every`, the times are that many seconds
+apart, however late a worker notices one of them.
+
+An application can register its schedules each time it starts. A schedule that is there
+already with the same timing keeps its next time, so frequent restarts do not put it off. The
+name of a schedule belongs to one tenant, and another tenant cannot take it.
 
 ## Versions
 
@@ -515,9 +527,10 @@ A run is pinned to the version of the workflow it started with.
 graph = Graph("lead_assignment", LeadState, version="2")
 ```
 
-New runs start on the highest registered version. A run that is in flight finishes on
-its own version, so deploying new code never changes the path of a run that has already
-begun. Keep the old version registered until its runs have drained:
+New runs start on the highest registered version, or on the one registered with
+`runtime.register(graph, default=True)`. A run that is in flight finishes on its own
+version, so deploying new code never changes the path of a run that has already begun. Keep
+the old version registered until its runs have drained:
 
 ```python
 runtime.register(build_v1())

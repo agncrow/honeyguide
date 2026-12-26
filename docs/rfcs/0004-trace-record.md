@@ -108,7 +108,7 @@ could differ the next time: a step, a model call, a tool call, a read, a write, 
 | Type | Payload |
 |---|---|
 | `call.started` | `call`, `kind`, `name`, `input_hash`, `attempt`, and `input` unless inputs are not journaled |
-| `call.retry` | `call`, `attempt`, `error`, `delay` |
+| `call.retry` | `call`, `attempt`, `error`, `delay`, and `parked`: whether the run waits for the retry without a worker |
 | `call.completed` | `call`, `output`, `duration_ms`, `meta` |
 | `call.failed` | `call`, `error` |
 | `action.stage` | `call`, `action_id`, `stage`, `state`, and the data of that stage. See [RFC 0001](0001-action-contract.md#states-in-the-ledger). |

@@ -102,7 +102,8 @@ Rules:
    is made when the record is gone, and not made when it is still there.
 6. `parts` is left out of the hash of a diff that has none, so a diff for one record
    has the same hash as before diffs had parts. The writes of `several` are approved
-   together: one approval is given for the hash of the whole diff.
+   together: one approval is given for the hash of the whole diff. Each of them is for
+   another record.
 
 ## The result
 
@@ -133,16 +134,16 @@ Rules:
 
 1. `ok` is true for `succeeded`, `noop` and `shadowed`, and for nothing else.
 2. A final status does not change, with one exception: an action that was `cancelled`
-   because its run ended is reopened if that run is retried.
+   because its run ended is reopened if that run is retried, unless it has been compensated.
 3. A caller that meets a status it does not know treats it as not `ok`.
 4. `reasons` are written for people and for models. Code does not parse them.
 5. For a call, `receipt.output` holds what the target answered. It comes from outside the
    tenant, so the runtime labels the node visit with it, as it labels a tool's result.
 6. For an action that writes several records, `receipt.parts` holds the receipt of each
-   write that was made, in order. Such an action can end early, as `failed`, `conflict`,
-   `blocked`, `rejected` or `needs_human`, after some of its writes were made: those stay
-   in place, and the last entry of `reasons` names them. Updates among them can be
-   compensated.
+   write that was made, in order. Such an action can end after some of its writes were
+   made, as `failed`, `conflict`, `blocked`, `denied`, `rejected`, `expired`, `cancelled` or
+   `needs_human`: those stay in place, and the last entry of `reasons` names them. Updates
+   among them can be compensated.
 
 ## The approval request
 
@@ -160,7 +161,7 @@ the record an inbox shows.
 | `status` | `pending`, `approved`, `rejected`, `expired` or `void`. |
 | `summary`, `diff`, `diff_hash`, `record_version` | The change the approver is asked about. |
 | `rationale`, `risk` | The proposer's reason, and the action's risk class from 1 (low) to 4 (critical). |
-| `reasons` | Why policy asked for approval. |
+| `reasons` | Why policy asked for approval. When some of the writes of an action are made already, the last entry names them: the request is about the rest. |
 | `provenance` | A summary of the data behind the proposal: the least trusted level, whether free text from outside the tenant was involved, flags and sources. |
 | `approvers`, `required` | The identities that may decide, and how many different people have to approve. |
 | `decisions` | The votes so far: who, under which identity, for whom if they are a delegate, and a comment. |

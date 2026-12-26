@@ -72,10 +72,19 @@ It takes more from attributes of your application: `api_keys`, a list of more ke
 one for each person who decides; `webhooks`; `slack`; and `targets`. The
 [command line reference](commands.md#serve) has its options.
 
+Ctrl-C or SIGTERM stops it. It takes no more requests, ends the event streams that clients
+have open, and gives the runs its worker executes up to 20 seconds to reach a checkpoint. What
+is left goes back to the queue, and the exit code is 0. A second Ctrl-C does not wait.
+
 In your own code, `api_app(runtime, plane=plane, api_keys=[...])` returns the ASGI
 application. Run it with any ASGI server. Webhooks, Slack and traces are sent while it runs,
 from the start of the server to its end; the server tells it when through ASGI's lifespan
 messages, which uvicorn sends by default.
+
+An ASGI server that is told to stop waits for the answers it is still sending, and the stream
+of a run's events is open until the run ends. Give your server a limit, such as uvicorn's
+`--timeout-graceful-shutdown 10`, or call the application's `end_streams()` when the server
+is told to stop.
 
 ## Keys and who a request acts for
 
@@ -119,7 +128,9 @@ web form or an inbound email, so that policy treats it as such.
 With `Accept: text/event-stream`, `GET /v1/runs/{run_id}/events` sends the events as they
 are written, until the run ends. Each event has its `seq` as its id, so a client whose
 connection broke sends `Last-Event-ID` and continues where it was. The last event, `end`,
-holds the run. A comment line every 15 seconds keeps a quiet stream open.
+holds the run. A stream that ends without it was cut short, for example because the service
+was restarted, and is continued in the same way. A comment line every 15 seconds keeps a
+quiet stream open.
 
 ```console
 $ curl -N -H "Authorization: Bearer $KEY" -H "Accept: text/event-stream" \
@@ -182,7 +193,9 @@ workspace and invite it to the channel. Turn on Interactivity and set its Reques
 signing secret go to `SlackApprovals`.
 
 The message shows what the agent wants to do, the risk, why a person must decide, the exact
-change and the agent's reason, marked as not checked. When someone presses a button, Slack
+change and the agent's reason, marked as not checked. A Slack message has room for so much:
+of a long change it shows a part, says so, and names where to see all of it, the approvals
+page or `honeyguide approvals show`. When someone presses a button, Slack
 calls the service, which checks the call with the signing secret, looks the Slack user up in
 `people` (or asks `resolve`, an async function, for a directory lookup) and records the
 decision as that person, under the same rules as anywhere else. Anyone who may not decide is
@@ -237,9 +250,11 @@ The service finds what happened by reading the database, so it sees the runs and
 of every worker. It records each delivery before sending it and sends it again until the
 receiver answers with a 2xx status: after 5 seconds, 30 seconds, 2 minutes, 10 minutes, 30
 minutes, and then every hour, for 25 attempts, about a day. A receiver can get the same event
-twice, so it should recognise a repeat by the event id. Events from before the service first
-ran are not sent. `honeyguide serve` also sends to `HONEYGUIDE_WEBHOOK_URL` with
-`HONEYGUIDE_WEBHOOK_SECRET`.
+twice, so it should recognise a repeat by the event id. Each webhook is served on its own, so
+a receiver that is down does not hold up the others. Events are sent in the order they
+happened, but one that has to be sent again arrives after later ones: where the order
+matters, go by `created_at`. Events from before the service first ran are not sent.
+`honeyguide serve` also sends to `HONEYGUIDE_WEBHOOK_URL` with `HONEYGUIDE_WEBHOOK_SECRET`.
 
 To send webhooks from a process of your own, run a `WebhookDispatcher`:
 
@@ -266,11 +281,14 @@ Errors come back as `{"error": {"type": ..., "message": ...}}`:
 
 | Status | Type | When |
 |---|---|---|
+| 400 | `invalid_request` | The request cannot be read: a body that is not a JSON object, or a query with an unknown value. JSON has no `NaN` and no `Infinity`. |
 | 401 | `unauthorized` | No key, or a key the service does not know. |
 | 403 | `forbidden` | The key may not do this, such as deciding a request it does not approve. |
 | 404 | `not_found` | No such run or request in the key's tenant. |
 | 409 | `conflict` | The request was already decided, or the change is not the one shown. |
-| 422 | `invalid_input` | The body or the input of a run is not valid. |
+| 413 | `invalid_request` | The body is larger than 1 MiB, or than the `max_body_bytes` of `api_app`. |
+| 422 | `invalid_request` | A field of the body is missing or not valid, such as an idempotency key of more than 1,000 bytes. |
+| 422 | `invalid_input` | The input of a run does not fit the workflow's state. |
 | 423 | `kill_switch` | A kill switch stops it. |
 | 429 | `rate_limited` | A rate limit was reached. |
 

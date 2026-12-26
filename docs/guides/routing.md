@@ -828,7 +828,8 @@ response, with usage, cost and route.
 
 A stream falls back to another model only until its first piece has arrived. After that
 the caller has seen part of an answer, so a failure raises `StreamInterruptedError`
-instead of starting over with another model.
+instead of starting over with another model. An answer that breaks off without a finish
+reason is a failure too, not a short answer.
 
 ```python
 --8<-- "examples/routing/streaming_and_embeddings.py:stream-fallback"

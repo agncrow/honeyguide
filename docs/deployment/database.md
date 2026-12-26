@@ -39,10 +39,11 @@ Postgres needs the `postgres` extra, which installs the asyncpg driver:
 **Connections.** Each process opens a pool of one to ten connections, with a timeout of
 60 seconds per statement. A statement that runs alone is sent without `BEGIN` and
 `COMMIT`, and a connection goes back to the pool without a reset of its session, which
-saves up to three round trips per write. Honeyguide never changes the settings of a
-session, so its own statements need no reset. If your code runs `SET`, `LISTEN` or
-session-level advisory locks on the same database object, pass `reset_connections=True`
-to `connect`. To change the pool, open the database yourself and hand it to the runtime:
+saves up to three round trips per write. Honeyguide leaves the settings of a session alone
+once the connection is made, so its own statements need no reset. If your code runs `SET`,
+`LISTEN` or session-level advisory locks on the same database object, pass
+`reset_connections=True` to `connect`. To change the pool, open the database yourself and
+hand it to the runtime:
 
 ```python
 from honeyguide.core.db import connect
@@ -55,6 +56,15 @@ runtime = Runtime(db)
 
 *Recommendation:* keep the sum of the pool sizes of all workers and application processes
 below Postgres's `max_connections`, with room for administration.
+
+A connection that sits in a transaction for five minutes without a statement is ended by
+Postgres. A worker whose machine or network goes away can leave one behind, and the rows it
+has locked would keep its runs from other workers until Postgres notices, which takes two
+hours with the usual TCP settings of Linux. If your code holds a transaction open for longer,
+pass `idle_transaction_timeout=` in seconds to `connect`, or `None` for no limit.
+
+In `pg_stat_activity` the connections are named `honeyguide`. An `application_name` in the
+URL replaces that name.
 
 ## A role for Honeyguide { #a-role-for-honeyguide }
 

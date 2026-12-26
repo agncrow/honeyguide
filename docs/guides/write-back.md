@@ -171,8 +171,12 @@ never sees them. The runtime pauses the run until the decision arrives or the re
 due, and `ctx.propose` returns when the action has reached one of the statuses above.
 Code that calls `plane.propose` directly does see them, with `retry_after` set.
 
-`cancelled` appears only when you list actions. It marks an action whose run ended
-before anything was written. See [Runs that end early](#runs-that-end-early).
+`cancelled` appears only when you list actions. It marks an action whose run ended while
+the action was still waiting. See [Runs that end early](#runs-that-end-early).
+
+An action that [writes several records](#several-writes-in-one-action) can end after some of
+its writes were made. Whatever its status is then, the last of its `reasons` says which they
+are.
 
 If the read-back itself fails, the action still ends as `succeeded`, because the target
 accepted the write, and the result's `reasons` say that it could not be read back. A
@@ -438,7 +442,8 @@ once, for the same time again, before it expires.
 
 - `"version"`, the default: any change to the record voids the approval.
 - `"fields"`: the approval survives a change to *other* fields of the record, as long as
-  the approved field changes are identical. Policy is asked again before the write.
+  the approved field changes are identical. Policy is asked again before the write, and
+  when it now wants other approvers, or more of them, a new request goes out.
 
 ## Guards
 
@@ -607,20 +612,31 @@ rate the lead that stays, move the other lead's task to it, and delete the other
   `"Task.WhoId"` above.
 - **Rules over all the records.** An invariant gets each record as it is now in
   `check.records`, in the order of the writes.
+- **One write per record.** An action that writes one record twice is refused as
+  `invalid`: the diffs are made before anything is written, so the second write would be
+  for a record that the first one has changed by then. Put the changes to a record into one
+  write.
 - **In order, each one recorded.** The writes are made in the order given, each with its
   own idempotency key: the action's id, a colon and the write's number. Each write is
   recorded in the ledger, as the stage `part_written`, before the next one is sent. After
   a crash the plane finds out about the one write that may have been in flight, as in
   [reconciliation](#reconciliation), and goes on from there. A write whose record already
   holds its values is skipped.
+- **A record that changes halfway.** When someone changes a record before its turn comes,
+  the writes that are made stay as they are, and the rest is previewed and decided again. An
+  approver is told that this is about the rest, and which writes are made. Invariants are
+  not asked a second time, because they are for the records as they were before the first
+  write.
 - **Not atomic.** Most systems cannot change several records in one transaction, so a
   write that is refused leaves the earlier ones in place. The action ends as `failed`, and
-  its reasons say which writes were made. When those were updates, `compensate` writes the
-  previous values back, the last write first. Created and deleted records stay as they
-  are, so put a delete last.
+  its reasons say which writes were made. The same goes for an action that ends halfway for
+  another reason: an approver rejects the rest, a cap or a kill switch stops it, its run
+  ends. When the writes made were updates, `compensate` writes the previous values back, the
+  last write first. Created and deleted records stay as they are, so put a delete last.
 - **Counted per record.** One action writes at most `MAX_WRITES` records, 50, and a
-  `Write.several` cannot hold another one. The blast-radius caps count each record. The
-  result's `receipt.parts` holds the receipt of each write made.
+  `Write.several` cannot hold another one. The blast-radius caps count each record, and of an
+  action that ended halfway the records it wrote. The result's `receipt.parts` holds the
+  receipt of each write made.
 
 `examples/write-back/merge_duplicates.py` deletes a lead, merges two duplicates, has a
 merge refused by the invariant, and has a merge stopped at its last write, which is then
@@ -643,12 +659,15 @@ branch fails. The plane's housekeeping notices once the action has sat untouched
 - A write that was in flight is reconciled, so the ledger says whether it happened.
 - An action that was waiting, for an approval or for a retry, is set aside as
   `cancelled`. Its pending approval request is withdrawn, so nobody is asked to decide
-  on a change that will not happen, and it gives back its place under the caps.
+  on a change that will not happen, and it gives back its place under the caps. If it had
+  made some of [several writes](#several-writes-in-one-action), its reasons say which, and
+  those keep their place.
 
 Nothing is written for a run that has ended, even if a person approves afterwards. If
 the run is retried with `runtime.retry`, the action is reopened and starts over from the
 record as it is then. An approval that was given for exactly the same change still
-stands.
+stands, and writes that were made are not made again. An action that has been compensated
+in the meantime stays closed.
 
 ## Shadow mode and evaluation runs
 
@@ -670,10 +689,10 @@ like the simulated CRM. Against any other connector their actions are shadowed, 
 ## Housekeeping
 
 Some work belongs to no run: expiring approval requests, waking a run whose wake-up was
-lost, continuing actions that were proposed outside a workflow, reconciling writes that
-a dead run left in flight, and cancelling actions of runs that have ended.
-`plane.tick()` does one round of it and returns what it did. `plane.sweep_forever()`
-calls it every few seconds:
+lost, continuing actions that were proposed outside a workflow, also when the record could
+not be read at first, reconciling writes that a dead run left in flight, and cancelling
+actions of runs that have ended. `plane.tick()` does one round of it and returns what it
+did. `plane.sweep_forever()` calls it every few seconds:
 
 ```python
 import asyncio
@@ -682,7 +701,8 @@ sweeper = asyncio.create_task(plane.sweep_forever(interval=5.0))
 ```
 
 Run it in at least one process, for example next to a worker. Several processes may run
-it at once.
+it at once. An action outside a workflow that only raises errors, for example because its
+own code has a bug, ends as `failed` after `pending_deadline_seconds`.
 
 ## Looking at the ledger
 
@@ -887,7 +907,8 @@ What the connector does with what the REST API offers:
   the org has used today. `connector.usage[tenant_id]` holds the latest figures, and
   with `max_api_usage` the connector stops sending once that share is used, which leaves
   the rest to people and to other integrations. The plane treats that like a rate limit
-  and tries again later.
+  and tries again later. Until the share falls again, one request goes out every
+  `retry_after` seconds, because only an answer of Salesforce says how much is used by now.
 - **Expired tokens.** After a 401 the connector asks the credential source for a fresh
   token and sends the request once more.
 - **Deletes.** Salesforce takes no condition on a `DELETE`, so the connector reads the
@@ -921,7 +942,7 @@ Salesforce cannot say which fields outsiders can write, so name them in `externa
 | `api_version` | `v68.0` | The version of the REST API. |
 | `version_field` | `LastModifiedDate` | The field that serves as the record's version. |
 | `max_api_usage` | none | The share of the org's daily API allowance at which the connector stops sending. |
-| `retry_after` | 60 | Seconds to wait after a rate limit that names no time. |
+| `retry_after` | 60 | Seconds to wait after a rate limit that names no time, and between two requests once `max_api_usage` is reached. |
 | `timeout` | 30 | Seconds before a request is abandoned. |
 
 The connector is tested against a mocked org that answers the way Salesforce's REST API
@@ -944,7 +965,7 @@ request per write.
 | `max_conflicts` | 3 | How often the record may change underneath an action. |
 | `claim_seconds` | 30 | How long a worker owns a write in flight. Must be longer than `write_timeout`. |
 | `write_timeout`, `read_timeout` | 20 | Seconds before a call to the target is abandoned. |
-| `pending_deadline_seconds` | 900 | How long an action may wait on throttles, an open breaker or failing reads. |
+| `pending_deadline_seconds` | 900 | How long an action may wait on throttles, an open breaker or failing reads, and how long housekeeping goes on trying one that only raises errors. |
 | `orphan_seconds` | 300 | How long an action of a run may sit untouched before housekeeping checks on it. |
 | `rate_limit_backoff` | 30 | The wait after a rate-limit answer that names no time. |
 | `retry` | 1 s, doubling, up to 60 s | The backoff between attempts after a transient error. A `RetryPolicy`; only its delays are used, the number of attempts is `max_attempts`. |

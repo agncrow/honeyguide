@@ -246,6 +246,9 @@ when your application has a `slack` attribute. Traces go to an OpenTelemetry col
 when `OTEL_EXPORTER_OTLP_ENDPOINT` is set, as they do from a worker. The `honeyguide.server`
 module describes the routes, and builds the same service in your own code.
 
+Stop it with Ctrl-C or SIGTERM. The event streams of clients end, and with `--worker` the
+active runs get 20 seconds to reach a checkpoint before what is left is handed back.
+
 | Option | Meaning |
 |---|---|
 | `--host` | The address to listen on. 127.0.0.1 by default. |
