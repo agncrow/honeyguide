@@ -1015,6 +1015,8 @@
       
         
       
+        
+      
     
     
     
@@ -1159,6 +1161,34 @@
     
   
     MCP servers and clients
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/langgraph/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    LangGraph and LangChain
   
 
     
@@ -1722,6 +1752,8 @@
       
         
       
+        
+      
     
     
     
@@ -1959,6 +1991,34 @@
     
   
     MCP
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/langgraph/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    LangGraph
   
 
     
@@ -3306,9 +3366,11 @@ they hold a lock for it.</p>
 <p>Planned for the coming releases. The status page lists both as not available yet.</p>
 <p><strong>Adapters for other agent frameworks.</strong> Safe actions and evaluation can be called from
 code outside a Honeyguide workflow today, and an agent on any framework that speaks MCP
-can send its tool calls through the <a href="../../guides/mcp/">governed proxy</a>. Ready-made
-adapters would let an agent written with LangGraph, Pydantic AI or the OpenAI Agents SDK
-send its other writes through the action plane and its runs into an eval suite.</p>
+can send its tool calls through the <a href="../../guides/mcp/">governed proxy</a>. Since 0.4.0,
+<code>SafeActions</code> puts the tools of a LangGraph or LangChain agent behind the action plane
+(<a href="../../guides/langgraph/">Use with LangGraph and LangChain</a>). Drop-ins for Pydantic AI and
+the OpenAI Agents SDK would do the same for their tools, and send their runs into an eval
+suite.</p>
 <p><strong>A gateway service in Go.</strong> The gateway service for model calls is written in Python. A
 Go service with the same interface is for deployments with many workers that have to
 share limits, budgets and provider keys. Code switches to it by configuration.</p>
@@ -3358,9 +3420,10 @@ it for.</p>
 </div>
 <h2 id="done-recently">Done recently<a class="headerlink" href="#done-recently" title="Permanent link">&para;</a></h2>
 <ul>
-<li><strong>On <code>main</code>, for the next release</strong>: fixes from a review of the whole code base and from
-  stress tests with killed workers and cut connections. The
-  <a href="../../status/#on-main-for-the-next-release">status page</a> names the most important ones.</li>
+<li><strong>0.4.0</strong> (26 December 2026): <code>SafeActions</code> puts the tools of the agent you have behind
+  the action plane, with a drop-in for <a href="../../guides/langgraph/">LangChain and LangGraph</a>
+  tools, and fixes from a review of the whole code base and from stress tests with killed
+  workers and cut connections. The <a href="../../status/#new-in-040">status page</a> lists them.</li>
 <li><strong>0.3.0</strong> (20 December 2026): nodes and steps as
   <a href="../../guides/workflows/#plain-functions">plain functions</a>, project templates with
   <code>honeyguide new</code>, answer checks for agents, hooks around model calls that keep personal
