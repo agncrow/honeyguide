@@ -10,8 +10,9 @@ import pytest
 from pydantic import BaseModel
 
 from honeyguide.core import END, START, Context, Graph, RunStatus, Scope
+from honeyguide.core.budget import BudgetUsage
 from honeyguide.core.clock import FakeClock
-from honeyguide.core.errors import LeaseLostError
+from honeyguide.core.errors import ConfigurationError, LeaseLostError
 from honeyguide.core.journal import JournalEvent
 from honeyguide.runtime import NewEvent, Runtime
 from honeyguide.runtime.store import Lease, RunStore
@@ -286,3 +287,97 @@ async def test_writes_go_one_by_one_when_batching_is_off(rt: Runtime) -> None:
 
     assert event.seq == 2
     assert (await store.load_events(lease.run_id))[-1].payload == {"n": 1}
+
+
+# -- cancelling a run that is about to wait -----------------------------------------------------
+
+
+async def test_a_run_asked_to_stop_while_it_executes_does_not_wait_first(rt: Runtime) -> None:
+    """The request came after the last look at it and before the run parked. The run then
+    waited for its signal, perhaps for ever, with the request on its row."""
+    (lease,) = await claimed(rt, 1)
+    assert await rt.cancel(lease.run_id)
+
+    await rt.store.park(lease, wake_at=None, waiting_on=["never"], usage=BudgetUsage(), reason="")
+
+    assert (await rt.get(lease.run_id)).status is RunStatus.QUEUED
+    assert await rt.drain() == 1
+    assert (await rt.get(lease.run_id)).status is RunStatus.CANCELLED
+
+
+async def test_a_cancel_request_and_a_run_that_parks_at_the_same_moment(rt: Runtime) -> None:
+    """Whichever of the two comes first, the run ends as cancelled."""
+    for lease in await claimed(rt, 12):
+        parking = rt.store.park(
+            lease, wake_at=None, waiting_on=["never"], usage=BudgetUsage(), reason="signal never"
+        )
+        _, accepted = await asyncio.gather(parking, rt.cancel(lease.run_id))
+        assert accepted
+        await rt.drain()
+        record = await rt.get(lease.run_id)
+        assert record.status is RunStatus.CANCELLED
+        events = [event.type for event in await rt.events(lease.run_id)]
+        assert events.count("run.cancelled") == 1
+
+
+async def test_a_run_whose_worker_died_is_cancelled_at_once(rt: Runtime, fake_clock: FakeClock) -> None:
+    (lease,) = await claimed(rt, 1)
+    fake_clock.advance(31)
+
+    assert await rt.cancel(lease.run_id)
+
+    assert (await rt.get(lease.run_id)).status is RunStatus.CANCELLED
+    with pytest.raises(LeaseLostError):
+        await rt.store.append(lease, NewEvent("custom", None, {}))
+
+
+# -- signals ------------------------------------------------------------------------------------
+
+
+async def test_one_signal_is_never_given_to_two_waits(rt: Runtime) -> None:
+    record = await rt.start("noop", {}, scope=Scope.system("t"))
+    for n in range(10):
+        await rt.signal(record.run_id, "tick", n)
+
+    taken = await asyncio.gather(*(rt.store.take_signal(record.run_id, "tick") for _ in range(16)))
+
+    # A wait that finds the oldest signal in use may come away empty. It asks again.
+    payloads = [payload for found, payload in taken if found]
+    while (more := await rt.store.take_signal(record.run_id, "tick"))[0]:
+        payloads.append(more[1])
+    assert sorted(payloads) == list(range(10))
+
+
+async def test_a_signal_delivered_twice_at_the_same_moment_is_stored_once(rt: Runtime) -> None:
+    record = await rt.start("noop", {}, scope=Scope.system("t"))
+
+    results = await asyncio.gather(
+        *(rt.signal(record.run_id, "paid", {"n": n}, dedupe_key="invoice-7") for n in range(8))
+    )
+
+    assert sorted(results) == [False] * 7 + [True]
+    assert (await rt.store.take_signal(record.run_id, "paid"))[0]
+    assert await rt.store.take_signal(record.run_id, "paid") == (False, None)
+
+
+# -- limits and claims --------------------------------------------------------------------------
+
+
+async def test_tenant_limits_that_cannot_work_are_refused(rt: Runtime) -> None:
+    for weight in (0.0, -1.0, float("nan"), float("inf")):
+        with pytest.raises(ConfigurationError, match="weight of a tenant"):
+            await rt.set_tenant_limits("t", weight=weight)
+    with pytest.raises(ConfigurationError, match="max_concurrency"):
+        await rt.set_tenant_limits("t", max_concurrency=-1)
+
+
+async def test_a_weight_of_zero_in_the_table_does_not_stop_the_queue(rt: Runtime) -> None:
+    """Older versions stored it. Dividing by it stopped every worker on Postgres."""
+    await rt.set_tenant_limits("free", max_concurrency=5)
+    await rt.store.db.execute("UPDATE hg_tenant_limits SET weight = 0")
+    for tenant in ("free", "paying"):
+        await rt.start("noop", {}, scope=Scope.system(tenant))
+
+    leases = await rt.store.claim("w1", limit=5, lease_seconds=30)
+
+    assert len(leases) == 2

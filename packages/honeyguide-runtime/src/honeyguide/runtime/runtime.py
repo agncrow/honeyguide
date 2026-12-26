@@ -47,16 +47,17 @@ from honeyguide.core.memory import ContextProvider
 from honeyguide.core.provenance import Provenance, TrustLevel
 from honeyguide.core.redaction import Redactor
 from honeyguide.core.scope import Scope
+from honeyguide.core.state import load_state
 from honeyguide.core.trace import Trace
 
-from .context import RunControl, RuntimeSettings, Services
+from .context import Memo, RunControl, RuntimeSettings, Services, is_being_cancelled
 from .engine import Engine, RunOutcome, seal_tasks
 from .registry import GraphRegistry
 from .replay import ReplaySource
 from .retention import HOLD_TAG, PruneReport, seconds_of
 from .scheduler import next_fire_time
 from .schema import RUNTIME_MIGRATIONS
-from .store import Checkpoint, Lease, NewEvent, RunStore, ScheduleRecord
+from .store import Checkpoint, Lease, NewEvent, RunStore, ScheduleRecord, StoredRun
 
 __all__ = ["Runtime"]
 
@@ -75,6 +76,22 @@ def _router_for(name: str, clock: Clock) -> ModelGateway:
             "pip install honeyguide-routing"
         ) from exc
     return Router.for_model(name, clock=clock)
+
+
+def _fields_given(state: BaseModel) -> list[str]:
+    """The fields of a run's first state that its input decided, also through a validator.
+
+    That is every field but those that still have the default of the state model.
+    """
+    given = []
+    for name, field in type(state).model_fields.items():
+        value = getattr(state, name)
+        if name not in state.model_fields_set and field.default_factory is None and value == field.default:
+            continue
+        if name not in state.model_fields_set and field.default_factory is not None and not value:
+            continue  # still empty, as a list or a dict starts
+        given.append(name)
+    return given
 
 
 @dataclass(frozen=True)
@@ -280,26 +297,69 @@ class Runtime:
         ``input_trust`` labels the input for provenance tracking. Pass ``"external"`` when
         the input was written outside the tenant (a web form, an inbound email).
         """
+        stored, _ = await self._create(
+            workflow,
+            input,
+            scope=scope,
+            version=version,
+            mode=mode,
+            budget=budget,
+            tags=tags,
+            idempotency_key=idempotency_key,
+            priority=priority,
+            start_at=start_at,
+            parent_run_id=parent_run_id,
+            input_trust=input_trust,
+            replay=replay,
+            run_id=run_id,
+        )
+        return stored.record
+
+    async def _create(
+        self,
+        workflow: str,
+        input: Mapping[str, Any] | BaseModel | None,
+        *,
+        scope: Scope | None = None,
+        version: str | None = None,
+        mode: str = "live",
+        budget: Budget | None = None,
+        tags: Mapping[str, str] | None = None,
+        idempotency_key: str | None = None,
+        priority: int = 0,
+        start_at: float | None = None,
+        parent_run_id: str | None = None,
+        input_trust: TrustLevel | str = TrustLevel.USER,
+        replay: ReplaySource | None = None,
+        run_id: str | None = None,
+        owner: str | None = None,
+    ) -> tuple[StoredRun, bool]:
+        """Create a run, claimed for ``owner`` if one is given. Returns it, and whether it is new."""
         scope = scope if scope is not None else self.default_scope()
         await self.verify_versions()
         graph = self.registry.get(workflow, version)
         payload = input.model_dump(mode="json") if isinstance(input, BaseModel) else dict(input or {})
         try:
-            state = graph.state_model.model_validate(payload).model_dump(mode="json")
+            first = graph.state_model.model_validate(payload)
+            state = first.model_dump(mode="json")
         except Exception as exc:
             raise ValidationFailedError(
                 f"input for workflow {workflow!r} does not satisfy {graph.state_model.__name__}: {exc}"
             ) from exc
         if mode not in ("live", "shadow", "eval", "replay"):
             raise ValidationFailedError(f"unknown run mode {mode!r}")
+        if mode == "replay" and replay is None:
+            raise ValidationFailedError(
+                "a run in replay mode needs the recording: pass replay=RecordedReplay(trace)"
+            )
 
-        label = Provenance.single("input", TrustLevel.parse(input_trust))
+        label = Provenance.single("input", TrustLevel.parse(input_trust)).model_dump(mode="json")
         tasks, _ = seal_tasks(graph, graph.initial_tasks(), 0)
         checkpoint = Checkpoint(
             superstep=0,
             state=state,
             tasks=tasks,
-            taint={key: label.model_dump(mode="json") for key in payload if key in state},
+            taint=dict.fromkeys(_fields_given(first), label) if payload else {},
         )
         run_id = run_id or new_id("run")
         if replay is not None:
@@ -318,6 +378,7 @@ class Runtime:
             priority=priority,
             start_at=start_at,
             run_id=run_id,
+            claim_for=(owner, self.settings.lease_seconds) if owner is not None else None,
             created_payload={
                 "workflow": graph.name,
                 "workflow_version": graph.version,
@@ -331,7 +392,7 @@ class Runtime:
         )
         if not created:
             self.replays.pop(run_id, None)
-        return stored.record
+        return stored, created
 
     async def find(self, idempotency_key: str, *, scope: Scope | None = None) -> RunRecord | None:
         """The run that was started with this idempotency key for the scope's tenant, or ``None``."""
@@ -424,7 +485,10 @@ class Runtime:
         return await self.store.add_signal(run_id, name, payload, dedupe_key=dedupe_key)
 
     async def cancel(self, run_id: str, *, scope: Scope | None = None) -> bool:
-        """Cancel a run. A run that is executing stops at its next call."""
+        """Cancel a run. A run that is executing stops at its next call.
+
+        A run whose worker died is cancelled at once, without waiting for another worker.
+        """
         return await self.store.request_cancel(run_id, tenant_id=scope.tenant_id if scope else None)
 
     async def retry(
@@ -439,7 +503,8 @@ class Runtime:
         The run continues from its last checkpoint. Calls that completed in the failed
         superstep are not repeated; the call that failed is. Pass
         ``discard_in_flight=True`` to forget the failed superstep's journal entries and
-        execute it from scratch (needed after a determinism error).
+        execute it from scratch (needed after a determinism error). The signals that the
+        superstep had received are then there for it to receive again.
         """
         stored = await self.store.get_run(run_id, tenant_id=scope.tenant_id if scope else None)
         if stored.record.status not in _RETRYABLE or not stored.checkpoint.tasks:
@@ -448,7 +513,13 @@ class Runtime:
             run_id,
             statuses=_RETRYABLE,
             event=NewEvent(EventType.RUN_RETRIED.value, payload={"discard_in_flight": discard_in_flight}),
+            signals=await self._signals_in_flight(stored) if discard_in_flight else None,
         )
+
+    async def _signals_in_flight(self, stored: StoredRun) -> dict[str, int]:
+        """How many signals of each name the superstep in flight has received."""
+        events = await self.store.load_events(stored.record.run_id, after_seq=stored.checkpoint.seq)
+        return Memo.build(events).signals_taken()
 
     async def prune(
         self,
@@ -521,7 +592,8 @@ class Runtime:
 
         ``transform`` converts the checkpointed state to the new state model and
         ``node_map`` renames pending nodes. Work of the superstep in flight is discarded
-        and executed again under the new version.
+        and executed again under the new version, and the signals it had received are there
+        for it to receive again.
         """
         stored = await self.store.get_run(run_id, tenant_id=scope.tenant_id if scope else None)
         record = stored.record
@@ -534,7 +606,7 @@ class Runtime:
         if transform is not None:
             state = dict(transform(state))
         try:
-            validated = target.state_model.model_validate(state).model_dump(mode="json")
+            validated = load_state(target.state_model, state).model_dump(mode="json")
         except Exception as exc:
             raise ValidationFailedError(
                 f"state of run {run_id} does not fit {target.state_model.__name__} of version {to_version!r}; "
@@ -570,26 +642,52 @@ class Runtime:
                     "code_hash": target.code_hash,
                 },
             ),
+            signals=await self._signals_in_flight(stored),
         )
         return await self.get(run_id)
 
     # -- executing in this process ------------------------------------------------------------
 
     async def _execute(self, lease: Lease, owner: str) -> RunOutcome:
-        """Execute a claimed run while keeping its lease alive."""
+        """Execute a claimed run while keeping its lease alive.
+
+        Whatever ends the execution early, a cancelled caller or an error of the database,
+        the run goes back to the queue, so that it can go on without waiting for the lease
+        to expire.
+        """
         control = RunControl()
+        work = asyncio.create_task(
+            self.engine.execute(lease, control=control, worker=owner), name=f"honeyguide-run-{lease.run_id}"
+        )
+        lost = False
 
         async def heartbeat() -> None:
+            nonlocal lost
             while True:
                 await asyncio.sleep(self.settings.heartbeat_seconds)
-                owned = await self.store.heartbeat(owner, lease_seconds=self.settings.lease_seconds)
+                try:
+                    owned = await self.store.heartbeat(owner, lease_seconds=self.settings.lease_seconds)
+                except Exception:
+                    log.exception("run %s: heartbeat failed", lease.run_id)
+                    continue
                 state = owned.get(lease.run_id)
-                if state is not None and state[1]:
+                if state is None or state[0] != lease.token:
+                    # Another worker has the run, or it has just ended here.
+                    lost = True
+                    work.cancel()
+                    return
+                if state[1]:
                     control.cancel_requested = True
 
         beat = asyncio.create_task(heartbeat())
         try:
-            return await self.engine.execute(lease, control=control, worker=owner)
+            return await work
+        except (Exception, asyncio.CancelledError) as exc:
+            if isinstance(exc, asyncio.CancelledError) and lost and not is_being_cancelled():
+                return RunOutcome(lease.run_id, "lost")
+            with contextlib.suppress(Exception):
+                await asyncio.shield(self.store.release(lease))
+            raise
         finally:
             beat.cancel()
             with contextlib.suppress(asyncio.CancelledError, Exception):
@@ -602,12 +700,19 @@ class Runtime:
         not due yet; call ``drive`` again once that has happened.
         """
         await self.verify_versions()
-        owner = new_id("local")
+        return await self._drive(run_id, new_id("local"), None, max_rounds=max_rounds)
+
+    async def _drive(
+        self, run_id: str, owner: str, lease: Lease | None, *, max_rounds: int = 10_000
+    ) -> RunRecord:
+        """Execute a run until it ends or waits, from the lease that this process has on it, if any."""
         for _ in range(max_rounds):
-            lease = await self.store.claim_run(run_id, owner, lease_seconds=self.settings.lease_seconds)
+            if lease is None:
+                lease = await self.store.claim_run(run_id, owner, lease_seconds=self.settings.lease_seconds)
             if lease is None:
                 break
             outcome = await self._execute(lease, owner)
+            lease = None
             if outcome.status in ("lost", "released"):
                 break
         return await self.get(run_id)
@@ -620,9 +725,19 @@ class Runtime:
         scope: Scope | None = None,
         **options: Any,
     ) -> RunRecord:
-        """Start a run and execute it in this process. Takes the same options as :meth:`start`."""
-        record = await self.start(workflow, input, scope=scope, **options)
-        return await self.drive(record.run_id)
+        """Start a run and execute it in this process. Takes the same options as :meth:`start`.
+
+        The run belongs to this process from the start, so that a worker on the same
+        database does not take it first.
+        """
+        if options.get("start_at") is not None:
+            record = await self.start(workflow, input, scope=scope, **options)
+            return await self.drive(record.run_id)
+        owner = new_id("local")
+        stored, created = await self._create(workflow, input, scope=scope, owner=owner, **options)
+        run_id = stored.record.run_id
+        lease = Lease(run_id=run_id, owner=owner, token=stored.lease_token) if created else None
+        return await self._drive(run_id, owner, lease)
 
     async def drain(self, *, limit: int = 10_000) -> int:
         """Execute every run that is currently runnable, one after another. Returns how many executions ran."""
@@ -635,11 +750,19 @@ class Runtime:
                 limit=16,
                 lease_seconds=self.settings.lease_seconds,
                 workflows=self.registry.workflows(),
+                replays=list(self.replays),
             )
             if not leases:
                 break
-            for lease in leases:
-                await self._execute(lease, owner)
+            while leases:
+                lease = leases.pop(0)
+                try:
+                    await self._execute(lease, owner)
+                except (Exception, asyncio.CancelledError):
+                    for unused in leases:
+                        with contextlib.suppress(Exception):
+                            await asyncio.shield(self.store.release(unused))
+                    raise
                 executed += 1
         return executed
 
@@ -687,11 +810,16 @@ class Runtime:
         scope = scope if scope is not None else self.default_scope()
         body = dict(payload or {})
         started: list[RunRecord] = []
+        subscribed: dict[str, int] = {}
         for trigger in self._triggers.get(event, []):
+            # A workflow can subscribe to an event more than once, for example with another
+            # input. Each of those has a key of its own, whichever of them apply this time.
+            number = subscribed[trigger.workflow] = subscribed.get(trigger.workflow, 0) + 1
             if trigger.when is not None and not trigger.when(body):
                 continue
             workflow_input = dict(trigger.map_input(body)) if trigger.map_input is not None else body
-            key = f"event:{event}:{trigger.workflow}:{dedupe_key}" if dedupe_key is not None else None
+            subscription = trigger.workflow if number == 1 else f"{trigger.workflow}#{number}"
+            key = f"event:{event}:{subscription}:{dedupe_key}" if dedupe_key is not None else None
             started.append(
                 await self.start(
                     trigger.workflow,
@@ -721,6 +849,9 @@ class Runtime:
         """Create or replace a schedule: run ``workflow`` every ``every`` seconds or on a cron expression (UTC).
 
         The runs get the schedule's scope, which is :meth:`default_scope` when none is given.
+
+        An application can call this each time it starts. A schedule that is there already
+        with the same timing keeps its next fire time, unless ``start_at`` names another.
         """
         if (every is None) == (cron is None):
             raise ConfigurationError("a schedule needs exactly one of every= (seconds) or cron=")
@@ -741,8 +872,7 @@ class Runtime:
             next_fire_at=first,
             enabled=enabled,
         )
-        await self.store.upsert_schedule(record)
-        return record
+        return await self.store.upsert_schedule(record, keep_next_fire=start_at is None)
 
     async def unschedule(self, schedule_id: str) -> None:
         await self.store.delete_schedule(schedule_id)
@@ -752,21 +882,34 @@ class Runtime:
 
         Several workers may call it at the same time: each fire time is taken by exactly
         one of them. A schedule that was due several times while no worker was running
-        fires once, not once per missed time.
+        fires once, not once per missed time. A schedule whose run cannot be started, for
+        example because its input no longer fits the workflow, is logged and does not hold
+        up the others.
         """
-        now = self.clock.now()
         started: list[RunRecord] = []
-        for schedule in await self.store.due_schedules():
+        for schedule in await self.store.due_schedules(workflows=self.registry.workflows()):
             if not self.registry.has(schedule.workflow, schedule.workflow_version):
                 continue
-            upcoming = next_fire_time(
-                after=now, cron=schedule.cron, interval_seconds=schedule.interval_seconds
-            )
-            won = await self.store.advance_schedule(
-                schedule.schedule_id, expected_fire_at=schedule.next_fire_at, next_fire_at=upcoming
-            )
-            if not won:
+            try:
+                record = await self._fire(schedule)
+            except Exception:
+                log.exception("schedule %s: could not start its run", schedule.schedule_id)
                 continue
+            if record is not None:
+                started.append(record)
+        return started
+
+    async def _fire(self, schedule: ScheduleRecord) -> RunRecord | None:
+        """Start the run of a due schedule. ``None`` when another worker took this fire time."""
+        upcoming = next_fire_time(
+            after=self.clock.now(), cron=schedule.cron, interval_seconds=schedule.interval_seconds
+        )
+        problem: HoneyguideError | None = None
+        record: RunRecord | None = None
+        try:
+            # The run first and the schedule second: a worker that stops in between leaves a
+            # schedule that is still due, and the key keeps the next worker from starting a
+            # second run for this time.
             record = await self.start(
                 schedule.workflow,
                 schedule.input,
@@ -776,9 +919,18 @@ class Runtime:
                 tags={"trigger": f"schedule:{schedule.schedule_id}"},
                 input_trust=TrustLevel.TENANT_VERIFIED,
             )
-            await self.store.set_schedule_last_run(schedule.schedule_id, record.run_id)
-            started.append(record)
-        return started
+        except HoneyguideError as exc:
+            problem = exc  # it would fail again: go on to the next fire time
+        won = await self.store.advance_schedule(
+            schedule.schedule_id, expected_fire_at=schedule.next_fire_at, next_fire_at=upcoming
+        )
+        if not won:
+            return None
+        if problem is not None:
+            raise problem
+        assert record is not None
+        await self.store.set_schedule_last_run(schedule.schedule_id, record.run_id)
+        return record
 
     async def set_tenant_limits(
         self,

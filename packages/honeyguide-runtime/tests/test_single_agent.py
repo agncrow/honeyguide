@@ -7,7 +7,7 @@ import threading
 from typing import Any, ClassVar, Literal
 
 import pytest
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field, computed_field
 
 from honeyguide.core import (
     Agent,
@@ -93,6 +93,37 @@ async def test_an_agent_answers_in_one_call() -> None:
     assert model.calls[0].messages[1].content == "I was charged twice for order A-100."
     # A plain function is a tool, and it runs in a worker thread.
     assert threads and threads[0] != threading.current_thread().name
+
+
+@pytest.mark.parametrize("name", ["Support desk", "billing/refunds", "prüfer:1", "(-)"])
+async def test_an_agent_can_have_any_name(name: str) -> None:
+    """The name also named the workflow, which allows letters, digits, '_', '-' and '.' only."""
+    agent = Agent(name, instructions="Say hello.")
+
+    result = await agent.run("hi", model=ScriptedModel(["hello"]))
+
+    assert result.output == "hello"
+    assert (await agent.run("hi", model=ScriptedModel(["hello"]))).status is RunStatus.COMPLETED
+
+
+class Quote(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    net: float = Field(alias="netPrice")
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def gross(self) -> float:
+        return round(self.net * 1.2, 2)
+
+
+async def test_an_answer_with_aliases_and_computed_fields_is_read_back() -> None:
+    agent = Agent("quote", instructions="Quote a price.", output_type=Quote)
+
+    result = await agent.run("hi", model=ScriptedModel([{"netPrice": 10.0}]))
+
+    assert isinstance(result.output, Quote)
+    assert (result.output.net, result.output.gross) == (10.0, 12.0)
 
 
 def test_run_sync_runs_the_agent_from_code_that_is_not_async() -> None:

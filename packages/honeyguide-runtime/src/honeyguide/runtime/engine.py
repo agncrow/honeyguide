@@ -32,7 +32,6 @@ from honeyguide.core.crashpoints import crashpoint
 from honeyguide.core.errors import (
     BudgetExceededError,
     GraphError,
-    HoneyguideError,
     LeaseLostError,
     RunCancelledError,
     UncertainOutcomeError,
@@ -57,7 +56,7 @@ from honeyguide.core.handoff import Handoff, HandoffEnvelope
 from honeyguide.core.journal import EventType, RunStatus
 from honeyguide.core.plain import SyncContext
 from honeyguide.core.provenance import Provenance
-from honeyguide.core.state import get_reducers, merge_updates
+from honeyguide.core.state import get_reducers, load_state, merge_updates
 
 from .context import (
     Memo,
@@ -69,6 +68,7 @@ from .context import (
     VisitMemo,
     VisitState,
     describe_error,
+    is_being_cancelled,
 )
 from .registry import GraphRegistry
 from .replay import ReplaySource
@@ -397,7 +397,7 @@ class Engine:
                 specs, joins = resolve_next(
                     graph,
                     [(o.node, o.goto, o.handoff) for o in outcomes],
-                    graph.state_model.model_validate(state),
+                    load_state(graph.state_model, state),
                     checkpoint.joins,
                 )
             tasks, router_handoffs = seal_tasks(
@@ -406,7 +406,9 @@ class Engine:
                 checkpoint.superstep + 1,
                 provenance=Provenance.merge(*field_taint.values()),
             )
-        except HoneyguideError as exc:
+        except Exception as exc:
+            # Also what a router or a reducer raises. It would raise the same again, so the run
+            # fails here instead of going back to the queue for ever.
             error = describe_error(exc)
             return None, await self._finish(
                 env,
@@ -607,7 +609,8 @@ class Engine:
                     f"node {task.node!r} does not exist in workflow {graph.name!r} version {graph.version!r}"
                 )
             if spec.kind == "subgraph":
-                outcome = await self._run_subgraph(env, graph, spec, task, state, taint, memo)
+                nested = self._run_subgraph(env, graph, spec, task, state, taint, memo)
+                outcome = await asyncio.wait_for(nested, spec.timeout)
             else:
                 outcome = await self._run_node(env, graph, spec, task, state, taint, visit_memo, started_ts)
         except ParkRequest as park:
@@ -621,7 +624,9 @@ class Engine:
             )
         except LeaseLostError:
             raise
-        except Exception as exc:
+        except (Exception, asyncio.CancelledError) as exc:
+            if isinstance(exc, asyncio.CancelledError) and is_being_cancelled():
+                raise
             error = describe_error(exc)
             await env.append(EventType.NODE_FAILED, task.visit, {"node": task.node, "error": error})
             return VisitOutcome(task.visit, task.node, "failed", error=error, exception=exc)
@@ -648,7 +653,7 @@ class Engine:
     ) -> VisitOutcome:
         # Sorted keys: the state of a resumed run comes from the database, which does not
         # keep the order of keys, and the node must see the same values as the first time.
-        state_obj = graph.state_model.model_validate(key_sorted(dict(state)))
+        state_obj = load_state(graph.state_model, key_sorted(dict(state)))
         handoff: Handoff | None = None
         if task.handoff is not None:
             if spec.accepts is None:
@@ -678,11 +683,12 @@ class Engine:
         async def attempt() -> NodeResult:
             try:
                 return await call
-            except (asyncio.CancelledError, LeaseLostError, RunCancelledError):
+            except (LeaseLostError, RunCancelledError):
                 raise  # the run is not this worker's any more: do not wait for anything
             except BaseException as exc:
+                stray = isinstance(exc, asyncio.CancelledError) and not is_being_cancelled()
                 parked = bool(visit.parks) and _is_park(exc)
-                if not parked and not isinstance(exc, Exception):
+                if not parked and not stray and not isinstance(exc, Exception):
                     raise
                 # The node asked to park, or failed. If it had started other calls beside
                 # the one that ended it, with asyncio.gather, they are still running. Let
@@ -793,7 +799,8 @@ class Engine:
         """
         child = spec.subgraph
         assert child is not None
-        parent_state = graph.state_model.model_validate(dict(state))
+        began = env.clock.now()
+        parent_state = load_state(graph.state_model, state)
         if spec.subgraph_input is not None:
             child_input = dict(spec.subgraph_input(parent_state))
         else:
@@ -839,6 +846,7 @@ class Engine:
                 break
             if child.budget is not None:
                 usage.iterations = step
+                usage.seconds = max(0.0, env.clock.now() - began)
                 hit = usage.exceeded(child.budget)
                 if hit is None and usage.would_exceed_iterations(child.budget):
                     hit = ("max_iterations", float(step), float(child.budget.max_iterations or 0))
@@ -882,7 +890,7 @@ class Engine:
             specs, joins = resolve_next(
                 child,
                 [(o.node, o.goto, o.handoff) for o in outcomes],
-                child.state_model.model_validate(child_state),
+                load_state(child.state_model, child_state),
                 joins,
             )
             step += 1
@@ -890,7 +898,7 @@ class Engine:
                 child, specs, step, prefix=task.visit, provenance=Provenance.merge(*field_taint.values())
             )
 
-        final = child.state_model.model_validate(child_state)
+        final = load_state(child.state_model, child_state)
         if spec.subgraph_output is not None:
             update = dict(to_jsonable(dict(spec.subgraph_output(final))))
         else:

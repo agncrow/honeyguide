@@ -3,7 +3,8 @@
 Cron expressions use the classic five fields (minute, hour, day of month, month, day of
 week) in UTC. Each field accepts ``*``, numbers, ranges (``1-5``), steps (``*/15``,
 ``10-50/10``) and comma-separated lists. As in standard cron, when both day of month and
-day of week are restricted, a day matches if *either* field matches.
+day of week are restricted, a day matches if *either* field matches. A field that starts
+with ``*``, such as ``*/2``, does not count as restricted, so then *both* must match.
 """
 
 from __future__ import annotations
@@ -25,9 +26,8 @@ _FIELDS = (
 
 
 def _parse_field(text: str, name: str, low: int, high: int) -> tuple[frozenset[int], bool]:
-    """Parse one cron field. Returns the allowed values and whether the field is unrestricted."""
+    """Parse one cron field. Returns the allowed values and whether the field starts with ``*``."""
     values: set[int] = set()
-    wildcard = False
     for part in text.split(","):
         part = part.strip()
         if not part:
@@ -40,8 +40,6 @@ def _parse_field(text: str, name: str, low: int, high: int) -> tuple[frozenset[i
             step = int(step_text)
         if part == "*":
             start, end = low, high
-            if step == 1:
-                wildcard = True
         elif "-" in part:
             a, _, b = part.partition("-")
             if not (a.isdigit() and b.isdigit()):
@@ -55,7 +53,7 @@ def _parse_field(text: str, name: str, low: int, high: int) -> tuple[frozenset[i
         if start < low or end > high or start > end:
             raise ConfigurationError(f"cron {name} field {text!r} is outside {low}-{high}")
         values.update(range(start, end + 1, step))
-    return frozenset(values), wildcard
+    return frozenset(values), text.startswith("*")
 
 
 @dataclass(frozen=True)
@@ -97,12 +95,8 @@ class CronExpression:
         weekday = (moment.weekday() + 1) % 7  # datetime: Monday = 0; cron: Sunday = 0
         day_ok = moment.day in self.days
         weekday_ok = weekday in self.weekdays
-        if self.any_day and self.any_weekday:
-            return True
-        if self.any_day:
-            return weekday_ok
-        if self.any_weekday:
-            return day_ok
+        if self.any_day or self.any_weekday:
+            return day_ok and weekday_ok
         return day_ok or weekday_ok
 
     def next_after(self, after: float) -> float:

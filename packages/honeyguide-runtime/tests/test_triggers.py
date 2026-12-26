@@ -12,6 +12,7 @@ from honeyguide.core import END, START, Context, Graph, RunStatus, Scope
 from honeyguide.core.clock import FakeClock
 from honeyguide.core.errors import ConfigurationError
 from honeyguide.runtime import CronExpression, Runtime, next_fire_time
+from honeyguide.runtime.testing import SimulatedCrash
 
 SCOPE = Scope.system("tenant-a")
 
@@ -141,3 +142,122 @@ async def test_event_triggers_start_workflows_once_per_event(rt: Runtime) -> Non
     assert filtered == [] and unknown == []
     await rt.drain()
     assert (await rt.get(started[0].run_id)).status is RunStatus.COMPLETED
+
+
+async def test_a_day_field_with_steps_narrows_the_other_day_field() -> None:
+    """As in cron: a field that starts with * is not a restriction of its own, so both have
+    to match. ``*/2`` counted as one, and the schedule also ran on every other day."""
+    odd_mondays = CronExpression.parse("0 9 */2 * 1")
+    fires = []
+    after = ts("2026-03-01T00:00:00")
+    for _ in range(3):
+        after = odd_mondays.next_after(after)
+        fires.append(datetime.fromtimestamp(after, UTC).strftime("%a %d %b"))
+    assert fires == ["Mon 09 Mar", "Mon 23 Mar", "Mon 13 Apr"]
+
+    weekdays_every_other = CronExpression.parse("0 9 1 * */3")  # the 1st, when a Sun, Wed or Sat
+    assert weekdays_every_other.next_after(ts("2026-03-02T00:00:00")) == ts("2026-04-01T09:00:00")
+
+
+async def test_registering_a_schedule_again_does_not_put_it_off(rt: Runtime, fake_clock: FakeClock) -> None:
+    """An application registers its schedules each time it starts. An hourly schedule of one
+    that restarts every 50 minutes never ran, and a time missed while it was down was lost."""
+
+    async def deploy() -> float:
+        return (await rt.schedule("hourly", "refresh", scope=SCOPE, every=3600)).next_fire_at
+
+    first = await deploy()
+    fake_clock.advance(3000)
+    assert await deploy() == first
+    fake_clock.advance(3000)
+    assert await deploy() == first
+    assert len(await rt.tick_schedules()) == 1
+
+    # Other timing, or a time that is named, takes effect at once.
+    now = fake_clock.now()
+    assert (await rt.schedule("hourly", "refresh", scope=SCOPE, every=60)).next_fire_at == now + 60
+    assert (
+        await rt.schedule("hourly", "refresh", scope=SCOPE, every=60, start_at=now + 5)
+    ).next_fire_at == now + 5
+    # So does switching a schedule on again: the times it missed while it was off are gone.
+    await rt.schedule("hourly", "refresh", scope=SCOPE, every=60, enabled=False)
+    fake_clock.advance(500)
+    assert (
+        await rt.schedule("hourly", "refresh", scope=SCOPE, every=60)
+    ).next_fire_at == fake_clock.now() + 60
+
+
+async def test_a_schedule_of_another_tenant_is_not_replaced(rt: Runtime) -> None:
+    await rt.schedule("nightly", "refresh", scope=SCOPE, every=3600)
+
+    with pytest.raises(ConfigurationError, match="taken by another tenant"):
+        await rt.schedule("nightly", "refresh", scope=Scope.system("tenant-b"), every=60)
+
+    (kept,) = await rt.store.list_schedules()
+    assert (kept.tenant_id, kept.interval_seconds) == ("tenant-a", 3600)
+
+
+async def test_a_schedule_that_cannot_start_does_not_hold_up_the_others(
+    rt: Runtime, fake_clock: FakeClock, caplog: pytest.LogCaptureFixture
+) -> None:
+    await rt.schedule("broken", "refresh", scope=SCOPE, input={"account": ["not", "text"]}, every=60)
+    fake_clock.advance(1)
+    await rt.schedule("fine", "refresh", scope=SCOPE, input={"account": "A1"}, every=60)
+    fake_clock.advance(61)
+
+    started = await rt.tick_schedules()
+
+    assert [record.input for record in started] == [{"account": "A1"}]
+    assert "schedule broken: could not start its run" in caplog.text
+    assert await rt.tick_schedules() == []  # it is tried again at its next time
+
+
+async def test_a_fire_time_is_not_lost_when_the_worker_stops_in_the_middle(
+    rt: Runtime, fake_clock: FakeClock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The schedule moved on before its run was created, so a worker that died between the
+    two skipped that time."""
+    await rt.schedule("nightly", "refresh", scope=SCOPE, every=3600)
+    fake_clock.advance(3601)
+    advance, create = rt.store.advance_schedule, rt.store.create_run
+
+    async def dies(*args: Any, **kwargs: Any) -> Any:
+        raise SimulatedCrash("the worker died here")
+
+    for name in ("create_run", "advance_schedule"):
+        monkeypatch.setattr(rt.store, name, dies)
+        with pytest.raises(SimulatedCrash):
+            await rt.tick_schedules()
+        monkeypatch.setattr(rt.store, "advance_schedule", advance)
+        monkeypatch.setattr(rt.store, "create_run", create)
+
+    (record,) = await rt.tick_schedules()
+
+    assert await rt.tick_schedules() == []
+    assert [run.run_id for run in await rt.list_runs(scope=SCOPE)] == [record.run_id]
+
+
+async def test_a_worker_is_not_held_up_by_schedules_of_workflows_it_does_not_have(
+    rt: Runtime, fake_clock: FakeClock
+) -> None:
+    for n in range(100):
+        record = await rt.schedule(f"other-{n}", "refresh", scope=SCOPE, every=60)
+        await rt.store.upsert_schedule(record.model_copy(update={"workflow": "elsewhere"}))
+    fake_clock.advance(1)
+    await rt.schedule("mine", "refresh", scope=SCOPE, every=60)
+    fake_clock.advance(61)
+
+    assert len(await rt.tick_schedules()) == 1
+
+
+async def test_a_workflow_can_subscribe_to_an_event_more_than_once(rt: Runtime) -> None:
+    """With a dedupe key the second subscription got the run of the first one."""
+    for side in ("buyer", "seller"):
+        rt.on_event("deal.closed", "refresh", input=lambda event, side=side: {"account": event[side]})
+
+    deal = {"buyer": "A1", "seller": "B2"}
+    started = await rt.publish("deal.closed", deal, scope=SCOPE, dedupe_key="d1")
+    again = await rt.publish("deal.closed", deal, scope=SCOPE, dedupe_key="d1")
+
+    assert [record.input["account"] for record in started] == ["A1", "B2"]
+    assert [record.run_id for record in again] == [record.run_id for record in started]

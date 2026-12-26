@@ -163,6 +163,7 @@ class Worker:
             lease_seconds=settings.lease_seconds,
             workflows=self.workflows if self.workflows is not None else self.runtime.registry.workflows(),
             default_max_concurrency=self.default_tenant_concurrency,
+            replays=list(self.runtime.replays),
         )
         self._more_expired = include_expired and len(leases) >= limit
         for lease in leases:

@@ -31,6 +31,8 @@ class GraphRegistry:
     def __init__(self) -> None:
         self._graphs: dict[str, dict[str, CompiledGraph[Any]]] = {}
         self._default: dict[str, str] = {}
+        self._chosen: set[str] = set()
+        """Workflows whose default version was chosen with ``default=True``."""
 
     def register(
         self, graph: Graph[Any] | CompiledGraph[Any], *, default: bool | None = None
@@ -40,6 +42,8 @@ class GraphRegistry:
         New runs start on the default version of a workflow. By default that is the highest
         registered version; pass ``default=True`` or ``default=False`` to choose explicitly
         (for example to keep new runs on the old version while a new one is being tested).
+        A version chosen with ``default=True`` stays the default, whatever is registered after
+        it, until another one is chosen.
         """
         compiled = graph.compile() if isinstance(graph, Graph) else graph
         versions = self._graphs.setdefault(compiled.name, {})
@@ -52,7 +56,8 @@ class GraphRegistry:
         versions[compiled.version] = compiled
         if default is True:
             self._default[compiled.name] = compiled.version
-        elif default is None:
+            self._chosen.add(compiled.name)
+        elif default is None and compiled.name not in self._chosen:
             current = self._default.get(compiled.name)
             if current is None or _version_key(compiled.version) >= _version_key(current):
                 self._default[compiled.name] = compiled.version

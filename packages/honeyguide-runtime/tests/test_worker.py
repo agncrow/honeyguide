@@ -116,6 +116,34 @@ async def test_a_run_another_worker_took_over_is_stopped_and_left_to_that_worker
     assert (stored.lease_owner, stored.lease_token) == ("other-worker", taken.token)
 
 
+async def test_a_run_made_in_this_process_is_not_taken_by_a_worker(
+    rt: Runtime, gate: asyncio.Event, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A worker on the same database could claim the run between its creation and its
+    execution, and run() then returned a run that had not ended."""
+    gate.set()
+    create = rt.store.create_run
+    taken: list[Any] = []
+
+    async def create_while_a_worker_looks(**options: Any) -> Any:
+        created = await create(**options)
+        taken.extend(await rt.store.claim("worker", limit=5, lease_seconds=30))
+        return created
+
+    monkeypatch.setattr(rt.store, "create_run", create_while_a_worker_looks)
+
+    record = await rt.run("gated", {"n": 1}, scope=SCOPE)
+
+    assert record.status is RunStatus.COMPLETED and record.state == {"n": 2}
+    assert taken == []
+    assert record.attempts == 1 and record.started_at is not None
+    # A run that exists already, and one that starts later, are driven as before.
+    again = await rt.run("gated", {"n": 1}, scope=SCOPE, idempotency_key="k")
+    assert (await rt.run("gated", {"n": 5}, scope=SCOPE, idempotency_key="k")).run_id == again.run_id
+    later = await rt.run("gated", {}, scope=SCOPE, start_at=rt.clock.now() + 60)
+    assert later.status is RunStatus.QUEUED
+
+
 async def test_a_worker_claims_at_most_one_batch_at_a_time(
     rt: Runtime, gate: asyncio.Event, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -18,6 +18,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import contextvars
+import math
 from collections import deque
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -29,7 +30,7 @@ from honeyguide.core.budget import Budget, BudgetUsage
 from honeyguide.core.canonical import from_json, to_json
 from honeyguide.core.clock import Clock, SystemClock
 from honeyguide.core.db import Database, Row, expand_in
-from honeyguide.core.errors import LeaseLostError, NotFoundError
+from honeyguide.core.errors import ConfigurationError, LeaseLostError, NotFoundError
 from honeyguide.core.handoff import HandoffEnvelope
 from honeyguide.core.ids import new_id
 from honeyguide.core.journal import EventType, JournalEvent, RunRecord, RunStatus
@@ -365,11 +366,14 @@ class RunStore:
         start_at: float | None = None,
         run_id: str | None = None,
         created_payload: Mapping[str, Any] | None = None,
+        claim_for: tuple[str, float] | None = None,
     ) -> tuple[StoredRun, bool]:
         """Create a run. Returns the run and whether it was newly created.
 
         With an ``idempotency_key``, a second call for the same tenant and key returns the
-        existing run instead of creating another.
+        existing run instead of creating another. With ``claim_for``, an owner and the
+        seconds of its lease, the new run is claimed as it is created, so that no worker
+        takes it first.
         """
         if idempotency_key is not None:
             existing = await self._find_by_idempotency_key(scope.tenant_id, idempotency_key)
@@ -378,6 +382,7 @@ class RunStore:
 
         now = self.clock.now()
         run_id = run_id or new_id("run")
+        owner, lease_seconds = claim_for if claim_for is not None else (None, 0.0)
         params = {
             "run_id": run_id,
             "tenant_id": scope.tenant_id,
@@ -385,7 +390,7 @@ class RunStore:
             "account_id": scope.account_id,
             "workflow": workflow,
             "workflow_version": workflow_version,
-            "status": RunStatus.QUEUED.value,
+            "status": (RunStatus.QUEUED if owner is None else RunStatus.RUNNING).value,
             "mode": mode,
             "input": to_json(dict(input)),
             "checkpoint": to_json(checkpoint.model_copy(update={"seq": 1})),
@@ -398,6 +403,11 @@ class RunStore:
             "priority": priority,
             "wake_at": start_at,
             "waiting_on": "[]",
+            "lease_owner": owner,
+            "lease_token": 0 if owner is None else 1,
+            "lease_expires_at": None if owner is None else now + lease_seconds,
+            "attempts": 0 if owner is None else 1,
+            "started_at": None if owner is None else now,
             "now": now,
         }
         try:
@@ -407,11 +417,13 @@ class RunStore:
                     INSERT INTO hg_runs (
                         run_id, tenant_id, principal, account_id, workflow, workflow_version, status, mode,
                         input, checkpoint, pins, budget, usage, tags, parent_run_id, idempotency_key, priority,
-                        wake_at, waiting_on, next_seq, created_at, updated_at
+                        wake_at, waiting_on, lease_owner, lease_token, lease_expires_at, attempts, started_at,
+                        next_seq, created_at, updated_at
                     ) VALUES (
                         :run_id, :tenant_id, :principal, :account_id, :workflow, :workflow_version, :status, :mode,
                         :input, :checkpoint, :pins, :budget, :usage, :tags, :parent_run_id, :idempotency_key,
-                        :priority, :wake_at, :waiting_on, 2, :now, :now
+                        :priority, :wake_at, :waiting_on, :lease_owner, :lease_token, :lease_expires_at,
+                        :attempts, :started_at, 2, :now, :now
                     )
                     """,
                     params,
@@ -532,6 +544,7 @@ class RunStore:
         workflows: Sequence[str] | None = None,
         default_max_concurrency: int = UNLIMITED_CONCURRENCY,
         include_expired: bool = True,
+        replays: Sequence[str] = (),
     ) -> list[Lease]:
         """Claim up to ``limit`` runnable runs, fairly across tenants.
 
@@ -542,6 +555,9 @@ class RunStore:
         ``include_expired=False`` leaves out the runs whose worker died. A worker that looks
         at the queue often looks for those only now and then, because finding them means
         looking at every running run.
+
+        A run in the mode ``replay`` is claimed only when it is one of ``replays``, the runs
+        whose recording this process holds. Anywhere else its calls would be made for real.
         """
         if limit <= 0:
             return []
@@ -551,6 +567,11 @@ class RunStore:
         if workflows is not None:
             clause, extra = expand_in("wf", list(workflows))
             workflow_filter = f"AND r.workflow IN ({clause})"
+            params.update(extra)
+        replay_filter = "AND r.mode <> 'replay'"
+        if replays:
+            clause, extra = expand_in("rp", list(replays))
+            replay_filter = f"AND (r.mode <> 'replay' OR r.run_id IN ({clause}))"
             params.update(extra)
         params["unlimited"] = UNLIMITED_CONCURRENCY
         runnable = _RUNNABLE if include_expired else _RUNNABLE_NOT_EXPIRED
@@ -564,12 +585,13 @@ class RunStore:
                            ORDER BY r.priority DESC, COALESCE(r.wake_at, 0), r.created_at, r.run_id
                        ) AS rn,
                        COALESCE(l.max_concurrency, :default_max) AS cap,
-                       COALESCE(l.weight, 1.0) AS weight
+                       CASE WHEN l.weight > 0 THEN l.weight ELSE 1.0 END AS weight
                 FROM hg_runs r
                 LEFT JOIN hg_tenant_limits l ON l.tenant_id = r.tenant_id
                 WHERE {runnable}
                   AND (l.paused_until IS NULL OR l.paused_until <= :now)
                   {workflow_filter}
+                  {replay_filter}
             ),
             capped AS (SELECT DISTINCT tenant_id FROM cand WHERE cap < :unlimited),
             running AS (
@@ -847,7 +869,8 @@ class RunStore:
         """Release the worker and wait for a timer or a signal.
 
         ``usage`` is what the run has spent so far, for display. The committed figure the
-        engine resumes from lives in the checkpoint.
+        engine resumes from lives in the checkpoint. A run that was asked to stop while it
+        was executing goes back to the queue instead, where it is cancelled at once.
         """
         async with self.db.transaction():
             await self._append_locked(
@@ -863,8 +886,10 @@ class RunStore:
             await self.db.execute(
                 """
                 UPDATE hg_runs
-                SET status = 'waiting', wake_at = :wake_at, waiting_on = :waiting_on, usage = :usage,
-                    lease_owner = NULL, lease_expires_at = NULL
+                SET status = CASE WHEN cancel_requested = 1 THEN 'queued' ELSE 'waiting' END,
+                    wake_at = CASE WHEN cancel_requested = 1 THEN NULL
+                                   ELSE CAST(:wake_at AS DOUBLE PRECISION) END,
+                    waiting_on = :waiting_on, usage = :usage, lease_owner = NULL, lease_expires_at = NULL
                 WHERE run_id = :run_id
                 """,
                 {
@@ -1033,45 +1058,60 @@ class RunStore:
         return value
 
     async def request_cancel(self, run_id: str, *, tenant_id: str | None = None) -> bool:
-        """Ask for a run to be cancelled. A run that is not executing is cancelled at once."""
+        """Ask for a run to be cancelled. A run that no worker is executing is cancelled at once."""
         run = await self.get_run(run_id, tenant_id=tenant_id)
         if run.record.status.terminal:
             return False
         now = self.clock.now()
         async with self.db.transaction():
-            changed = await self.db.execute(
+            # This locks the row, so the run can neither park nor end before the decision.
+            row = await self.db.fetch_one(
                 """
-                UPDATE hg_runs
-                SET status = 'cancelled', ended_at = :now, updated_at = :now, wake_at = NULL, cancel_requested = 1
-                WHERE run_id = :run_id AND status IN ('queued', 'waiting')
+                UPDATE hg_runs SET cancel_requested = 1, updated_at = :now
+                WHERE run_id = :run_id AND status IN ('queued', 'waiting', 'running')
+                RETURNING status, lease_expires_at
                 """,
                 {"now": now, "run_id": run_id},
             )
-            if changed:
-                seq = await self.db.fetch_val(
-                    "UPDATE hg_runs SET next_seq = next_seq + 1 WHERE run_id = :run_id RETURNING next_seq - 1",
-                    {"run_id": run_id},
-                )
-                await self.db.execute(
-                    "INSERT INTO hg_journal (run_id, seq, ts, type, visit, payload) "
-                    "VALUES (:run_id, :seq, :ts, :type, NULL, :payload)",
-                    {
-                        "run_id": run_id,
-                        "seq": int(seq),
-                        "ts": now,
-                        "type": EventType.RUN_CANCELLED.value,
-                        "payload": "{}",
-                    },
-                )
-                return True
-            await self.db.execute(
-                "UPDATE hg_runs SET cancel_requested = 1, updated_at = :now WHERE run_id = :run_id",
+            if row is None:
+                return False  # it ended in the meantime
+            if row["status"] == RunStatus.RUNNING.value and (row["lease_expires_at"] or 0) >= now:
+                return True  # its worker sees the request with the next heartbeat
+            seq = await self.db.fetch_val(
+                """
+                UPDATE hg_runs
+                SET status = 'cancelled', ended_at = :now, wake_at = NULL, next_seq = next_seq + 1,
+                    lease_owner = NULL, lease_expires_at = NULL
+                WHERE run_id = :run_id
+                RETURNING next_seq - 1
+                """,
                 {"now": now, "run_id": run_id},
+            )
+            await self.db.execute(
+                "INSERT INTO hg_journal (run_id, seq, ts, type, visit, payload) "
+                "VALUES (:run_id, :seq, :ts, :type, NULL, :payload)",
+                {
+                    "run_id": run_id,
+                    "seq": int(seq),
+                    "ts": now,
+                    "type": EventType.RUN_CANCELLED.value,
+                    "payload": "{}",
+                },
             )
         return True
 
-    async def requeue(self, run_id: str, *, statuses: Sequence[RunStatus], event: NewEvent) -> bool:
-        """Put a finished run back in the queue (used to retry a failed run after a fix)."""
+    async def requeue(
+        self,
+        run_id: str,
+        *,
+        statuses: Sequence[RunStatus],
+        event: NewEvent,
+        signals: Mapping[str, int] | None = None,
+    ) -> bool:
+        """Put a finished run back in the queue (used to retry a failed run after a fix).
+
+        ``signals`` says how many signals of each name to give back (see :meth:`_give_back`).
+        """
         now = self.clock.now()
         clause, params = expand_in("st", [status.value for status in statuses])
         async with self.db.transaction():
@@ -1098,12 +1138,44 @@ class RunStore:
                     "payload": to_json(dict(event.payload or {})),
                 },
             )
+            await self._give_back(run_id, signals or {})
         return True
 
+    async def _give_back(self, run_id: str, signals: Mapping[str, int]) -> None:
+        """Make the last taken signals of each name available again.
+
+        For work that is thrown away and done again: the waits in it took these signals, and
+        would otherwise wait for ever for signals that have already come.
+        """
+        for name, count in signals.items():
+            await self.db.execute(
+                """
+                UPDATE hg_signals SET consumed = 0
+                WHERE id IN (
+                    SELECT id FROM hg_signals WHERE run_id = :run_id AND name = :name AND consumed = 1
+                    ORDER BY id DESC LIMIT :count
+                )
+                """,
+                {"run_id": run_id, "name": name, "count": count},
+            )
+        if signals:
+            await self.db.execute(
+                "UPDATE hg_runs SET signal_pending = 1 WHERE run_id = :run_id", {"run_id": run_id}
+            )
+
     async def replace_checkpoint(
-        self, run_id: str, checkpoint: Checkpoint, *, workflow_version: str, event: NewEvent
+        self,
+        run_id: str,
+        checkpoint: Checkpoint,
+        *,
+        workflow_version: str,
+        event: NewEvent,
+        signals: Mapping[str, int] | None = None,
     ) -> None:
-        """Rewrite a run's checkpoint and version (explicit migration). The run must not be leased."""
+        """Rewrite a run's checkpoint and version (explicit migration). The run must not be leased.
+
+        ``signals`` says how many signals of each name to give back (see :meth:`_give_back`).
+        """
         now = self.clock.now()
         async with self.db.transaction():
             seq = await self.db.fetch_val(
@@ -1135,6 +1207,7 @@ class RunStore:
                     "payload": to_json(dict(event.payload or {})),
                 },
             )
+            await self._give_back(run_id, signals or {})
 
     # -- signals --------------------------------------------------------------------------
 
@@ -1144,16 +1217,10 @@ class RunStore:
         """Deliver a signal to a run and wake it. Returns False for a duplicate ``dedupe_key``."""
         now = self.clock.now()
         async with self.db.transaction():
-            if dedupe_key is not None:
-                existing = await self.db.fetch_val(
-                    "SELECT id FROM hg_signals WHERE run_id = :run_id AND name = :name AND dedupe_key = :key",
-                    {"run_id": run_id, "name": name, "key": dedupe_key},
-                )
-                if existing is not None:
-                    return False
-            await self.db.execute(
+            # The unique index decides, so that of two deliveries at the same moment one is stored.
+            stored = await self.db.execute(
                 "INSERT INTO hg_signals (run_id, name, payload, dedupe_key, consumed, created_at) "
-                "VALUES (:run_id, :name, :payload, :dedupe_key, 0, :now)",
+                "VALUES (:run_id, :name, :payload, :dedupe_key, 0, :now) ON CONFLICT DO NOTHING",
                 {
                     "run_id": run_id,
                     "name": name,
@@ -1162,6 +1229,8 @@ class RunStore:
                     "now": now,
                 },
             )
+            if not stored:
+                return False
             await self.db.execute(
                 "UPDATE hg_runs SET signal_pending = 1, updated_at = :now WHERE run_id = :run_id",
                 {"now": now, "run_id": run_id},
@@ -1170,15 +1239,21 @@ class RunStore:
 
     async def take_signal(self, run_id: str, name: str) -> tuple[bool, Any]:
         """Consume the oldest unconsumed signal with this name. Returns ``(found, payload)``."""
-        async with self.db.transaction():
-            row = await self.db.fetch_one(
-                "SELECT id, payload FROM hg_signals WHERE run_id = :run_id AND name = :name AND consumed = 0 "
-                "ORDER BY id LIMIT 1",
-                {"run_id": run_id, "name": name},
+        # One statement, which skips a signal another branch of the run is taking just now, so
+        # that two branches waiting for the same name never both get one signal.
+        row = await self.db.fetch_one(
+            """
+            UPDATE hg_signals SET consumed = 1
+            WHERE id = (
+                SELECT id FROM hg_signals WHERE run_id = :run_id AND name = :name AND consumed = 0
+                ORDER BY id LIMIT 1 {SKIP_LOCKED}
             )
-            if row is None:
-                return False, None
-            await self.db.execute("UPDATE hg_signals SET consumed = 1 WHERE id = :id", {"id": row["id"]})
+            RETURNING payload
+            """,
+            {"run_id": run_id, "name": name},
+        )
+        if row is None:
+            return False, None
         return True, from_json(row["payload"])
 
     # -- tenant limits ------------------------------------------------------------------
@@ -1191,6 +1266,10 @@ class RunStore:
         weight: float = 1.0,
         paused_until: float | None = None,
     ) -> None:
+        if not (weight > 0 and math.isfinite(weight)):
+            raise ConfigurationError(f"the weight of a tenant must be a number above 0, not {weight!r}")
+        if max_concurrency is not None and max_concurrency < 0:
+            raise ConfigurationError(f"max_concurrency cannot be negative, not {max_concurrency!r}")
         await self.db.execute(
             """
             INSERT INTO hg_tenant_limits (tenant_id, max_concurrency, weight, paused_until)
@@ -1209,7 +1288,38 @@ class RunStore:
 
     # -- schedules --------------------------------------------------------------------------
 
-    async def upsert_schedule(self, schedule: ScheduleRecord) -> None:
+    async def upsert_schedule(
+        self, schedule: ScheduleRecord, *, keep_next_fire: bool = False
+    ) -> ScheduleRecord:
+        """Create or replace a schedule and return it as it is stored.
+
+        With ``keep_next_fire``, a schedule that is replaced by one with the same timing
+        keeps its next fire time. Raises when the id is taken by another tenant.
+        """
+        async with self.db.transaction():
+            await self.db.advisory_lock(f"schedule:{schedule.schedule_id}")
+            row = await self.db.fetch_one(
+                "SELECT * FROM hg_schedules WHERE schedule_id = :id", {"id": schedule.schedule_id}
+            )
+            if row is not None:
+                current = self._to_schedule(row)
+                if current.tenant_id != schedule.tenant_id:
+                    raise ConfigurationError(
+                        f"the schedule id {schedule.schedule_id!r} is taken by another tenant. Tenants share "
+                        "the ids of schedules: put the tenant in the id, or delete the other schedule first"
+                    )
+                timing = (current.cron, current.interval_seconds)
+                if (
+                    keep_next_fire
+                    and current.enabled
+                    and timing == (schedule.cron, schedule.interval_seconds)
+                ):
+                    schedule = schedule.model_copy(update={"next_fire_at": current.next_fire_at})
+                schedule = schedule.model_copy(update={"last_run_id": current.last_run_id})
+            await self._write_schedule(schedule)
+        return schedule
+
+    async def _write_schedule(self, schedule: ScheduleRecord) -> None:
         await self.db.execute(
             """
             INSERT INTO hg_schedules (
@@ -1240,10 +1350,16 @@ class RunStore:
             },
         )
 
-    async def due_schedules(self, *, limit: int = 100) -> list[ScheduleRecord]:
+    async def due_schedules(
+        self, *, limit: int = 100, workflows: Sequence[str] | None = None
+    ) -> list[ScheduleRecord]:
+        """The schedules that are due, the longest overdue first, of these workflows if given."""
+        clause, params = expand_in("wf", list(workflows)) if workflows is not None else ("", {})
+        only = f"AND workflow IN ({clause})" if workflows is not None else ""
         rows = await self.db.fetch_all(
-            "SELECT * FROM hg_schedules WHERE enabled = 1 AND next_fire_at <= :now ORDER BY next_fire_at LIMIT :limit",
-            {"now": self.clock.now(), "limit": limit},
+            f"SELECT * FROM hg_schedules WHERE enabled = 1 AND next_fire_at <= :now {only} "  # noqa: S608
+            "ORDER BY next_fire_at LIMIT :limit",
+            {"now": self.clock.now(), "limit": limit, **params},
         )
         return [self._to_schedule(row) for row in rows]
 

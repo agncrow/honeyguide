@@ -14,7 +14,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import random
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal, ParamSpec, TypeVar, cast
 
@@ -60,6 +60,7 @@ from honeyguide.core.provenance import Provenance
 from honeyguide.core.redaction import Redactor
 from honeyguide.core.refs import ContextRef
 from honeyguide.core.scope import DEFAULT_TENANT
+from honeyguide.core.state import load_result
 from honeyguide.core.step import RetryPolicy, StepFunction
 from honeyguide.core.tools import Tool
 
@@ -181,13 +182,17 @@ class MemoCall:
     output: Any = None
     error: dict[str, Any] | None = None
     starts: int = 1
+    crashes: int = 0
+    """How many times it was in flight when its worker stopped, before its last start."""
+    open: bool = True
+    """Whether its last start has no end, so that nobody knows what it did. False when the
+    run was parked for the wait before a retry, because that attempt had ended, and after an
+    operator retried the run, who has decided that the call may be made again."""
     failures: int = 0
     started_ts: float = 0.0
     ts: float = 0.0
     """When the call finished (or started, while it is in flight)."""
     extra: dict[str, Any] = field(default_factory=dict)
-    force: bool = False
-    """Set when an operator retried the run: an in-flight non-idempotent call may run again."""
 
 
 @dataclass
@@ -198,24 +203,47 @@ class VisitMemo:
     started_ts: float | None = None
     starts: int = 0
     emitted: set[int] = field(default_factory=set)
-    last_failed: int | None = None
-    """The call that failed last, the one an operator's retry makes again. Not always the
-    call with the highest number: calls that run at the same time, or a model hook's own
-    model call, finish out of order."""
+    failed_last: set[int] = field(default_factory=set)
+    """The calls that failed after the node had started its last call. There can be several,
+    when the node makes calls at the same time. Not always the calls with the highest
+    numbers: a model hook's own model call, for example, has a higher one and ends first."""
+    error: dict[str, Any] | None = None
+    """What the node failed with."""
 
     def apply_retry(self) -> None:
         """An operator asked for the run to be retried: forget the failure that stopped it."""
         if self.completed is not None:
             return
+        if self.failed:
+            for number in self._calls_to_repeat():
+                del self.calls[number]
         self.failed = False
-        last = self.calls.get(self.last_failed) if self.last_failed is not None else None
-        if last is not None and last.status == "failed":
-            del self.calls[last.call]
+        self.failed_last = set()
+        self.error = None
         for call in self.calls.values():
             if call.status == "started":
-                call.force = True
-                call.starts = 0
-                call.failures = 0
+                call.open = False
+                call.starts = call.crashes = call.failures = 0
+
+    def _calls_to_repeat(self) -> set[int]:
+        """The failed calls that ended the node, which a retry makes again.
+
+        Those are the calls that failed after the node had started its last one, and the call
+        whose error the node failed with. A node can also handle the failure of a call, go
+        on, and fail for another reason. Then that call keeps its result: with another result
+        the node could take another way than the one the journal has of it.
+        """
+        repeat = set(self.failed_last)
+        if self.error is not None:
+            cause = (self.error.get("type"), self.error.get("message"))
+            same = [
+                call
+                for call in self.calls.values()
+                if call.error is not None and (call.error.get("type"), call.error.get("message")) == cause
+            ]
+            if same:
+                repeat.add(max(same, key=lambda call: (call.ts, call.call)).call)
+        return repeat
 
 
 class Memo:
@@ -257,6 +285,7 @@ class Memo:
                 visit.completed = dict(payload)
             elif kind == EventType.NODE_FAILED:
                 visit.failed = True
+                visit.error = dict(payload.get("error") or {})
             elif kind == EventType.CALL_STARTED:
                 number = int(payload.get("call", -1))
                 call = visit.calls.get(number)
@@ -272,6 +301,9 @@ class Memo:
                     )
                 else:
                     call.starts += 1
+                    call.crashes += call.open
+                    call.open = True
+                visit.failed_last = set()
             elif kind == EventType.CUSTOM:
                 visit.emitted.add(int(payload.get("n", -1)))
             elif kind in (EventType.CALL_RETRY, EventType.CALL_COMPLETED, EventType.CALL_FAILED):
@@ -280,6 +312,7 @@ class Memo:
                     continue
                 if kind == EventType.CALL_RETRY:
                     call.failures += 1
+                    call.open = not payload.get("parked", False)
                 elif kind == EventType.CALL_COMPLETED:
                     call.status = "completed"
                     call.output = payload.get("output")
@@ -288,8 +321,17 @@ class Memo:
                     call.status = "failed"
                     call.error = dict(payload.get("error") or {})
                     call.ts = event.ts
-                    visit.last_failed = call.call
+                    visit.failed_last.add(call.call)
         return memo
+
+    def signals_taken(self) -> dict[str, int]:
+        """How many signals of each name the visits have received."""
+        taken: dict[str, int] = {}
+        for visit in self.visits.values():
+            for call in visit.calls.values():
+                if call.kind == CallKind.SIGNAL.value and (call.output or {}).get("received"):
+                    taken[call.name] = taken.get(call.name, 0) + 1
+        return taken
 
 
 # -- per-run and per-visit state ------------------------------------------------------------
@@ -326,12 +368,17 @@ class RunEnv:
         self.spent = committed.model_copy()
         """Committed usage plus everything spent in the superstep in flight."""
         self.active_since = services.clock.now()
+        self.outage: Exception | None = None
+        """The database error that ended this execution. What a call did may be missing from
+        the journal, so nothing more is run or written here: whoever executes the run hands it
+        back, and the run goes on from its journal once the database answers again."""
         self._pin_lock = asyncio.Lock()
         self._deferred: list[NewEvent] = []
         self.write_order = asyncio.Lock()
         """Held by a write that carries deferred events, so that later writes of the run wait for it."""
         self._flush_timer: asyncio.TimerHandle | None = None
         self._background: set[asyncio.Task[None]] = set()
+        self._closed = False
 
     @property
     def store(self) -> RunStore:
@@ -351,15 +398,69 @@ class RunEnv:
         """Write an event to the journal, after the deferred events, and return it."""
         name = event_type.value if isinstance(event_type, EventType) else event_type
         event = NewEvent(name, visit, payload)
-        if not self._deferred and not self.write_order.locked():
-            return await self.store.append(self.lease, event)
-        async with self.write_order:
-            deferred = self.take_deferred()
-            try:
-                return (await self.store.append_many(self.lease, [*deferred, event]))[-1]
-            except Exception:
-                self._put_back(deferred)
-                raise
+        with self.noting_outages():
+            if not self._deferred and not self.write_order.locked():
+                return await self.store.append(self.lease, event)
+            async with self.write_order:
+                deferred = self.take_deferred()
+                try:
+                    return (await self.store.append_many(self.lease, [*deferred, event]))[-1]
+                except Exception:
+                    self._put_back(deferred)
+                    raise
+
+    @contextlib.contextmanager
+    def noting_outages(self, *, connections: bool = True) -> Iterator[None]:
+        """Around database work whose failure ends the execution (see :attr:`outage`).
+
+        Node code sees the error too, and may handle it as it would the failure of a call.
+        So every later piece of such work raises it again. ``connections=False`` is for work
+        that also talks to other systems: there a failed connection says nothing about the
+        database.
+        """
+        if self.outage is not None:
+            raise self.outage
+        try:
+            yield
+        except Exception as exc:
+            certain = connections or not isinstance(exc, OSError)
+            if certain and self.outage is None and self.store.db.is_outage(exc):
+                self.outage = exc
+            raise
+
+    @contextlib.asynccontextmanager
+    async def together(self) -> AsyncIterator[Callable[..., Awaitable[JournalEvent]]]:
+        """A transaction in which an event of the run commits with other changes.
+
+        Yields the function that writes the event, which takes what :meth:`append` takes.
+        The write order comes first and the transaction second. Taken the other way round,
+        a write of the run that holds the write order and waits for the database would wait
+        for this transaction, which would wait for the write order.
+        """
+        with self.noting_outages():
+            async with self.write_order:
+                deferred = self.take_deferred()
+                written = False
+
+                async def append(
+                    event_type: EventType | str, visit: str | None, payload: Mapping[str, Any]
+                ) -> JournalEvent:
+                    nonlocal written
+                    name = event_type.value if isinstance(event_type, EventType) else event_type
+                    earlier = [] if written else deferred
+                    written = True
+                    event = NewEvent(name, visit, payload)
+                    return (await self.store.append_many(self.lease, [*earlier, event]))[-1]
+
+                try:
+                    async with self.store.db.transaction():
+                        yield append
+                except BaseException:
+                    written = False
+                    raise
+                finally:
+                    if not written:
+                        self._put_back(deferred)
 
     def defer(self, event_type: EventType | str, visit: str | None, payload: Mapping[str, Any]) -> float:
         """Record an event about the engine's own progress, to be written with the next write.
@@ -372,11 +473,14 @@ class RunEnv:
         name = event_type.value if isinstance(event_type, EventType) else event_type
         ts = self.clock.now()
         self._deferred.append(NewEvent(name, visit, payload, ts=ts))
-        if self._flush_timer is None:
-            # A node that writes nothing for a while still shows up in the journal soon.
+        self._flush_soon()
+        return ts
+
+    def _flush_soon(self) -> None:
+        # A node that writes nothing for a while still shows up in the journal soon.
+        if self._flush_timer is None and not self._closed:
             loop = asyncio.get_running_loop()
             self._flush_timer = loop.call_later(DEFER_SECONDS, self._flush_later)
-        return ts
 
     def _flush_later(self) -> None:
         self._flush_timer = None
@@ -389,10 +493,11 @@ class RunEnv:
         # A lost lease or a database error is reported by the run's own next write, which
         # carries the events this write could not.
         with contextlib.suppress(Exception):
-            await self.flush()
+            await self._write_deferred()
 
     def close(self) -> None:
         """Stop the timer and the background writes of deferred events: the run has ended here."""
+        self._closed = True
         if self._flush_timer is not None:
             self._flush_timer.cancel()
             self._flush_timer = None
@@ -405,11 +510,17 @@ class RunEnv:
         return events
 
     def _put_back(self, events: list[NewEvent]) -> None:
-        # The write that carried them failed: the run's next write carries them instead.
-        self._deferred[:0] = events
+        # The write that was to carry them failed, or had nothing to write: the next one does.
+        if events:
+            self._deferred[:0] = events
+            self._flush_soon()
 
     async def flush(self) -> None:
         """Write the deferred events now, before a write that cannot carry them."""
+        with self.noting_outages():
+            await self._write_deferred()
+
+    async def _write_deferred(self) -> None:
         if not self._deferred and not self.write_order.locked():
             return
         async with self.write_order:
@@ -453,7 +564,8 @@ class RunEnv:
             if key in self.pins:
                 return self.pins[key]
             await self.flush()
-            actual = await self.store.set_pin(self.lease, key, value)
+            with self.noting_outages():
+                actual = await self.store.set_pin(self.lease, key, value)
             self.pins[key] = actual
             return actual
 
@@ -513,6 +625,17 @@ class VisitState:
                 task.cancel()
 
 
+def is_being_cancelled() -> bool:
+    """Whether the current task was asked to stop.
+
+    A worker asks that of a run when it shuts down or has lost the run. A ``CancelledError``
+    in a task nobody asked to stop comes from something the task waited for, and is a
+    failure like any other.
+    """
+    task = asyncio.current_task()
+    return task is not None and task.cancelling() > 0
+
+
 def describe_error(exc: BaseException) -> dict[str, Any]:
     """An exception as a journal payload."""
     details: dict[str, Any] = {}
@@ -531,7 +654,10 @@ def describe_error(exc: BaseException) -> dict[str, Any]:
         retry_after = getattr(exc, "retry_after", None)
         if isinstance(retry_after, int | float):
             details = {**details, "retry_after": float(retry_after)}
-    message = str(exc) or type(exc).__name__
+    message = str(exc)
+    if not message:
+        cancelled = isinstance(exc, asyncio.CancelledError)
+        message = "something it waited for was cancelled" if cancelled else type(exc).__name__
     return {"type": name, "message": message[:4000], "details": details}
 
 
@@ -679,16 +805,17 @@ class RunContext(Context):
             if reentrant:
                 call.started_at = memo.started_ts
                 return call
-            if not idempotent and not memo.force:
+            if memo.open and not idempotent:
                 raise UncertainOutcomeError(
                     f"{kind.value} {name!r} is marked idempotent=False and was in flight when its worker "
                     "stopped. It may or may not have taken effect, so it was not run again. Check the "
                     "target system, then retry the run."
                 )
-            if memo.starts >= env.settings.max_call_restarts:
+            crashes = memo.crashes + 1
+            if memo.open and crashes >= env.settings.max_call_restarts:
                 error = {
                     "type": "WorkerCrashLoop",
-                    "message": f"{kind.value} {name!r} was in flight at {memo.starts} worker failures",
+                    "message": f"{kind.value} {name!r} was in flight at {crashes} worker failures",
                     "details": {},
                 }
                 await env.append(EventType.CALL_FAILED, self.visit_id, {"call": seq, "error": error})
@@ -719,12 +846,19 @@ class RunContext(Context):
         event = await env.append(EventType.CALL_STARTED, self.visit_id, body)
         call.started_at = event.ts
 
-    async def _complete(self, call: _Call, output: Any, meta: Mapping[str, Any] | None = None) -> Any:
+    async def _complete(
+        self,
+        call: _Call,
+        output: Any,
+        meta: Mapping[str, Any] | None = None,
+        *,
+        append: Callable[..., Awaitable[JournalEvent]] | None = None,
+    ) -> Any:
         env = self._env
         # Sorted keys, as the result has when it is read back from the journal after a resume.
         jsonable = key_sorted(to_jsonable(output))
         duration = max(0.0, (env.clock.now() - call.started_at) * 1000.0)
-        event = await env.append(
+        event = await (append or env.append)(
             EventType.CALL_COMPLETED,
             self.visit_id,
             {"call": call.seq, "output": jsonable, "duration_ms": duration, "meta": dict(meta or {})},
@@ -769,7 +903,9 @@ class RunContext(Context):
                     break
                 except (LeaseLostError, RunCancelledError):
                     raise
-                except Exception as exc:
+                except (Exception, asyncio.CancelledError) as exc:
+                    if isinstance(exc, asyncio.CancelledError) and is_being_cancelled():
+                        raise
                     failures += 1
                     error = describe_error(exc)
                     if retry is not None and failures < retry.max_attempts and RetryPolicy.is_retryable(exc):
@@ -777,12 +913,19 @@ class RunContext(Context):
                         retry_after = getattr(exc, "retry_after", None)
                         if isinstance(retry_after, int | float):
                             delay = max(delay, float(retry_after))
+                        parks = delay > env.settings.inline_wait_seconds
                         await env.append(
                             EventType.CALL_RETRY,
                             self.visit_id,
-                            {"call": seq, "attempt": failures, "error": error, "delay": delay},
+                            {
+                                "call": seq,
+                                "attempt": failures,
+                                "error": error,
+                                "delay": delay,
+                                "parked": parks,
+                            },
                         )
-                        if delay > env.settings.inline_wait_seconds:
+                        if parks:
                             raise self._park(
                                 wake_at=env.clock.now() + delay, reason=f"retry of {kind.value} {name}"
                             ) from None
@@ -824,10 +967,7 @@ class RunContext(Context):
         )
         if fn.trust is not None:
             self.add_taint(Provenance.single(f"step:{fn.name}", fn.trust))
-        try:
-            return cast(R, fn.result_adapter.validate_python(output))
-        except Exception:
-            return cast(R, output)
+        return cast(R, load_result(fn.result_adapter, output))
 
     async def model(self, request: ModelRequest) -> ModelResponse:
         seq = self._v.next_call()
@@ -898,10 +1038,7 @@ class RunContext(Context):
         )
         self._charge(BudgetUsage(tool_calls=1))
         self.add_taint(Provenance.single(f"tool:{tool.name}", tool.trust))
-        try:
-            return tool.result_adapter.validate_python(output)
-        except Exception:
-            return output
+        return load_result(tool.result_adapter, output)
 
     # -- actions ----------------------------------------------------------------------------
 
@@ -972,14 +1109,16 @@ class RunContext(Context):
                 return self._taint_with_output(action, ActionResult.model_validate(call.output))
             while True:
                 env.check_live()
-                result = await gateway.submit(
-                    proposal, scope=self.scope, action_id=action_id, origin=origin, emit=emit
-                )
+                with env.noting_outages(connections=False):
+                    result = await gateway.submit(
+                        proposal, scope=self.scope, action_id=action_id, origin=origin, emit=emit
+                    )
                 crashpoint("runtime.after_action_submitted")
                 now = env.clock.now()
                 if result.status == ActionStatus.AWAITING_APPROVAL:
                     signal = f"approval:{action_id}"
-                    found, _ = await env.store.take_signal(self.run_id, signal)
+                    with env.noting_outages():
+                        found, _ = await env.store.take_signal(self.run_id, signal)
                     if found:
                         continue
                     raise self._park(
@@ -1186,10 +1325,10 @@ class RunContext(Context):
                 else proposed_deadline
             )
             while True:
-                async with env.store.db.transaction():
+                async with env.together() as append:
                     found, payload = await env.store.take_signal(self.run_id, name)
                     if found:
-                        await self._complete(call, {"received": True, "payload": payload})
+                        await self._complete(call, {"received": True, "payload": payload}, append=append)
                 if found:
                     return key_sorted(payload)
                 if deadline is not None:

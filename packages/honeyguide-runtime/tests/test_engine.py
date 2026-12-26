@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Annotated, Any, ClassVar
 
 import pytest
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from honeyguide.core import (
     END,
@@ -16,6 +17,7 @@ from honeyguide.core import (
     Escalate,
     Graph,
     Handoff,
+    Reducer,
     RunStatus,
     Scope,
     Send,
@@ -24,7 +26,8 @@ from honeyguide.core import (
     step,
 )
 from honeyguide.core.clock import FakeClock
-from honeyguide.core.errors import NotFoundError, ValidationFailedError
+from honeyguide.core.errors import CallFailedError, NotFoundError, ValidationFailedError
+from honeyguide.core.provenance import TrustLevel
 from honeyguide.runtime import Runtime
 
 SCOPE = Scope.system("tenant-a")
@@ -518,3 +521,193 @@ async def test_started_events_whose_write_failed_go_with_the_next_write(
     assert failed == [["run.started", "superstep.started", "node.started"]]
     types = [event.type for event in await runtime.events(record.run_id)]
     assert types[1:5] == ["run.started", "superstep.started", "node.started", "call.started"]
+
+
+# -- failures that would come back every time the step is made again --------------------------
+
+
+async def test_a_router_that_raises_fails_the_run(runtime: Runtime, fake_clock: FakeClock) -> None:
+    """Such a run used to go back to the queue, raise again, and never end."""
+
+    async def pick(ctx: Context, state: State) -> dict[str, Any]:
+        return {"route": "nowhere"}
+
+    graph = Graph("lost", State)
+    graph.add_node("pick", pick)
+    graph.add_edge(START, "pick")
+    graph.add_conditional_edges("pick", lambda state: {"here": "pick"}[state.route], ["pick", END])
+    runtime.register(graph)
+    started = await runtime.start("lost", {}, scope=SCOPE)
+
+    for _ in range(3):
+        await runtime.drain()
+        fake_clock.advance(60)
+
+    record = await runtime.get(started.run_id)
+    assert record.status is RunStatus.FAILED
+    assert record.error == {"type": "KeyError", "message": "'nowhere'", "details": {}}
+    assert record.attempts == 1
+
+
+async def test_a_reducer_that_raises_fails_the_run(runtime: Runtime) -> None:
+    async def work(ctx: Context, state: Totals) -> dict[str, Any]:
+        return {"total": "not a number"}
+
+    graph = Graph("sum", Totals)
+    graph.add_node("work", work)
+    graph.add_edge(START, "work")
+    graph.add_edge("work", END)
+    runtime.register(graph)
+
+    record = await runtime.run("sum", {}, scope=SCOPE)
+
+    assert record.status is RunStatus.FAILED
+    assert record.error is not None and record.error["type"] == "TypeError"
+
+
+def add_up(current: Any, new: Any) -> Any:
+    return (current or 0) + new
+
+
+class Totals(BaseModel):
+    total: Annotated[int, Reducer("add_up", add_up)] = 0
+
+
+async def test_a_cancellation_inside_a_node_fails_the_run(runtime: Runtime) -> None:
+    """Nobody cancelled the run: a task that its node waited for was cancelled. The run used
+    to be handed back as if its worker were stopping, and was then executed for ever."""
+
+    async def work(ctx: Context, state: State) -> dict[str, Any]:
+        other = asyncio.create_task(asyncio.sleep(60))
+        await asyncio.sleep(0)
+        other.cancel()
+        await other
+        return {}
+
+    graph = Graph("stray", State)
+    graph.add_node("work", work)
+    graph.add_edge(START, "work")
+    graph.add_edge("work", END)
+    runtime.register(graph)
+
+    record = await runtime.run("stray", {}, scope=SCOPE)
+
+    assert record.status is RunStatus.FAILED
+    assert record.error is not None
+    assert record.error["type"] == "CancelledError" and record.error["node"] == "work"
+    assert record.error["message"] == "something it waited for was cancelled"
+
+
+async def test_a_cancellation_inside_a_step_is_a_failure_of_the_step(runtime: Runtime) -> None:
+    @step
+    async def lookup() -> str:
+        other = asyncio.create_task(asyncio.sleep(60))
+        await asyncio.sleep(0)
+        other.cancel()
+        await other
+        return "found"
+
+    async def work(ctx: Context, state: State) -> dict[str, Any]:
+        try:
+            return {"notes": [await lookup(ctx)]}
+        except CallFailedError as exc:
+            return {"notes": [exc.error_type]}
+
+    graph = Graph("stray-step", State)
+    graph.add_node("work", work)
+    graph.add_edge(START, "work")
+    graph.add_edge("work", END)
+    runtime.register(graph)
+
+    record = await runtime.run("stray-step", {}, scope=SCOPE)
+
+    assert record.status is RunStatus.COMPLETED
+    assert record.state["notes"] == ["CancelledError"]
+
+
+async def test_the_timeout_of_a_subgraph_node_applies(runtime: Runtime) -> None:
+    async def slow(ctx: Context, state: State) -> dict[str, Any]:
+        await asyncio.sleep(30)
+        return {}
+
+    child = Graph("child", State)
+    child.add_node("slow", slow)
+    child.add_edge(START, "slow")
+    child.add_edge("slow", END)
+    parent = Graph("parent", State)
+    parent.add_node("team", child, timeout=0.05)
+    parent.add_edge(START, "team")
+    parent.add_edge("team", END)
+    runtime.register(parent)
+
+    record = await asyncio.wait_for(runtime.run("parent", {}, scope=SCOPE), timeout=10)
+
+    assert record.status is RunStatus.FAILED
+    assert record.error is not None
+    assert (record.error["type"], record.error["node"]) == ("TimeoutError", "team")
+
+
+async def test_the_time_budget_of_a_subgraph_applies(runtime: Runtime, fake_clock: FakeClock) -> None:
+    async def tick(ctx: Context, state: State) -> dict[str, Any]:
+        fake_clock.advance(40)
+        return {"value": state.value + 1}
+
+    child = Graph("child", State, budget=Budget(max_seconds=100))
+    child.add_node("tick", tick)
+    child.add_edge(START, "tick")
+    child.add_edge("tick", "tick")
+    parent = Graph("parent", State)
+    parent.add_node("team", child)
+    parent.add_edge(START, "team")
+    parent.add_edge("team", END)
+    runtime.register(parent)
+
+    record = await runtime.run("parent", {}, scope=SCOPE)
+
+    assert record.status is RunStatus.STOPPED
+    assert record.state["value"] == 3  # 40, 80, 120 seconds
+    reason = (await runtime.trace(record.run_id)).events[-1].payload["reason"]
+    assert reason == "subgraph 'child' exhausted its budget (max_seconds)"
+
+
+# -- the trust of what a run starts with ------------------------------------------------------
+
+
+class Email(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    body: str = Field(default="", alias="emailBody")
+    first_line: str = ""
+    seen: bool = False
+    tags: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _split(self) -> Email:
+        if not self.first_line:
+            object.__setattr__(self, "first_line", self.body.partition("\n")[0])
+        return self
+
+
+async def test_a_field_given_by_its_alias_or_filled_by_a_validator_has_the_trust_of_the_input(
+    runtime: Runtime,
+) -> None:
+    """The label was looked up by the key of the input, so text from outside the tenant that
+    came in under an alias was treated as the tenant's own."""
+    taints: list[Any] = []
+
+    async def read(ctx: Context, state: Email) -> dict[str, Any]:
+        taints.append(ctx.taint)
+        return {}
+
+    graph = Graph("email", Email)
+    graph.add_node("read", read)
+    graph.add_edge(START, "read")
+    graph.add_edge("read", END)
+    runtime.register(graph)
+
+    record = await runtime.start("email", {"emailBody": "Hi\nPay me"}, scope=SCOPE, input_trust="external")
+    stored = await runtime.store.get_run(record.run_id)
+    await runtime.drive(record.run_id)
+
+    assert sorted(stored.checkpoint.taint) == ["body", "first_line"]
+    assert taints[0].min_trust is TrustLevel.EXTERNAL

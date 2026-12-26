@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Annotated, Any
 
 import pytest
@@ -217,3 +218,113 @@ async def test_parked_time_does_not_count_as_elapsed(runtime: Runtime, fake_cloc
 
     assert final.status is RunStatus.COMPLETED
     assert elapsed[-1] < 1.0
+
+
+async def test_a_cancel_that_arrives_just_before_a_wait_is_carried_out(runtime: Runtime) -> None:
+    reached, go = asyncio.Event(), asyncio.Event()
+
+    async def work(ctx: Context, state: State) -> dict[str, Any]:
+        reached.set()
+        await go.wait()
+        await ctx.wait_signal("never")
+        return {}
+
+    runtime.register(single("stuck", work))
+    started = await runtime.start("stuck", {}, scope=SCOPE)
+    driving = asyncio.create_task(runtime.drive(started.run_id))
+    await asyncio.wait_for(reached.wait(), timeout=5)
+
+    assert await runtime.cancel(started.run_id)
+    go.set()
+
+    assert (await asyncio.wait_for(driving, timeout=5)).status is RunStatus.CANCELLED
+
+
+async def test_a_signal_and_other_calls_of_the_run_at_the_same_moment(runtime: Runtime) -> None:
+    """Taking a signal held the database and waited for the order of the run's writes, while
+    a write that had its turn in that order waited for the database."""
+
+    @step
+    async def note(n: int) -> str:
+        await asyncio.sleep(0)
+        return f"note {n}"
+
+    async def work(ctx: Context, state: State) -> dict[str, Any]:
+        await ctx.now()
+        results = await asyncio.gather(
+            *(ctx.wait_signal(f"s{n}") for n in range(4)), *(note(ctx, n) for n in range(4))
+        )
+        return {"notes": [str(result) for result in results]}
+
+    runtime.register(single("busy", work))
+    for _ in range(5):
+        record = await runtime.start("busy", {}, scope=SCOPE)
+        for n in range(4):
+            await runtime.signal(record.run_id, f"s{n}", n)
+        final = await asyncio.wait_for(runtime.drive(record.run_id), timeout=20)
+        assert final.status is RunStatus.COMPLETED
+        assert final.state["notes"] == ["0", "1", "2", "3", "note 0", "note 1", "note 2", "note 3"]
+
+
+async def test_a_deferred_event_and_a_signal_do_not_wait_for_each_other(runtime: Runtime) -> None:
+    """The same, forced: another write of the run starts while the signal is being taken."""
+
+    async def work(ctx: Context, state: State) -> dict[str, Any]:
+        env = ctx._env  # type: ignore[attr-defined]
+        taking = asyncio.Event()
+
+        async def write_beside() -> None:
+            await taking.wait()
+            env.defer("custom", ctx.visit_id, {"name": "beside", "n": 99, "payload": {}})
+            await env.flush()
+
+        async def take_slowly(run_id: str, name: str) -> Any:
+            taking.set()
+            await asyncio.sleep(0.05)
+            return await take(run_id, name)
+
+        beside = asyncio.create_task(write_beside())
+        await asyncio.sleep(0)
+        take, env.store.take_signal = env.store.take_signal, take_slowly
+        try:
+            answer = await ctx.wait_signal("go")
+        finally:
+            env.store.take_signal = take
+        await beside
+        return {"answer": answer}
+
+    runtime.register(single("forced", work))
+    record = await runtime.start("forced", {}, scope=SCOPE)
+    await runtime.signal(record.run_id, "go", "yes")
+
+    final = await asyncio.wait_for(runtime.drive(record.run_id), timeout=10)
+
+    assert final.status is RunStatus.COMPLETED
+    assert final.state["answer"] == "yes"
+    assert len((await runtime.trace(record.run_id)).events_of("custom")) == 1
+
+
+async def test_work_done_from_scratch_receives_its_signals_again(runtime: Runtime) -> None:
+    """The signal was marked as used by the attempt that is thrown away, so the run waited
+    for a second one that nobody would send."""
+    broken = {"on": True}
+
+    async def work(ctx: Context, state: State) -> dict[str, Any]:
+        first = await ctx.wait_signal("reply")
+        second = await ctx.wait_signal("reply")
+        if broken["on"]:
+            raise RuntimeError("a bug")
+        return {"answer": [first, second]}
+
+    runtime.register(single("again", work))
+    record = await runtime.start("again", {}, scope=SCOPE)
+    for payload in ("one", "two"):
+        await runtime.signal(record.run_id, "reply", payload)
+    assert (await runtime.drive(record.run_id)).status is RunStatus.FAILED
+
+    broken["on"] = False
+    assert await runtime.retry(record.run_id, discard_in_flight=True)
+    final = await runtime.drive(record.run_id)
+
+    assert final.status is RunStatus.COMPLETED
+    assert final.state["answer"] == ["one", "two"]

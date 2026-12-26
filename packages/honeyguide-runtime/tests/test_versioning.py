@@ -107,6 +107,37 @@ async def test_explicit_migration_moves_a_parked_run(runtime: Runtime) -> None:
     assert "run.migrated" in types
 
 
+async def test_a_migrated_run_receives_the_signals_of_its_unfinished_step_again(runtime: Runtime) -> None:
+    """The step in flight is done again under the new version. The signal it had received
+    was marked as used, so the run waited for one that had already come."""
+
+    def build(version: str) -> Graph[V1]:
+        async def wait(ctx: Context, state: V1) -> dict[str, Any]:
+            go = await ctx.wait_signal("go")
+            await ctx.wait_signal("confirm")
+            return {"log": [f"v{version}", go]}
+
+        graph = Graph("two-waits", V1, version=version)
+        graph.add_node("wait", wait)
+        graph.add_edge(START, "wait")
+        graph.add_edge("wait", END)
+        return graph
+
+    runtime.register(build("1"))
+    parked = await runtime.run("two-waits", {}, scope=SCOPE)
+    await runtime.signal(parked.run_id, "go", "first")
+    assert (await runtime.drive(parked.run_id)).waiting_on == ["confirm"]
+
+    runtime.register(build("2"))
+    await runtime.migrate_run(parked.run_id, "2")
+    assert (await runtime.drive(parked.run_id)).waiting_on == ["confirm"]
+    await runtime.signal(parked.run_id, "confirm")
+    final = await runtime.drive(parked.run_id)
+
+    assert final.status is RunStatus.COMPLETED
+    assert final.state["log"] == ["v2", "first"]
+
+
 async def test_worker_without_the_version_gives_the_run_back(
     db: Any, fake_clock: FakeClock, runtime: Runtime
 ) -> None:
@@ -143,6 +174,14 @@ async def test_registry_rules() -> None:
     pinned.register(build_v1())
     pinned.register(build_v2(), default=False)
     assert pinned.default_version("flow") == "1"
+
+    # A version that was chosen stays the default, also when a higher one is registered later.
+    chosen = GraphRegistry()
+    chosen.register(build_v1(), default=True)
+    chosen.register(build_v2())
+    assert chosen.default_version("flow") == "1"
+    chosen.register(build_v2(), default=True)
+    assert chosen.default_version("flow") == "2"
 
     # The same version with different code is refused.
     changed = build_v1()

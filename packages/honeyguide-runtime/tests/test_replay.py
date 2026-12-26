@@ -23,6 +23,7 @@ from honeyguide.core import (
 )
 from honeyguide.core.clock import FakeClock
 from honeyguide.core.db import Database
+from honeyguide.core.errors import ValidationFailedError
 from honeyguide.core.testing import ScriptedModel, tool_call
 from honeyguide.runtime import RecordedReplay, Runtime, RuntimeSettings
 
@@ -111,6 +112,30 @@ async def test_recorded_replay_makes_no_live_calls_and_matches(db: Database, fak
     assert replay.stats.live == 0 and replay.stats.diverged_at is None
     assert all(c.meta.get("replayed") for c in replayed.calls())
     assert Trace.from_json(original.to_json()).fingerprint() == original.fingerprint()
+
+
+async def test_only_the_process_that_has_the_recording_executes_a_replay(
+    db: Database, fake_clock: FakeClock
+) -> None:
+    """A worker of the same application claimed the replayed run. It has no recording, so it
+    called the model and the tools for real."""
+    world = World()
+    model = ScriptedModel(script())
+    runtime = build(world, model, db, fake_clock)
+    original = await record_run(runtime, fake_clock)
+    service = build(world, ScriptedModel([]), db, fake_clock)
+
+    replayed = await runtime.start(
+        "sizing", original.run.input, scope=SCOPE, mode="replay", replay=RecordedReplay(original)
+    )
+
+    assert await service.drain() == 0
+    assert await service.worker().run_once() == 0
+    assert await runtime.drain() == 1
+    assert (await runtime.get(replayed.run_id)).status is RunStatus.COMPLETED
+    assert (world.tool_calls, world.step_calls) == (1, 1)
+    with pytest.raises(ValidationFailedError, match="needs the recording"):
+        await runtime.start("sizing", original.run.input, scope=SCOPE, mode="replay")
 
 
 async def test_replay_reports_the_exact_call_where_code_diverged(db: Database, fake_clock: FakeClock) -> None:

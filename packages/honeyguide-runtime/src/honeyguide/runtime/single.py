@@ -21,6 +21,7 @@ from honeyguide.core.handoff import Handoff
 from honeyguide.core.journal import EventType, RunStatus
 from honeyguide.core.llm import ModelGateway
 from honeyguide.core.scope import DEFAULT_TENANT, Scope
+from honeyguide.core.state import load_state
 from honeyguide.core.trace import Trace
 
 from .runtime import Runtime
@@ -39,6 +40,12 @@ class AgentRunState(BaseModel):
 
 def _given_text(state: AgentRunState, handoff: Handoff | None) -> str:
     return state.input
+
+
+def _workflow_name(agent: Agent) -> str:
+    """The agent's name as the name of a workflow and its node, which allow fewer characters."""
+    name = "".join(char if char.isalnum() or char in "_-." else "-" for char in agent.name)
+    return name if any(char.isalnum() for char in name) else "agent"
 
 
 def _not_supported(agent: Agent) -> list[str]:
@@ -99,16 +106,17 @@ async def run_agent(
             # The router built from this name knows no other model.
             node.model = None
 
-    graph = Graph(agent.name, AgentRunState)
-    graph.add_node(node)
-    graph.add_edge(START, agent.name)
-    graph.add_edge(agent.name, END)
+    name = _workflow_name(agent)
+    graph = Graph(name, AgentRunState)
+    graph.add_node(name, node)
+    graph.add_edge(START, name)
+    graph.add_edge(name, END)
 
     runtime = await Runtime.open("sqlite://", model=gateway)
     try:
         runtime.register(graph)
         record = await runtime.run(
-            agent.name,
+            name,
             {"input": input},
             scope=scope or Scope.system(DEFAULT_TENANT),
             budget=budget,
@@ -134,7 +142,7 @@ async def run_agent(
     if record.status is RunStatus.COMPLETED:
         output = (record.result or {}).get("output")
         if agent.output_type is not None and output is not None:
-            output = agent.output_type.model_validate(output)
+            output = load_state(agent.output_type, output)
     else:
         reason = _reason(trace)
     return AgentResult(status=record.status, output=output, reason=reason, run_id=record.run_id, trace=trace)

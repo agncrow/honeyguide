@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from typing import Annotated, Any
 
@@ -555,3 +556,176 @@ async def test_a_resumed_node_sees_dicts_with_their_keys_in_the_same_order(runti
     assert final.result["text"] == (
         '{"alpha": 2, "mid": [{"b": 2, "yy": 1}], "zeta": 1}{"alpha": {"a": 2, "zz": 1}, "zeta": 1}'
     )
+
+
+def one_node(name: str, node: Any) -> Graph[State]:
+    graph = Graph(name, State)
+    graph.add_node("work", node)
+    graph.add_edge(START, "work")
+    graph.add_edge("work", END)
+    return graph
+
+
+async def test_retries_that_wait_are_not_mistaken_for_crashes(
+    runtime: Runtime, fake_clock: FakeClock
+) -> None:
+    """Each wait parks the run, and the call is started again when it wakes. Those starts
+    used to count as worker failures, so the sixth attempt was refused as a crash loop."""
+    attempts = {"n": 0}
+
+    @step(retry=RetryPolicy(max_attempts=9, initial_delay=60, backoff=1.0, jitter=0))
+    async def busy() -> str:
+        attempts["n"] += 1
+        if attempts["n"] < 8:
+            raise TransientError("busy")
+        return "ok"
+
+    async def work(ctx: Context, state: State) -> dict[str, Any]:
+        return {"notes": [await busy(ctx)]}
+
+    runtime.register(one_node("busy", work))
+    record = await runtime.run("busy", {}, scope=SCOPE)
+    for _ in range(7):
+        assert record.status is RunStatus.WAITING
+        fake_clock.advance(61)
+        record = await runtime.drive(record.run_id)
+
+    assert record.status is RunStatus.COMPLETED
+    assert attempts["n"] == 8
+    retries = (await runtime.trace(record.run_id)).events_of("call.retry")
+    assert [event.payload["parked"] for event in retries] == [True] * 7
+
+
+async def test_a_step_that_must_not_be_repeated_can_still_wait_for_its_retry(
+    runtime: Runtime, fake_clock: FakeClock
+) -> None:
+    """Its last attempt ended with an error that allows a retry. Nothing about it is
+    uncertain, but the run was escalated as if its worker had died in the middle."""
+    attempts = {"n": 0}
+
+    @step(idempotent=False, retry=RetryPolicy(max_attempts=3, initial_delay=60, jitter=0))
+    async def charge() -> str:
+        attempts["n"] += 1
+        if attempts["n"] == 1:
+            raise TransientError("refused, try later")
+        return "charged"
+
+    async def work(ctx: Context, state: State) -> dict[str, Any]:
+        return {"notes": [await charge(ctx)]}
+
+    runtime.register(one_node("charge-later", work))
+    parked = await runtime.run("charge-later", {}, scope=SCOPE)
+    assert parked.status is RunStatus.WAITING
+    fake_clock.advance(61)
+
+    crash_at("runtime.after_call_executed")
+    with pytest.raises(SimulatedCrash):
+        await runtime.drive(parked.run_id)
+    escalated = await resume_after_crash(runtime, parked.run_id)
+
+    assert attempts["n"] == 2
+    assert escalated.status is RunStatus.ESCALATED  # this time its worker did die in the middle
+
+
+async def test_an_operator_s_retry_allows_one_more_attempt_only(runtime: Runtime) -> None:
+    """After one retry by an operator, every later crash used to repeat the step unasked."""
+    counter = Counter()
+
+    @step(idempotent=False)
+    async def charge() -> str:
+        counter.hit("charge")
+        return "charged"
+
+    async def work(ctx: Context, state: State) -> dict[str, Any]:
+        return {"notes": [await charge(ctx)]}
+
+    runtime.register(one_node("charge-once", work))
+    record = await runtime.start("charge-once", {}, scope=SCOPE)
+    crash_at("runtime.after_call_executed")
+    with pytest.raises(SimulatedCrash):
+        await runtime.drive(record.run_id)
+    assert (await resume_after_crash(runtime, record.run_id)).status is RunStatus.ESCALATED
+
+    assert await runtime.retry(record.run_id)
+    crash_at("runtime.after_call_executed")
+    with pytest.raises(SimulatedCrash):
+        await runtime.drive(record.run_id)
+    again = await resume_after_crash(runtime, record.run_id)
+
+    assert again.status is RunStatus.ESCALATED
+    assert counter.calls == {"charge": 2}
+
+
+async def test_a_retry_repeats_the_call_that_stopped_the_node_not_one_it_had_handled(
+    runtime: Runtime,
+) -> None:
+    """The node handles the failure of one call, makes another, and then fails by itself. A
+    retry used to repeat the handled call. When that worked now, the node went another way
+    than the journal said, and the run failed with a determinism error."""
+    broken = {"first": True, "node": True}
+    counter = Counter()
+
+    @step(retry=RetryPolicy.none())
+    async def first() -> str:
+        counter.hit("first")
+        if broken["first"]:
+            raise ValueError("no")
+        return "first"
+
+    @step
+    async def second() -> str:
+        counter.hit("second")
+        return "second"
+
+    @step
+    async def third() -> str:
+        return "third"
+
+    async def work(ctx: Context, state: State) -> dict[str, Any]:
+        try:
+            note = await first(ctx)
+        except CallFailedError:
+            note = await second(ctx)
+        if broken["node"]:
+            raise RuntimeError("a bug in the node")
+        return {"notes": [note, await third(ctx)]}
+
+    runtime.register(one_node("handled", work))
+    failed = await runtime.run("handled", {}, scope=SCOPE)
+    assert failed.error is not None and failed.error["message"] == "a bug in the node"
+
+    broken.update(first=False, node=False)
+    assert await runtime.retry(failed.run_id)
+    final = await runtime.drive(failed.run_id)
+
+    assert final.status is RunStatus.COMPLETED
+    assert final.state["notes"] == ["second", "third"]
+    assert counter.calls == {"first": 1, "second": 1}
+
+
+async def test_a_retry_repeats_every_call_that_failed_together(runtime: Runtime) -> None:
+    broken = {"on": True}
+    counter = Counter()
+
+    @step(retry=RetryPolicy.none())
+    async def ask(who: str) -> str:
+        counter.hit(who)
+        await asyncio.sleep(0.02)
+        if broken["on"] and who != "c":
+            raise ValueError(f"{who} is down")
+        return who
+
+    async def work(ctx: Context, state: State) -> dict[str, Any]:
+        return {"notes": list(await asyncio.gather(ask(ctx, "a"), ask(ctx, "b"), ask(ctx, "c")))}
+
+    runtime.register(one_node("together", work))
+    failed = await runtime.run("together", {}, scope=SCOPE)
+    assert failed.status is RunStatus.FAILED
+
+    broken["on"] = False
+    assert await runtime.retry(failed.run_id)
+    final = await runtime.drive(failed.run_id)
+
+    assert final.status is RunStatus.COMPLETED
+    assert final.state["notes"] == ["a", "b", "c"]
+    assert counter.calls == {"a": 2, "b": 2, "c": 1}
