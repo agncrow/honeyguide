@@ -677,6 +677,10 @@ runtime = await Runtime.open(url, settings=RuntimeSettings(lease_seconds=60, hea
 - **Side by side means single calls.** A chain of calls beside another call in one node
   is refused when the node is executed again. Give each chain a node of its own. See
   [Calls side by side](#calls-side-by-side).
+- **Only calls have a limit on restarts.** A call that kills its worker is given up after
+  five times. When the code of a node outside its calls does so, by using up the memory for
+  example, the next worker executes the node again, and dies as well. Cancel such a run, and
+  put the work into a step.
 - **A renamed node starts over.** [Moving a run](#versions) to a version that renames the
   node it waits in executes that node from its first call.
 - **The journal is kept until you prune it.** It is append-only, and only
