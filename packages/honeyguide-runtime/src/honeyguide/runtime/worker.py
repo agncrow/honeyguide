@@ -46,6 +46,8 @@ class _Active:
     lease: Lease
     control: RunControl
     task: asyncio.Task[RunOutcome]
+    let_go: bool = False
+    """The last heartbeat found that the run is no longer leased, though no other worker has it."""
 
 
 class Worker:
@@ -168,6 +170,7 @@ class Worker:
             workflows=self.workflows if self.workflows is not None else self.runtime.registry.workflows(),
             default_max_concurrency=self.default_tenant_concurrency,
             replays=list(self.runtime.replays),
+            at_work=list(self._active),
         )
         self._more_expired = include_expired and len(leases) >= limit
         for lease in leases:
@@ -177,11 +180,13 @@ class Worker:
     def _spawn(self, lease: Lease) -> None:
         control = RunControl()
         task = asyncio.create_task(self._execute(lease, control), name=f"honeyguide-run-{lease.run_id}")
-        self._active[lease.run_id] = _Active(lease=lease, control=control, task=task)
         run_id = lease.run_id
+        entry = self._active[run_id] = _Active(lease=lease, control=control, task=task)
 
         def forget(_task: asyncio.Task[RunOutcome]) -> None:
-            self._active.pop(run_id, None)
+            # A run that parked and was due at once may have been claimed here again by now.
+            if self._active.get(run_id) is entry:
+                del self._active[run_id]
 
         task.add_done_callback(forget)
 
@@ -240,26 +245,41 @@ class Worker:
         # The answer can only speak for the runs that were active before the statement was
         # sent. A run claimed while the statement was in flight can be missing from it even
         # though this worker owns it. The next heartbeat looks at that run.
-        held = {run_id: active.lease.token for run_id, active in self._active.items()}
+        held = dict(self._active)
+        store = self.runtime.store
         try:
-            owned = await self.runtime.store.heartbeat(
+            owned = await store.heartbeat(
                 self.owner, lease_seconds=self.runtime.settings.lease_seconds, run_ids=held
             )
+            missing = [
+                run_id
+                for run_id, active in held.items()
+                if self._executes(active) and owned.get(run_id, (None,))[0] != active.lease.token
+            ]
+            newest = await store.lease_tokens(missing)
         except asyncio.CancelledError:
             raise
         except Exception:
             log.exception("worker %s: heartbeat failed", self.owner)
             return
-        for run_id, token in held.items():
-            active = self._active.get(run_id)
-            if active is None or active.lease.token != token:
-                continue  # it ended, or was claimed again, while the statement was in flight
-            state = owned.get(run_id)
-            if state is None or state[0] != token:
+        for run_id, active in held.items():
+            if not self._executes(active):
+                continue  # it ended, or was claimed again, while the statements were in flight
+            if run_id not in missing:
+                active.let_go = False
+                if owned[run_id][1]:
+                    active.control.cancel_requested = True
+            elif newest.get(run_id) == active.lease.token and not active.let_go:
+                # Nobody has claimed it since, so it has most likely just ended or parked here,
+                # and its task is about to say so. If it is still at work the next time, someone
+                # cancelled it while its lease had run out.
+                active.let_go = True
+            else:
                 log.warning("worker %s: lost the lease on run %s", self.owner, run_id)
                 active.task.cancel()
-            elif state[1]:
-                active.control.cancel_requested = True
+
+    def _executes(self, active: _Active) -> bool:
+        return self._active.get(active.lease.run_id) is active and not active.task.done()
 
     async def _shutdown(self, grace_seconds: float) -> None:
         active = list(self._active.values())

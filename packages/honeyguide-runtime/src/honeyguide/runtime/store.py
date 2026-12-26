@@ -545,6 +545,7 @@ class RunStore:
         default_max_concurrency: int = UNLIMITED_CONCURRENCY,
         include_expired: bool = True,
         replays: Sequence[str] = (),
+        at_work: Collection[str] = (),
     ) -> list[Lease]:
         """Claim up to ``limit`` runnable runs, fairly across tenants.
 
@@ -558,6 +559,9 @@ class RunStore:
 
         A run in the mode ``replay`` is claimed only when it is one of ``replays``, the runs
         whose recording this process holds. Anywhere else its calls would be made for real.
+
+        ``at_work`` are the runs the worker is executing. After an outage longer than a lease
+        they look like the runs of a dead worker, until the next heartbeat renews them.
         """
         if limit <= 0:
             return []
@@ -572,6 +576,11 @@ class RunStore:
         if replays:
             clause, extra = expand_in("rp", list(replays))
             replay_filter = f"AND (r.mode <> 'replay' OR r.run_id IN ({clause}))"
+            params.update(extra)
+        own_filter = ""
+        if include_expired and at_work:
+            clause, extra = expand_in("own", sorted(at_work))
+            own_filter = f"AND (r.status <> 'running' OR r.run_id NOT IN ({clause}))"
             params.update(extra)
         params["unlimited"] = UNLIMITED_CONCURRENCY
         runnable = _RUNNABLE if include_expired else _RUNNABLE_NOT_EXPIRED
@@ -592,6 +601,7 @@ class RunStore:
                   AND (l.paused_until IS NULL OR l.paused_until <= :now)
                   {workflow_filter}
                   {replay_filter}
+                  {own_filter}
             ),
             capped AS (SELECT DISTINCT tenant_id FROM cand WHERE cap < :unlimited),
             running AS (
@@ -708,6 +718,17 @@ class RunStore:
                 params,
             )
         return {row["run_id"]: (int(row["lease_token"]), bool(row["cancel_requested"])) for row in rows}
+
+    async def lease_tokens(self, run_ids: Collection[str]) -> dict[str, int]:
+        """The number of the newest lease on each run. It goes up when a worker claims the run."""
+        if not run_ids:
+            return {}
+        clause, params = expand_in("run", sorted(run_ids))
+        rows = await self.db.fetch_all(
+            f"SELECT run_id, lease_token FROM hg_runs WHERE run_id IN ({clause})",  # noqa: S608
+            params,
+        )
+        return {row["run_id"]: int(row["lease_token"]) for row in rows}
 
     # -- the journal ----------------------------------------------------------------------
 

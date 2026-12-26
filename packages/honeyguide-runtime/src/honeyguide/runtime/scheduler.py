@@ -9,6 +9,7 @@ with ``*``, such as ``*/2``, does not count as restricted, so then *both* must m
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
@@ -116,10 +117,24 @@ class CronExpression:
         raise ConfigurationError("cron expression never fires")
 
 
-def next_fire_time(*, after: float, cron: str | None = None, interval_seconds: float | None = None) -> float:
-    """When a schedule fires next after ``after``."""
+def next_fire_time(
+    *,
+    after: float,
+    cron: str | None = None,
+    interval_seconds: float | None = None,
+    last: float | None = None,
+) -> float:
+    """When a schedule fires next after ``after``.
+
+    An interval counts from ``last``, the time at which the schedule was due before, so that a
+    worker that notices it a moment late does not move the times after it. Without ``last`` it
+    counts from ``after``.
+    """
     if cron is not None:
         return CronExpression.parse(cron).next_after(after)
     if interval_seconds is not None and interval_seconds > 0:
-        return after + interval_seconds
+        if last is None or last > after:
+            return after + interval_seconds
+        upcoming = last + (math.floor((after - last) / interval_seconds) + 1) * interval_seconds
+        return upcoming if upcoming > after else upcoming + interval_seconds
     raise ConfigurationError("a schedule needs either a cron expression or a positive interval")

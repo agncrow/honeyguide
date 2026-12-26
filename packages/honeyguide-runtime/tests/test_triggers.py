@@ -89,6 +89,34 @@ async def test_interval_schedule_fires_once_per_period(rt: Runtime, fake_clock: 
     assert await rt.tick_schedules() == []
 
 
+async def test_an_interval_counts_from_the_time_the_schedule_was_due(
+    rt: Runtime, fake_clock: FakeClock
+) -> None:
+    """A worker looks for due schedules once a second. The next time counted from that look, so an
+    hourly job wandered off by minutes within weeks."""
+    begin = fake_clock.now()
+
+    async def next_time() -> float:
+        return float(await rt.db.fetch_val("SELECT next_fire_at FROM hg_schedules")) - begin
+
+    await rt.schedule("hourly", "refresh", scope=SCOPE, input={"account": "A1"}, every=3600)
+    for hour in range(1, 6):
+        fake_clock.advance(3600.7 - (0.7 if hour > 1 else 0))
+        assert len(await rt.tick_schedules()) == 1
+        assert await next_time() == 3600 * (hour + 1)
+
+    fake_clock.advance(3600 * 7.5)  # no worker for a while: one run now, and the next one on the hour
+    assert len(await rt.tick_schedules()) == 1
+    assert await rt.tick_schedules() == []
+    assert await next_time() == 3600 * 13
+
+    assert next_fire_time(after=100.0, interval_seconds=60, last=100.0) == 160.0
+    assert next_fire_time(after=100.0, interval_seconds=60, last=130.0) == 160.0  # not due yet
+    for after in (0.1 * 3, 0.7, 1e9 + 0.3):  # whatever the rounding, the time is still to come
+        upcoming = next_fire_time(after=after, interval_seconds=0.1, last=0.0)
+        assert after < upcoming <= after + 0.1 + 1e-6
+
+
 async def test_cron_schedule_and_unschedule(rt: Runtime, fake_clock: FakeClock) -> None:
     fake_clock.set(ts("2026-03-01T10:07:00"))
     record = await rt.schedule("quarter", "refresh", scope=SCOPE, cron="*/15 * * * *")

@@ -53,6 +53,14 @@ def docs_page(url: str) -> Path | None:
     return next((page for page in candidates if page.is_file()), None)
 
 
+def test_every_part_carries_its_types() -> None:
+    """PyPI lists the packages as typed. ``honeyguide`` is a namespace, so each part of it needs a
+    marker of its own. Without one a type checker takes everything in the part for ``Any``."""
+    parts = {path.parent for path in ROOT.glob("packages/*/src/honeyguide/*/__init__.py")}
+    assert {part.name for part in parts} >= {"core", "runtime", "server", "cli"}
+    assert [str(part) for part in sorted(parts) if not (part / "py.typed").is_file()] == []
+
+
 def test_every_package_has_a_page() -> None:
     assert {package.name for package in PACKAGES} == {
         "honeyguide",

@@ -10,7 +10,8 @@ from pydantic import BaseModel
 
 from honeyguide.core import END, START, Context, Graph, RunStatus, Scope
 from honeyguide.core.clock import FakeClock
-from honeyguide.runtime import Runtime
+from honeyguide.core.db import Database
+from honeyguide.runtime import Runtime, RuntimeSettings
 from honeyguide.runtime.worker import expired_check_interval
 
 SCOPE = Scope.system("t")
@@ -114,6 +115,148 @@ async def test_a_run_another_worker_took_over_is_stopped_and_left_to_that_worker
     stored = await rt.store.get_run(run.run_id)
     assert stored.record.status is RunStatus.RUNNING
     assert (stored.lease_owner, stored.lease_token) == ("other-worker", taken.token)
+
+
+async def test_a_run_cancelled_while_its_lease_had_run_out_is_stopped(
+    rt: Runtime, gate: asyncio.Event, fake_clock: FakeClock
+) -> None:
+    worker = rt.worker(concurrency=5, run_schedules=False)
+    run = await rt.start("gated", {}, scope=SCOPE)
+    await worker._claim_more()
+    await wait_for_node(rt, run.run_id)
+    (active,) = worker._active.values()
+    fake_clock.advance(rt.settings.lease_seconds + 1)
+    await rt.cancel(run.run_id)  # nobody seems to execute it, so this ends it at once
+    assert (await rt.get(run.run_id)).status is RunStatus.CANCELLED
+
+    await worker._heartbeat()
+    await worker._heartbeat()
+
+    with pytest.raises(asyncio.CancelledError):
+        await asyncio.wait_for(active.task, timeout=5)
+
+
+async def test_a_worker_does_not_claim_a_run_that_it_is_executing(
+    rt: Runtime, gate: asyncio.Event, fake_clock: FakeClock
+) -> None:
+    """After an outage longer than a lease the runs of a worker look like those of a dead one.
+    The worker claimed them again itself, and began each of them a second time."""
+    worker = rt.worker(concurrency=5, run_schedules=False)
+    run = await rt.start("gated", {}, scope=SCOPE)
+    await worker._claim_more()
+    await wait_for_node(rt, run.run_id)
+    (active,) = worker._active.values()
+    fake_clock.advance(rt.settings.lease_seconds + 1)
+
+    assert await worker._claim_more() == 0
+
+    await worker._heartbeat()
+    assert await rt.store.claim("other-worker", limit=1, lease_seconds=30) == []
+    gate.set()
+    await asyncio.wait_for(active.task, timeout=5)
+    record = await rt.get(run.run_id)
+    assert (record.status, record.attempts) == (RunStatus.COMPLETED, 1)
+
+
+def napping(gate: asyncio.Event) -> Graph[State]:
+    async def nap(ctx: Context, state: State) -> dict[str, Any]:
+        await ctx.sleep(60)
+        await gate.wait()
+        return {"n": state.n + 1}
+
+    graph = Graph("napping", State)
+    graph.add_node("nap", nap)
+    graph.add_edge(START, "nap")
+    graph.add_edge("nap", END)
+    return graph
+
+
+@pytest.mark.parametrize(("write", "status"), [("finish", "completed"), ("park", "waiting")])
+async def test_a_run_that_ends_or_parks_during_a_heartbeat_is_not_reported_as_lost(
+    rt: Runtime,
+    gate: asyncio.Event,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    write: str,
+    status: str,
+) -> None:
+    """The run is no longer leased while its task is about to say how it went. The worker warned
+    that it had lost the lease, for up to a third of its runs."""
+    gate.set()
+    rt.register(napping(gate))
+    committed, answered = asyncio.Event(), asyncio.Event()
+    original = getattr(rt.store, write)
+
+    async def slow_answer(*args: Any, **options: Any) -> None:
+        await original(*args, **options)
+        committed.set()
+        await answered.wait()
+
+    monkeypatch.setattr(rt.store, write, slow_answer)
+    worker = rt.worker(run_schedules=False)
+    await rt.start("gated" if write == "finish" else "napping", {}, scope=SCOPE)
+    await worker._claim_more()
+    (active,) = worker._active.values()
+    await asyncio.wait_for(committed.wait(), timeout=5)
+
+    await worker._heartbeat()
+
+    answered.set()
+    assert (await asyncio.wait_for(active.task, timeout=5)).status == status
+    assert "lost the lease" not in caplog.text
+
+
+async def test_a_run_claimed_again_while_its_last_execution_ends_stays_known(
+    rt: Runtime, gate: asyncio.Event, fake_clock: FakeClock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The end of the first execution made the worker forget the second one, which then
+    neither kept its lease nor heard that it was cancelled."""
+    rt.register(napping(gate))
+    worker = rt.worker(run_schedules=False)
+    run = await rt.start("napping", {}, scope=SCOPE)
+    park = rt.store.park
+
+    async def park_and_claim(*args: Any, **options: Any) -> None:
+        await park(*args, **options)
+        fake_clock.advance(61)
+        assert await worker._claim_more() == 1
+
+    monkeypatch.setattr(rt.store, "park", park_and_claim)
+    await worker._claim_more()
+    (first,) = worker._active.values()
+    assert (await asyncio.wait_for(first.task, timeout=5)).status == "waiting"
+
+    assert worker.active_runs == [run.run_id]
+    (second,) = worker._active.values()
+    await rt.cancel(run.run_id)
+    await worker._heartbeat()
+    assert second.control.cancel_requested
+    gate.set()
+    await asyncio.wait_for(second.task, timeout=5)
+    assert worker.active_runs == []
+
+
+async def test_a_run_driven_here_goes_on_when_the_heartbeat_meets_its_park(
+    db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    clock = FakeClock()
+    rt = Runtime(db, clock=clock, settings=RuntimeSettings(heartbeat_seconds=0.01, lease_seconds=30))
+    await rt.migrate()
+    gate = asyncio.Event()
+    gate.set()
+    rt.register(napping(gate))
+    park = rt.store.park
+
+    async def park_and_beat(*args: Any, **options: Any) -> None:
+        await park(*args, **options)
+        clock.advance(61)  # the run is due at once
+        await asyncio.sleep(5)  # until the heartbeat finds that the run is not leased any more
+
+    monkeypatch.setattr(rt.store, "park", park_and_beat)
+
+    record = await asyncio.wait_for(rt.run("napping", {}, scope=SCOPE), timeout=4)
+
+    assert (record.status, record.state) == (RunStatus.COMPLETED, {"n": 1})
 
 
 async def test_a_run_made_in_this_process_is_not_taken_by_a_worker(

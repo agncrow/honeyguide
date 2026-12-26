@@ -718,8 +718,10 @@ class Runtime:
                 break
             outcome = await self._execute(lease, owner)
             lease = None
-            if outcome.status in ("lost", "released"):
+            if outcome.status == "released":
                 break
+            # Also when the lease is "lost": the heartbeat says so of a run that has just parked
+            # here, which can be due at once. A run that another worker has cannot be claimed.
         return await self.get(run_id)
 
     async def run(
@@ -907,7 +909,10 @@ class Runtime:
     async def _fire(self, schedule: ScheduleRecord) -> RunRecord | None:
         """Start the run of a due schedule. ``None`` when another worker took this fire time."""
         upcoming = next_fire_time(
-            after=self.clock.now(), cron=schedule.cron, interval_seconds=schedule.interval_seconds
+            after=self.clock.now(),
+            cron=schedule.cron,
+            interval_seconds=schedule.interval_seconds,
+            last=schedule.next_fire_at,
         )
         problem: HoneyguideError | None = None
         record: RunRecord | None = None
