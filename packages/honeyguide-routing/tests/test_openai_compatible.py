@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
 from typing import Any
 
 import httpx
@@ -15,6 +15,7 @@ from honeyguide.core.llm import (
     EmbeddingRequest,
     Message,
     ModelRequest,
+    ModelResponse,
     TokenUsage,
     ToolCall,
     ToolSpec,
@@ -70,6 +71,22 @@ def provider_for(server: Server, **settings: Any) -> OpenAICompatibleProvider:
 def sse(*events: dict[str, Any] | str) -> httpx.Response:
     lines = [f"data: {event if isinstance(event, str) else json.dumps(event)}\n\n" for event in events]
     return httpx.Response(200, content="".join(lines).encode(), headers={"content-type": "text/event-stream"})
+
+
+def text_piece(text: str, **choice: Any) -> dict[str, Any]:
+    return {"choices": [{"delta": {"content": text}, **choice}]}
+
+
+def call_piece(finish_reason: str | None = None, **call: Any) -> dict[str, Any]:
+    return {"choices": [{"delta": {"tool_calls": [call]}, "finish_reason": finish_reason}]}
+
+
+async def streamed(answer: httpx.Response, **settings: Any) -> tuple[list[str], ModelResponse]:
+    """The pieces of a streamed answer and the response at its end."""
+    deltas = [delta async for delta in provider_for(Server(answer), **settings).stream(MODEL, ASK)]
+    assert deltas[-1].response is not None
+    assert deltas[-1].tool_calls == deltas[-1].response.tool_calls
+    return [delta.content for delta in deltas[:-1]], deltas[-1].response
 
 
 # -- requests ----------------------------------------------------------------------------------
@@ -412,6 +429,143 @@ async def test_streamed_tool_calls_are_put_together_from_their_fragments() -> No
         ToolCall(id="call_b", name="note", arguments={}),
     ]
     assert deltas[0].tool_calls == final.tool_calls
+
+
+class InParts(httpx.AsyncByteStream):
+    """A body that arrives a few bytes at a time, cut anywhere."""
+
+    def __init__(self, body: bytes, size: int) -> None:
+        self.body, self.size = body, size
+
+    async def __aiter__(self) -> AsyncIterator[bytes]:
+        for start in range(0, len(self.body), self.size):
+            yield self.body[start : start + self.size]
+
+
+@pytest.mark.parametrize("line_end", ["\n", "\r\n", "\r"], ids=["lf", "crlf", "cr"])
+@pytest.mark.parametrize("size", [1, 7, 10_000])
+async def test_characters_that_look_like_line_ends_do_not_cut_a_piece_in_two(
+    line_end: str, size: int
+) -> None:
+    """JSON allows U+2028, U+2029 and U+0085 in a string. The piece that held one was lost without a word."""
+    pieces = ["Terms:\u2028", "30 days\u2029net\u0085", " \N{EURO SIGN}40 \N{WHITE HEAVY CHECK MARK}"]
+    events = [json.dumps(text_piece(text), ensure_ascii=False) for text in pieces]
+    events += [json.dumps({"choices": [{"delta": {}, "finish_reason": "stop"}]}), "[DONE]"]
+    body = "".join(f": keep-alive{line_end * 2}data: {event}{line_end * 2}" for event in events)
+    got, response = await streamed(httpx.Response(200, stream=InParts(body.encode(), size)))
+    assert got == pieces
+    assert response.content == "".join(pieces)
+
+
+async def test_the_halves_of_an_emoji_in_two_pieces_become_one() -> None:
+    halves = sse(
+        text_piece("Paid \ud83d"), text_piece("\udc4d."), text_piece(" \ud83d", finish_reason="stop")
+    )
+    got, response = await streamed(halves)
+    assert got == ["Paid ", "\N{THUMBS UP SIGN}.", " ", "\ufffd"]
+    assert response.content == "Paid \N{THUMBS UP SIGN}. \ufffd"
+    answer = httpx.Response(200, content=json.dumps(completion("Paid \ud83d")).encode())
+    whole = await provider_for(Server(answer)).complete(MODEL, ASK)
+    assert whole.content == "Paid \ufffd"
+
+
+async def test_a_stream_that_stops_half_way_is_not_a_whole_answer() -> None:
+    cut = Server(sse(text_piece("The invoice is ")))
+    seen: list[str] = []
+    with pytest.raises(TransientError, match="closed the stream before the answer was complete"):
+        async for delta in provider_for(cut).stream(MODEL, ASK):
+            seen.append(delta.content)
+    assert seen == ["The invoice is "]
+    with pytest.raises(TransientError, match="closed the stream"):
+        await streamed(httpx.Response(200, content=b""))
+    # Either sign of the end is enough: not every server sends both.
+    assert (await streamed(sse(text_piece("Paid.", finish_reason="stop"))))[1].content == "Paid."
+    assert (await streamed(sse(text_piece("Paid."), "[DONE]")))[1].finish_reason == "stop"
+
+
+BOTH = [
+    ToolCall(id="a", name="lookup", arguments={"id": 1}),
+    ToolCall(id="b", name="lookup", arguments={"id": 2}),
+]
+
+
+@pytest.mark.parametrize("index", [{"index": 0}, {"index": None}, {}], ids=["zero", "null", "missing"])
+async def test_parallel_calls_that_share_an_index_stay_apart(index: dict[str, Any]) -> None:
+    """Gemini streams its parallel calls this way. They were merged into one call that no tool understood."""
+    _, response = await streamed(
+        sse(
+            call_piece(**index, id="a", function={"name": "lookup", "arguments": '{"id": 1}'}),
+            call_piece(**index, id="b", function={"name": "lookup", "arguments": '{"id": 2}'}),
+            call_piece("tool_calls", **index, id="c", function={"name": "today", "arguments": "{}"}),
+        )
+    )
+    assert response.tool_calls == [*BOTH, ToolCall(id="c", name="today", arguments={})]
+
+    no_ids = [
+        call_piece(**index, id="", function={"name": "lookup", "arguments": '{"id": 1}'}),
+        call_piece("tool_calls", **index, function={"name": "note", "arguments": '{"id": 2}'}),
+    ]
+    _, response = await streamed(sse(*no_ids))
+    assert [(call.id, call.name, call.arguments) for call in response.tool_calls] == [
+        ("call_0", "lookup", {"id": 1}),
+        ("call_1", "note", {"id": 2}),
+    ]
+
+
+async def test_a_call_whose_name_or_id_changes_from_fragment_to_fragment_is_still_one_call() -> None:
+    repeated = sse(
+        call_piece(index=0, id="a", function={"name": "lookup", "arguments": ""}),
+        call_piece(index=0, id="other", function={"name": "lookup", "arguments": '{"id"'}),
+        call_piece(index=0, id="another", function={"name": "lookup", "arguments": ": 1}"}),
+        call_piece(index=1, id="b", function={"name": "lookup", "arguments": '{"id": 2'}),
+        call_piece(index=1, id="b", function={"name": "lookup", "arguments": "}"}),
+        call_piece("tool_calls", index=1, id="b", function={"name": "lookup", "arguments": ""}),
+    )
+    assert (await streamed(repeated))[1].tool_calls == BOTH
+    in_pieces = sse(
+        call_piece(index=0, id="a", function={"name": "look"}),
+        call_piece(index=0, function={"name": "up", "arguments": '{"id": 1}'}),
+        call_piece("tool_calls", index=0, function={"arguments": None}),
+    )
+    assert (await streamed(in_pieces))[1].tool_calls == BOTH[:1]
+
+
+async def test_the_tool_calls_of_an_answer_that_was_cut_off_are_not_passed_on() -> None:
+    """Half of the arguments can look like all of them."""
+    calls = [
+        {"id": "a", "type": "function", "function": {"name": "lookup", "arguments": '{"id": 1}'}},
+        {"id": "b", "type": "function", "function": {"name": "refund", "arguments": '{"amount": 1'}},
+    ]
+    cut = completion("Let me see.", tool_calls=calls, finish_reason="length")
+    whole = await provider_for(Server(cut)).complete(MODEL, ASK)
+    _, in_pieces = await streamed(
+        sse(
+            text_piece("Let me see."),
+            *(call_piece(index=number, **call) for number, call in enumerate(calls)),
+            {"choices": [{"delta": {}, "finish_reason": "length"}]},
+        )
+    )
+    for response in (whole, in_pieces):
+        assert (response.content, response.tool_calls) == ("Let me see.", [])
+        assert (response.finish_reason, response.native) == ("length", None)
+
+
+async def test_a_refusal_is_a_refusal_and_not_an_empty_answer() -> None:
+    """OpenAI declines a structured request in a field of its own, with the content left empty."""
+    declined = completion(None)
+    declined["choices"][0]["message"]["refusal"] = "I cannot help with that."
+    whole = await provider_for(Server(declined)).complete(MODEL, ASK)
+    pieces, in_pieces = await streamed(
+        sse(
+            {"choices": [{"delta": {"role": "assistant", "content": None, "refusal": ""}}]},
+            {"choices": [{"delta": {"refusal": "I cannot "}}]},
+            {"choices": [{"delta": {"refusal": "help with that."}, "finish_reason": "stop"}]},
+        )
+    )
+    assert pieces == ["I cannot ", "help with that."]
+    for response in (whole, in_pieces):
+        assert response.finish_reason == "content_filter"
+        assert response.content == "I cannot help with that."
 
 
 SIGNED = {"google": {"thought_signature": "sig-A"}}

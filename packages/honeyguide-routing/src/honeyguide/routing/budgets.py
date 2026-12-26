@@ -61,11 +61,23 @@ class _Buckets:
 
 
 class InMemorySpendLedger:
-    """Keeps spending in memory. For one process, and for tests."""
+    """Keeps spending in memory. For one process, and for tests.
 
-    def __init__(self, bucket_seconds: float = 60.0) -> None:
+    What is older than ``keep_seconds`` (31 days by default) is dropped, unless a longer
+    period has been asked for: a limit with a longer window keeps what it needs.
+    """
+
+    def __init__(self, bucket_seconds: float = 60.0, *, keep_seconds: float = 31 * 86_400.0) -> None:
         self._buckets = _Buckets(bucket_seconds)
         self._rows: dict[tuple[str, str, str, float], list[float]] = defaultdict(lambda: [0.0, 0.0, 0.0])
+        self._keep = keep_seconds
+        self._newest = -math.inf
+        self._pruned = -math.inf
+
+    def _asked_since(self, since: float) -> float:
+        if self._newest > -math.inf:
+            self._keep = max(self._keep, self._newest - since + self._buckets.seconds)
+        return self._buckets.of(since)
 
     async def record(
         self, *, tenant_id: str, workflow: str, model: str, cost_usd: float, tokens: int, at: float
@@ -74,9 +86,15 @@ class InMemorySpendLedger:
         row[0] += cost_usd
         row[1] += tokens
         row[2] += 1
+        self._newest = max(self._newest, at)
+        if self._newest - self._pruned > max(3_600.0, self._buckets.seconds):
+            self._pruned = self._newest
+            oldest = self._newest - self._keep
+            for key in [key for key in self._rows if key[3] < oldest]:
+                del self._rows[key]
 
     async def spent(self, *, tenant_id: str, since: float, workflow: str | None = None) -> Spend:
-        first = self._buckets.of(since)
+        first = self._asked_since(since)
         cost = tokens = calls = 0.0
         for (tenant, flow, _model, bucket), row in self._rows.items():
             if tenant == tenant_id and bucket >= first and (workflow is None or flow == workflow):
@@ -86,7 +104,7 @@ class InMemorySpendLedger:
         return Spend(cost_usd=cost, tokens=int(tokens), calls=int(calls))
 
     async def by_model(self, *, tenant_id: str, since: float) -> dict[str, Spend]:
-        first = self._buckets.of(since)
+        first = self._asked_since(since)
         totals: dict[str, list[float]] = defaultdict(lambda: [0.0, 0.0, 0.0])
         for (tenant, _flow, model, bucket), row in self._rows.items():
             if tenant == tenant_id and bucket >= first:

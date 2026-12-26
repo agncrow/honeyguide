@@ -39,6 +39,7 @@ from honeyguide.core.llm import (
 )
 from honeyguide.core.scope import Scope
 
+from ._lines import read_lines
 from .errors import (
     AllModelsFailedError,
     CallOverBudgetError,
@@ -244,7 +245,7 @@ class RemoteGateway:
                     raise self._error(response)
                 event = "message"
                 data: list[str] = []
-                async for line in response.aiter_lines():
+                async for line in read_lines(response):
                     if line.startswith("event:"):
                         event = line[6:].strip()
                     elif line.startswith("data:"):
@@ -300,7 +301,10 @@ class RemoteGateway:
             raise TransientError(f"could not reach the gateway at {self.url}: {exc}") from exc
         if response.status_code != 200:
             raise self._error(response)
-        result = response.json()
+        try:
+            result = response.json()
+        except ValueError:
+            result = None
         if not isinstance(result, dict):
             raise TransientError("the gateway sent a health report that is not a JSON object")
         return result

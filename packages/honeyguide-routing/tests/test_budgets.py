@@ -76,6 +76,27 @@ async def test_a_window_only_counts_what_happened_since(make_ledger: Callable[..
     assert (await ledger.spent(tenant_id="acme", since=100.0)).calls == 2
 
 
+async def test_the_ledger_in_memory_does_not_grow_for_ever() -> None:
+    day = 86_400.0
+    ledger = InMemorySpendLedger(keep_seconds=2 * day)
+
+    async def spend(first: int, last: int) -> None:
+        for hour in range(first * 24, last * 24):
+            await ledger.record(
+                tenant_id="acme", workflow="", model="small", cost_usd=1.0, tokens=1, at=hour * 3_600.0
+            )
+
+    await spend(0, 10)
+    assert len(ledger._rows) <= 2 * 24 + 2
+    assert (await ledger.spent(tenant_id="acme", since=8 * day)).calls == 48
+    # A longer window keeps what it needs from the first time it is asked for.
+    assert (await ledger.spent(tenant_id="acme", since=5 * day)).calls < 5 * 24
+    await spend(10, 20)
+    assert (await ledger.spent(tenant_id="acme", since=15 * day)).calls == 5 * 24
+    assert (await ledger.by_model(tenant_id="acme", since=15 * day))["small"].calls == 5 * 24
+    assert len(ledger._rows) <= 5 * 24 + 2
+
+
 async def test_calls_in_the_same_bucket_share_one_row(routing_db: Database) -> None:
     ledger = DbSpendLedger(routing_db, bucket_seconds=60.0)
     for at in (0.0, 10.0, 59.0, 61.0):

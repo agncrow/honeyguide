@@ -210,18 +210,18 @@ class SemanticCache:
     async def get(self, *, scope: Scope, group: str, text: str, now: float) -> ModelResponse | None:
         """The stored answer whose wording is closest to ``text``, if it is close enough."""
         key = self._key(scope, group)
-        entries = self._groups.get(key)
+        # A list of its own: other calls add, expire and clear entries while this one waits.
+        entries = [entry for entry in self._groups.get(key, ()) if entry[1] > now]
         if not entries:
+            self._groups.pop(key, None)
             return None
-        entries[:] = [entry for entry in entries if entry[1] > now]
-        if not entries:
-            del self._groups[key]
-            return None
+        self._groups[key][:] = entries
         vector = (await self._embedder.embed([text], scope=scope))[0]
         best = max(entries, key=lambda entry: _cosine(vector, entry[0]))
         if _cosine(vector, best[0]) < self.threshold:
             return None
-        self._groups.move_to_end(key)
+        if key in self._groups:
+            self._groups.move_to_end(key)
         return best[2]
 
     async def put(

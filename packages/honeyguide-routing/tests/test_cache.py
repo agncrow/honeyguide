@@ -251,6 +251,30 @@ async def test_semantic_entries_expire_and_groups_are_bounded() -> None:
     assert await cache.clear() == 0
 
 
+@pytest.mark.parametrize("meanwhile", ["expired", "cleared", "replaced"])
+async def test_a_group_can_change_while_a_wording_is_embedded(meanwhile: str) -> None:
+    """Another call expired the last entry in that time, and this one failed on the empty group."""
+    embedder = WordEmbedder()
+    cache = SemanticCache(embedder, threshold=0.9, max_groups=1)
+    answer = ModelResponse(content="30 days")
+    await cache.put(scope=SCOPE, group="g", text="refund", response=answer, expires_at=10.0)
+
+    class Interrupted(WordEmbedder):
+        async def embed(self, texts: Sequence[str], *, scope: Scope) -> list[list[float]]:
+            cache._embedder = embedder
+            if meanwhile == "expired":
+                assert await cache.get(scope=SCOPE, group="g", text="refund", now=10.0) is None
+            elif meanwhile == "cleared":
+                assert await cache.clear() == 1
+            else:
+                await cache.put(scope=SCOPE, group="h", text="x", response=answer, expires_at=10.0)
+            return await super().embed(texts, scope=scope)
+
+    cache._embedder = Interrupted()
+    assert await cache.get(scope=SCOPE, group="g", text="refund", now=9.9) == answer
+    assert await cache.get(scope=SCOPE, group="g", text="refund", now=10.0) is None
+
+
 def test_a_threshold_must_be_a_similarity() -> None:
     with pytest.raises(ValueError, match="between 0 and 1"):
         SemanticCache(WordEmbedder(), threshold=0)

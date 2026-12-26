@@ -18,10 +18,11 @@ The service believes the ``scope`` a caller sends. Give keys only to your own wo
 
 from __future__ import annotations
 
+import asyncio
 import hmac
 import json
 import logging
-from collections.abc import Awaitable, Callable, Collection, MutableMapping
+from collections.abc import Awaitable, Callable, Collection, Coroutine, MutableMapping
 from typing import Any
 
 from pydantic import ValidationError
@@ -119,7 +120,7 @@ class GatewayApp:
                 break
         try:
             body = json.loads(b"".join(chunks) or b"null")
-        except ValueError as exc:
+        except (ValueError, RecursionError) as exc:
             raise _HttpError(400, "invalid_request", "the body is not JSON") from exc
         if not isinstance(body, dict) or "request" not in body or "scope" not in body:
             raise _HttpError(400, "invalid_request", "the body needs 'request' and 'scope'")
@@ -167,6 +168,37 @@ class GatewayApp:
         if not self._authorised(scope):
             raise _HttpError(401, "unauthorized", "a valid bearer token is required")
         body = await self._read(receive)
+        await self._while_connected(receive, self._answer(path, body, send))
+
+    @staticmethod
+    async def _while_connected(receive: _Receive, answer: Coroutine[Any, Any, None]) -> None:
+        """Run ``answer``, and cancel it when the caller hangs up.
+
+        A worker closes the connection when it gives up on a call: the run was cancelled, or
+        the step timed out. Without this the model would go on writing an answer that is paid
+        for and that nobody reads.
+        """
+
+        async def hung_up() -> bool:
+            try:
+                # The body has been read. All that can still come is the end of the connection.
+                return bool((await receive())["type"] == "http.disconnect")
+            except Exception:
+                return False
+
+        work, listener = asyncio.ensure_future(answer), asyncio.ensure_future(hung_up())
+        try:
+            await asyncio.wait({work, listener}, return_when=asyncio.FIRST_COMPLETED)
+            if not work.done() and not listener.result():
+                await asyncio.wait({work})
+        finally:
+            work.cancel()
+            listener.cancel()
+            await asyncio.wait({work, listener})
+        if not work.cancelled():
+            work.result()
+
+    async def _answer(self, path: str, body: dict[str, Any], send: _Send) -> None:
         if path == "/v1/embed":
             request, caller, context = self._parse(body, EmbeddingRequest)
             try:
@@ -237,7 +269,9 @@ class GatewayApp:
             delta = first
             try:
                 while True:
-                    await event(delta.model_dump_json(exclude_defaults=True))
+                    # As ASCII: some clients take characters such as U+2028 for the end of a line.
+                    piece = delta.model_dump(mode="json", exclude_defaults=True)
+                    await event(json.dumps(piece, separators=(",", ":")))
                     try:
                         delta = await anext(iterator)
                     except StopAsyncIteration:

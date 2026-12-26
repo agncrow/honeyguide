@@ -8,7 +8,8 @@ from __future__ import annotations
 
 import json
 import os
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncIterator, Mapping, Sequence
+from dataclasses import dataclass, field
 from typing import Any, Literal
 
 import httpx
@@ -25,6 +26,7 @@ from honeyguide.core.llm import (
     ToolCall,
 )
 
+from .._lines import read_lines
 from ..catalog import ModelSpec
 from ..errors import ProviderAccessError
 from .base import BaseProvider, schema_instruction
@@ -32,10 +34,10 @@ from .base import BaseProvider, schema_instruction
 __all__ = ["GEMINI_BASE_URL", "OpenAICompatibleProvider"]
 
 NATIVE_FORMAT = "openai.chat"
+"""The ``format`` of the native turns this adapter writes into ``ModelResponse.native``."""
 
 GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai"
 """Where Gemini takes requests in the OpenAI format."""
-"""The ``format`` of the native turns this adapter writes into ``ModelResponse.native``."""
 
 # The fields of a tool call that the adapter reads itself. A server may add others, such
 # as a reasoning signature it needs back on the next turn.
@@ -88,6 +90,53 @@ def _arguments(raw: Any) -> dict[str, Any]:
     except (TypeError, ValueError):
         return {"_unparsed": str(raw)}
     return value if isinstance(value, dict) else {"_unparsed": str(raw)}
+
+
+def _joined(text: str) -> str:
+    """``text`` with the two halves of a character put together, and a half that is alone replaced.
+
+    JSON can carry half of an emoji, and a server that cuts its text into pieces may send
+    the halves in two of them.
+    """
+    if text.isascii():
+        return text
+    return text.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "replace")
+
+
+@dataclass
+class _StreamedCall:
+    """A tool call that arrives in fragments."""
+
+    index: int
+    id: str = ""
+    name: str = ""
+    arguments: str = ""
+    extra: dict[str, Any] = field(default_factory=dict)
+
+    def is_followed_by(self, call: Mapping[str, Any]) -> bool:
+        """Whether ``call``, a fragment with the same index, starts another call.
+
+        Some servers give every parallel call the index 0, or none. The next call then has a
+        name, and another id. Other servers repeat the name in every fragment, or make up an
+        id for each, so with the same name it is another call only when this one is complete.
+        """
+        function = call.get("function") or {}
+        name, identifier = function.get("name"), call.get("id")
+        if not name or not self.name or (self.id and identifier == self.id):
+            return False
+        if name != self.name and self.id and identifier:
+            return True
+        complete = bool(self.arguments) and "_unparsed" not in _arguments(self.arguments)
+        return complete and bool(identifier or function.get("arguments"))
+
+    def add(self, call: Mapping[str, Any]) -> None:
+        function = call.get("function") or {}
+        self.id = self.id or str(call.get("id") or "")
+        name = str(function.get("name") or "")
+        if name != self.name:  # some servers repeat the name in every fragment
+            self.name += name
+        self.arguments += str(function.get("arguments") or "")
+        self.extra.update(_extra_fields(call))
 
 
 class OpenAICompatibleProvider(BaseProvider):
@@ -314,8 +363,7 @@ class OpenAICompatibleProvider(BaseProvider):
             raise TransientError(f"provider {self.name!r} returned a response with no choices")
         choice = data["choices"][0]
         message = choice.get("message") or {}
-        calls: list[ToolCall] = []
-        extras: dict[str, dict[str, Any]] = {}
+        calls: list[tuple[ToolCall, Mapping[str, Any]]] = []
         for index, call in enumerate(message.get("tool_calls") or []):
             if not isinstance(call, dict):
                 continue
@@ -325,13 +373,7 @@ class OpenAICompatibleProvider(BaseProvider):
                 name=str(function.get("name") or ""),
                 arguments=_arguments(function.get("arguments")),
             )
-            calls.append(tool_call)
-            extra = _extra_fields(call)
-            if extra:
-                extras[tool_call.id] = extra
-        finish = _FINISH_REASONS.get(str(choice.get("finish_reason") or "stop"), "stop")
-        if calls and finish == "stop":
-            finish = "tool_calls"
+            calls.append((tool_call, _extra_fields(call)))
         content = message.get("content")
         if isinstance(content, list):
             # Some servers answer with a list of parts instead of one string.
@@ -340,26 +382,56 @@ class OpenAICompatibleProvider(BaseProvider):
                 for part in content
                 if isinstance(part, dict) and part.get("type") == "text"
             )
-        return ModelResponse(
-            content=content if isinstance(content, str) else "",
-            tool_calls=calls,
-            finish_reason=finish,
+        refusal = message.get("refusal")
+        refused = isinstance(refusal, str) and bool(refusal) and not content
+        if refused:
+            content = refusal
+        return self._assembled(
+            model,
+            _joined(content) if isinstance(content, str) else "",
+            calls,
+            finish_reason=choice.get("finish_reason"),
+            refused=refused,
             usage=self._usage(data.get("usage")),
-            model=model.id,
-            provider=self.name,
-            native=self._native(model, extras),
         )
 
-    def _native(self, model: ModelSpec, extras: Mapping[str, dict[str, Any]]) -> dict[str, Any] | None:
-        """The native turn of an answer whose tool calls carry fields of the server's own."""
-        if not extras:
-            return None
-        return {
+    def _assembled(
+        self,
+        model: ModelSpec,
+        content: str,
+        calls: Sequence[tuple[ToolCall, Mapping[str, Any]]],
+        *,
+        finish_reason: Any,
+        refused: bool,
+        usage: TokenUsage,
+    ) -> ModelResponse:
+        """The answer, from the text and the tool calls, each with the fields the server added to it."""
+        finish = _FINISH_REASONS.get(str(finish_reason or "stop"), "stop")
+        if refused and finish == "stop":
+            # The model declined, in its own words and not in the schema it was given.
+            finish = "content_filter"
+        if finish == "length":
+            # The answer was cut off, and the last tool call with it. What is left of the
+            # arguments can look like all of them. None of the calls is passed on.
+            calls = []
+        if calls and finish == "stop":
+            finish = "tool_calls"
+        extras = {call.id: dict(extra) for call, extra in calls if extra}
+        native = {
             "format": NATIVE_FORMAT,
             "provider": self.name,
             "model": model.name_at_provider,
-            "tool_calls": dict(extras),
+            "tool_calls": extras,
         }
+        return ModelResponse(
+            content=content,
+            tool_calls=[call for call, _ in calls],
+            finish_reason=finish,
+            usage=usage,
+            model=model.id,
+            provider=self.name,
+            native=native if extras else None,
+        )
 
     async def _post(self, path: str, body: dict[str, Any]) -> httpx.Response:
         try:
@@ -389,9 +461,11 @@ class OpenAICompatibleProvider(BaseProvider):
     async def stream(self, model: ModelSpec, request: ModelRequest) -> AsyncIterator[ModelDelta]:
         body = self._body(model, request, stream=True)
         content: list[str] = []
-        calls: dict[int, dict[str, str]] = {}
-        call_extras: dict[int, dict[str, Any]] = {}
-        finish = "stop"
+        half = ""
+        """The first half of a character whose second half is in the next piece."""
+        calls: list[_StreamedCall] = []
+        finish_reason: Any = None
+        ended = refused = False
         usage = TokenUsage()
         try:
             async with self._client.stream(
@@ -400,11 +474,12 @@ class OpenAICompatibleProvider(BaseProvider):
                 if response.status_code >= 400:
                     await response.aread()
                     self._raise_for_status(response)
-                async for line in response.aiter_lines():
+                async for line in read_lines(response):
                     if not line.startswith("data:"):
                         continue
                     data = line[5:].strip()
                     if data == "[DONE]":
+                        ended = True
                         break
                     try:
                         chunk = json.loads(data)
@@ -422,48 +497,51 @@ class OpenAICompatibleProvider(BaseProvider):
                     for choice in chunk.get("choices") or []:
                         delta = choice.get("delta") or {}
                         text = delta.get("content")
+                        if not text and delta.get("refusal"):
+                            text, refused = delta["refusal"], True
+                        if isinstance(text, str) and text:
+                            text = half + text
+                            half = text[-1] if "\ud800" <= text[-1] <= "\udbff" else ""
+                            text = _joined(text[: len(text) - len(half)])
                         if isinstance(text, str) and text:
                             content.append(text)
                             yield ModelDelta(content=text)
                         for position, call in enumerate(delta.get("tool_calls") or []):
                             if not isinstance(call, dict):
                                 continue
-                            index = int(call.get("index", position))
-                            slot = calls.setdefault(index, {"id": "", "name": "", "arguments": ""})
-                            function = call.get("function") or {}
-                            slot["id"] = str(call.get("id") or slot["id"])
-                            slot["name"] += str(function.get("name") or "")
-                            slot["arguments"] += str(function.get("arguments") or "")
-                            extra = _extra_fields(call)
-                            if extra:
-                                call_extras.setdefault(index, {}).update(extra)
-                        if choice.get("finish_reason"):
-                            finish = _FINISH_REASONS.get(str(choice["finish_reason"]), "stop")
+                            index = position if call.get("index") is None else int(call["index"])
+                            current = next((known for known in reversed(calls) if known.index == index), None)
+                            if current is None or current.is_followed_by(call):
+                                current = _StreamedCall(index)
+                                calls.append(current)
+                            current.add(call)
+                        finish_reason = choice.get("finish_reason") or finish_reason
         except httpx.TimeoutException as exc:
             raise TimeoutError(f"provider {self.name!r} did not answer in time") from exc
         except httpx.TransportError as exc:
             raise TransientError(f"provider {self.name!r} is unreachable: {type(exc).__name__}") from exc
-        tool_calls: list[ToolCall] = []
-        extras: dict[str, dict[str, Any]] = {}
-        for index, slot in sorted(calls.items()):
-            tool_call = ToolCall(
-                id=slot["id"] or f"call_{index}", name=slot["name"], arguments=_arguments(slot["arguments"])
-            )
-            tool_calls.append(tool_call)
-            if index in call_extras:
-                extras[tool_call.id] = call_extras[index]
-        if tool_calls and finish == "stop":
-            finish = "tool_calls"
-        final = ModelResponse(
-            content="".join(content),
-            tool_calls=tool_calls,
-            finish_reason=finish,
+        if finish_reason is None and not ended:
+            raise TransientError(f"provider {self.name!r} closed the stream before the answer was complete")
+        if half:
+            content.append(_joined(half))
+            yield ModelDelta(content=content[-1])
+        final = self._assembled(
+            model,
+            "".join(content),
+            [
+                (
+                    ToolCall(
+                        id=call.id or f"call_{number}", name=call.name, arguments=_arguments(call.arguments)
+                    ),
+                    call.extra,
+                )
+                for number, call in enumerate(sorted(calls, key=lambda call: call.index))
+            ],
+            finish_reason=finish_reason,
+            refused=refused,
             usage=usage,
-            model=model.id,
-            provider=self.name,
-            native=self._native(model, extras),
         )
-        yield ModelDelta(done=True, response=final, tool_calls=tool_calls)
+        yield ModelDelta(done=True, response=final, tool_calls=list(final.tool_calls))
 
     async def embed(self, model: ModelSpec, request: EmbeddingRequest) -> EmbeddingResponse:
         body: dict[str, Any] = {"model": model.name_at_provider, "input": list(request.inputs)}
@@ -474,7 +552,7 @@ class OpenAICompatibleProvider(BaseProvider):
         rows = data.get("data") if isinstance(data, dict) else None
         if not isinstance(rows, list):
             raise TransientError(f"provider {self.name!r} returned no embeddings")
-        ordered = sorted(rows, key=lambda row: int(row.get("index", 0)))
+        ordered = sorted(rows, key=lambda row: int(row.get("index") or 0))
         vectors = [[float(value) for value in row.get("embedding") or []] for row in ordered]
         usage = data.get("usage") if isinstance(data.get("usage"), dict) else {}
         return EmbeddingResponse(

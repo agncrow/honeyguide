@@ -1138,6 +1138,8 @@ What to know before you run it:
   the public network.
 - **The pin of a run travels with the call**, so a run stays on its model through the
   service as well.
+- **A caller that closes the connection stops its call.** When a run is cancelled or a
+  step times out, the model does not go on writing an answer that nobody reads.
 - **The service is written in Python.** A gateway service in Go, for deployments with
   many workers, is planned and is not available.
 

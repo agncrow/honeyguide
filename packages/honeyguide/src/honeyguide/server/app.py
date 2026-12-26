@@ -659,13 +659,14 @@ class ApiApp:
             events = await self.runtime.store.load_events(run_id, after_seq=cursor, limit=500)
             for event in events:
                 cursor = event.seq
-                data = json.dumps(event.model_dump(mode="json"), ensure_ascii=False)
+                # As ASCII: some clients take characters such as U+2028 for the end of a line.
+                data = json.dumps(event.model_dump(mode="json"))
                 await chunk(f"id: {event.seq}\nevent: {event.type}\ndata: {data}\n\n")
             if events:
                 quiet_since = loop.time()
                 continue
             if record.status.terminal:
-                data = json.dumps(to_jsonable(_run(record)), ensure_ascii=False)
+                data = json.dumps(to_jsonable(_run(record)))
                 await chunk(f"event: end\ndata: {data}\n\n")
                 return
             if loop.time() - quiet_since >= self._heartbeat:

@@ -268,6 +268,21 @@ async def test_a_last_event_id_that_is_not_one_of_ours_is_ignored(
         assert sse(answer.text) == whole
 
 
+async def test_characters_that_look_like_line_ends_do_not_cut_an_event_in_two(
+    app: App, client: httpx.AsyncClient
+) -> None:
+    """Python's splitlines, and httpx with it, ends a line at U+2028, U+2029 and U+0085."""
+    odd = "L-1001\u2028\u2029\u0085"
+    run = await start(client, odd)
+    await app.runtime.drain()
+    headers = {"accept": "text/event-stream"}
+    async with client.stream("GET", f"/v1/runs/{run['run_id']}/events", headers=headers) as stream:
+        lines = [line async for line in stream.aiter_lines() if line.startswith("data: ")]
+    events = [json.loads(line.removeprefix("data: ")) for line in lines]
+    assert events[0]["type"] == "run.created"
+    assert odd in json.dumps(events, ensure_ascii=False)
+
+
 async def test_a_runs_events_come_as_json_and_as_a_stream(app: App, client: httpx.AsyncClient) -> None:
     run = await start(client, "L-1001")
     run_id = run["run_id"]

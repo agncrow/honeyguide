@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from collections.abc import AsyncIterator
 from typing import Any
@@ -328,6 +329,73 @@ async def test_health_gives_details_only_to_callers_with_a_key() -> None:
     assert await connect(Recorder()).health() == {"status": "ok"}
 
 
+@pytest.mark.parametrize("path", ["/v1/complete", "/v1/stream", "/v1/embed"])
+async def test_a_caller_that_hangs_up_stops_the_model(path: str) -> None:
+    """The model went on writing an answer that was paid for and that nobody read."""
+    started, stopped = asyncio.Event(), asyncio.Event()
+
+    class Slow(Recorder):
+        async def _work(self) -> None:
+            started.set()
+            try:
+                await asyncio.Event().wait()
+            finally:
+                stopped.set()
+
+        async def complete(self, *args: Any, **kwargs: Any) -> ModelResponse:
+            await self._work()
+            return ModelResponse()
+
+        async def stream(self, *args: Any, **kwargs: Any) -> AsyncIterator[ModelDelta]:
+            yield ModelDelta(content="Yes")
+            await self._work()
+
+        async def embed(self, *args: Any, **kwargs: Any) -> EmbeddingResponse:
+            await self._work()
+            return EmbeddingResponse(vectors=[])
+
+    hung_up = asyncio.Event()
+    request = EmbeddingRequest(inputs=["x"]) if path == "/v1/embed" else ASK
+    messages = [{"type": "http.request", "body": json.dumps(body(request)).encode(), "more_body": False}]
+
+    async def receive() -> dict[str, Any]:
+        if messages:
+            return messages.pop()
+        await hung_up.wait()
+        return {"type": "http.disconnect"}
+
+    sent: list[Any] = []
+
+    async def send(message: Any) -> None:
+        sent.append(message)
+
+    app = gateway_app(Slow(), allow_anonymous=True)
+    scope = {"type": "http", "method": "POST", "path": path, "headers": []}
+    call = asyncio.create_task(app(scope, receive, send))
+    async with asyncio.timeout(5):
+        await started.wait()
+        hung_up.set()
+        await call
+        await stopped.wait()
+    assert not any(message.get("more_body") is False for message in sent)
+
+
+async def test_a_server_that_does_not_say_whether_the_caller_is_there_still_gets_its_answer() -> None:
+    messages = [{"type": "http.request", "body": json.dumps(body()).encode()}]
+
+    async def receive() -> dict[str, Any]:
+        return messages.pop()  # an error from the second call on
+
+    sent: list[Any] = []
+
+    async def send(message: Any) -> None:
+        sent.append(message)
+
+    app = gateway_app(Recorder(), allow_anonymous=True)
+    await app({"type": "http", "method": "POST", "path": "/v1/complete", "headers": []}, receive, send)
+    assert json.loads(sent[-1]["body"])["content"] == "yes"
+
+
 # -- requests the service turns away -------------------------------------------------------------
 
 
@@ -356,6 +424,10 @@ async def test_malformed_requests_are_turned_away() -> None:
     assert (nowhere.status_code, nowhere.json()["error"]["type"]) == (404, "not_found")
     assert (wrong_method.status_code, wrong_health.status_code) == (405, 405)
     assert recorder.calls == []
+
+    async with raw(recorder) as client:
+        too_deep = await client.post("/v1/complete", content=b"[" * 200_000)
+    assert (too_deep.status_code, too_deep.json()["error"]["message"]) == (400, "the body is not JSON")
 
     remote = connect(recorder, max_body_bytes=50)
     with pytest.raises(PermanentError, match="larger than 50 bytes"):
@@ -437,6 +509,37 @@ async def test_a_stream_that_ends_without_its_last_piece_is_an_interrupted_strea
     assert got == ["Yes, "]
 
 
+async def test_characters_that_look_like_line_ends_do_not_break_a_stream() -> None:
+    text = "Terms:\u2028 30 days\u2029 net\u0085 \N{EURO SIGN}40"
+    recorder = Recorder(
+        pieces=[
+            ModelDelta(content=text),
+            ModelDelta(done=True, response=ModelResponse(content=text, model="m")),
+        ]
+    )
+    deltas = [delta async for delta in connect(recorder).stream(ASK, scope=SCOPE)]
+    assert [delta.content for delta in deltas] == [text, ""]
+
+    # The service sends plain ASCII, for clients that split lines as httpx does.
+    client = httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=gateway_app(recorder, allow_anonymous=True)),
+        base_url="http://gateway.test",
+    )
+    body = {"request": ASK.model_dump(mode="json"), "scope": SCOPE.model_dump(mode="json")}
+    async with client.stream("POST", "/v1/stream", json=body) as response:
+        lines = [line async for line in response.aiter_lines() if line]
+    assert [json.loads(line.removeprefix("data: ")).get("content", "") for line in lines] == [text, ""]
+
+    # Another implementation of the service may not.
+    raw = "".join(f"data: {delta.model_dump_json(exclude_defaults=True)}\n\n" for delta in deltas)
+    remote = served_by(
+        lambda request: httpx.Response(
+            200, content=raw.encode(), headers={"content-type": "text/event-stream"}
+        )
+    )
+    assert [delta.content async for delta in remote.stream(ASK, scope=SCOPE)] == [text, ""]
+
+
 def served_by(handler: Any) -> RemoteGateway:
     return RemoteGateway(
         "http://gateway.test", client=httpx.AsyncClient(transport=httpx.MockTransport(handler))
@@ -473,9 +576,10 @@ async def test_answers_that_do_not_fit_the_protocol_are_transient_failures() -> 
     with pytest.raises(TransientError, match="closed the stream before the answer was complete"):
         _ = [delta async for delta in nothing.stream(ASK, scope=SCOPE)]
 
-    report = served_by(lambda request: httpx.Response(200, json=["ok"]))
-    with pytest.raises(TransientError, match="health report"):
-        await report.health()
+    for answer in (httpx.Response(200, json=["ok"]), httpx.Response(200, content=b"<html>")):
+        report = served_by(lambda request, answer=answer: answer)
+        with pytest.raises(TransientError, match="health report"):
+            await report.health()
     down = served_by(
         lambda request: httpx.Response(503, json={"error": {"type": "unavailable", "message": "starting"}})
     )
