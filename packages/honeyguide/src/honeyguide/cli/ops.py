@@ -40,8 +40,12 @@ def _describe(request: ApprovalRequest) -> str:
     lines = [f"approval {request.approval_id}: {request.status.value}"]
     lines.append(f"  action     {request.action} ({_risk(request)} risk), run {request.run_id or '-'}")
     lines.append(f"  change     {request.summary}")
+    for part in request.diff.each_write():
+        if part.operation == "delete":  # the summary names the record, and these are what it holds
+            record = f"{part.object_type}/{part.record_id} " if len(request.diff.parts) > 1 else ""
+            lines.extend(f"  deletes    {record}{item.field}: {item.before!r}" for item in part.changes)
     if request.rationale:
-        lines.append(f"  reason     {request.rationale}")
+        lines.append(f"  reason     {' '.join(request.rationale.split())}")
     for reason in request.reasons:
         lines.append(f"  asked for  {reason}")
     lines.append(
@@ -49,7 +53,7 @@ def _describe(request: ApprovalRequest) -> str:
         f"asked {when(request.requested_at)} UTC, expires {when(request.expires_at)}"
     )
     for vote in request.decisions:
-        note = f": {vote.comment}" if vote.comment else ""
+        note = f": {' '.join(vote.comment.split())}" if vote.comment else ""
         lines.append(f"  {vote.decision:<10} by {vote.approver} at {when(vote.ts)} UTC{note}")
     return "\n".join(lines)
 

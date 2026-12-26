@@ -44,6 +44,7 @@ import hmac
 import json
 import logging
 import time
+from collections import Counter
 from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Protocol, runtime_checkable
@@ -90,6 +91,8 @@ EVENT_TYPES = (*RUN_EVENTS, *APPROVAL_EVENTS)
 _ENDED = ("completed", "failed", "stopped", "escalated", "cancelled")
 _DECIDED = ("approved", "rejected", "expired", "void")
 _RETRY_SCHEDULE = (5.0, 30.0, 120.0, 600.0, 1800.0, 3600.0)
+_CLAIM_SLACK = 30.0
+"""How much longer than a target's ``timeout`` a delivery stays claimed, in seconds."""
 
 
 # -- signatures ----------------------------------------------------------------------------------
@@ -117,14 +120,23 @@ def verify_signature(
     than ``tolerance`` seconds away from ``now`` is refused, so a recorded request cannot
     be played back later.
     """
+    signed_at = recent_timestamp(timestamp, tolerance=tolerance, now=now)
+    return signed_at is not None and same_text(sign_payload(secret, signed_at, body), signature.strip())
+
+
+def recent_timestamp(timestamp: str | int, *, tolerance: float, now: float | None) -> int | None:
+    """The whole seconds of a request's timestamp header, or ``None`` unless it is recent."""
     try:
         signed_at = int(timestamp)
-    except (TypeError, ValueError):
-        return False
-    current = time.time() if now is None else now
-    if abs(current - signed_at) > tolerance:
-        return False
-    return hmac.compare_digest(sign_payload(secret, signed_at, body), signature.strip())
+        age = abs((time.time() if now is None else now) - signed_at)
+    except (TypeError, ValueError, OverflowError):  # not a number, or one no clock ever shows
+        return None
+    return signed_at if age <= tolerance else None
+
+
+def same_text(expected: str, given: str) -> bool:
+    """Compare a secret text in constant time. ``given`` is from outside and can hold anything."""
+    return hmac.compare_digest(expected.encode(), given.encode("utf-8", "replace"))
 
 
 # -- targets -------------------------------------------------------------------------------------
@@ -350,7 +362,8 @@ class WebhookDispatcher:
     of dispatchers can share a database: each delivery is claimed by one of them at a time.
     Each target keeps its own place in the scans, so dispatchers that send to different
     targets miss nothing for each other, and a target added later starts from its first
-    round without moving the others.
+    round without moving the others. The targets are sent to side by side, each in the
+    order things happened, so one that is slow or down does not hold up the others.
 
     * ``poll_interval``: seconds between rounds.
     * ``lookback``: how far before the last position each round looks again, in seconds,
@@ -390,7 +403,7 @@ class WebhookDispatcher:
         self._client = client or httpx.AsyncClient(follow_redirects=False)
         self._runs = RunStore(db, self.clock)
         self._seen: dict[str, dict[str, float]] = {}
-        self._approvals_table: bool | None = None
+        self._approvals_table = False
 
     async def migrate(self) -> None:
         """Create the delivery tables, and the indexes the scans use.
@@ -411,19 +424,41 @@ class WebhookDispatcher:
             await self._client.aclose()
 
     async def run(self, *, stop: asyncio.Event | None = None) -> None:
-        """Dispatch until cancelled or until ``stop`` is set."""
-        while stop is None or not stop.is_set():
-            try:
-                await self.tick()
-            except asyncio.CancelledError:
-                raise
-            except Exception:
-                log.exception("a webhook round failed; trying again")
-            if stop is None:
-                await asyncio.sleep(self.poll_interval)
-            else:
-                with contextlib.suppress(TimeoutError):
-                    await asyncio.wait_for(stop.wait(), self.poll_interval)
+        """Dispatch until cancelled or until ``stop`` is set.
+
+        A target still busy with an earlier round goes on with it while new events are
+        recorded and sent to the others. When ``stop`` is set, an attempt under way is
+        finished and no other is started.
+        """
+        stopping = stop if stop is not None else asyncio.Event()
+        sending: dict[str, asyncio.Task[None]] = {}
+        more = False
+        try:
+            while not stopping.is_set():
+                try:
+                    _, _, more = await self._collect_batch(look_back=not more)
+                except Exception:
+                    more = False
+                    log.exception("looking for new events failed; trying again")
+                for target in self.targets:
+                    busy = sending.get(target.id)
+                    if busy is None or busy.done():
+                        sending[target.id] = asyncio.create_task(self._send_round(target, stopping))
+                if not more:
+                    with contextlib.suppress(TimeoutError):
+                        await asyncio.wait_for(stopping.wait(), self.poll_interval)
+        except BaseException:
+            for task in sending.values():
+                task.cancel()
+            raise
+        finally:
+            await asyncio.gather(*sending.values(), return_exceptions=True)
+
+    async def _send_round(self, target: Target, stop: asyncio.Event) -> None:
+        try:
+            await self._send_due(target, stop)
+        except Exception:
+            log.exception("sending to %s failed; trying again", target.id)
 
     async def tick(self) -> WebhookTick:
         """One round: record what happened since the last round, then send what is due."""
@@ -435,52 +470,51 @@ class WebhookDispatcher:
 
     async def collect(self) -> tuple[int, int]:
         """Record a delivery for every new event a webhook wants. Returns (events, deliveries)."""
+        events, queued, more = await self._collect_batch()
+        while more:
+            found, recorded, more = await self._collect_batch(look_back=False)
+            events += found
+            queued += recorded
+        return events, queued
+
+    async def _collect_batch(self, *, look_back: bool = True) -> tuple[int, int, bool]:
+        """Record up to a batch of new events of each source, the oldest first.
+
+        ``look_back`` also looks again at the moments before the last position, which a batch
+        that follows another at once has no need of. Returns how many events and deliveries
+        were recorded, and whether there are more to find.
+        """
         if not self.targets:
-            return 0, 0
-        events: list[tuple[_Event, list[Target]]] = []
-        events.extend(await self._scan("runs", self._ended_runs))
+            return 0, 0, False
+        sources: dict[str, _Scan] = {"runs": self._ended_runs}
         if await self._has_approvals():
-            events.extend(await self._scan("approvals.requested", self._requested))
-            events.extend(await self._scan("approvals.decided", self._decided))
-        queued = 0
-        now = self.clock.now()
-        for event, targets in events:
-            for hook in targets:
-                if hook.wants(event.type, event.tenant_id):
-                    queued += await self.db.execute(
-                        """
-                        INSERT INTO hg_webhook_deliveries
-                            (webhook_id, event_id, tenant_id, type, payload, next_attempt_at, created_at)
-                        VALUES (:webhook_id, :event_id, :tenant_id, :type, :payload, :now, :now)
-                        ON CONFLICT (webhook_id, event_id) DO NOTHING
-                        """,
-                        {
-                            "webhook_id": hook.id,
-                            "event_id": event.id,
-                            "tenant_id": event.tenant_id,
-                            "type": event.type,
-                            "payload": to_json(event.body()),
-                            "now": now,
-                        },
-                    )
-        return len(events), queued
+            sources["approvals.requested"] = self._requested
+            sources["approvals.decided"] = self._decided
+        events = queued = 0
+        more = False
+        for source, between in sources.items():
+            found, recorded, full = await self._scan(source, between, look_back=look_back)
+            events += found
+            queued += recorded
+            more = more or full
+        return events, queued, more
 
     async def _has_approvals(self) -> bool:
-        """Whether the database has the action plane's approval table."""
-        if self._approvals_table is None:
-            try:
-                await self.db.fetch_val("SELECT COUNT(*) FROM hg_approvals WHERE 1 = 0")
-            except Exception:
-                self._approvals_table = False
-            else:
-                self._approvals_table = True
+        """Whether the database has the action plane's approval table.
+
+        Looked up until it is there: the application may create it after the dispatcher starts.
+        """
+        if not self._approvals_table:
+            self._approvals_table = await self.db.has_table("hg_approvals")
         return self._approvals_table
 
-    async def _scan(self, source: str, between: _Scan) -> list[tuple[_Event, list[Target]]]:
-        """The new events of one source, each with the targets it is new to.
+    async def _scan(self, source: str, between: _Scan, *, look_back: bool) -> tuple[int, int, bool]:
+        """Record a batch of the new events of one source. Returns what ``_collect_batch`` does.
 
         Each target has its own place in the source. The scan starts from the place of the
         target furthest behind, and moves every target's place forward to where it ended.
+        The deliveries and the places are written in one transaction, so a round that fails
+        halfway is done again and loses nothing.
         """
         places = await self._places(source)
         now = self.clock.now()
@@ -494,28 +528,72 @@ class WebhookDispatcher:
             hook.id: max(places[hook.id][0] - self.lookback, places[hook.id][1]) for hook in self.targets
         }
         position = min(places[hook.id][0] for hook in self.targets)
-        found = [
-            *await between(min(since.values()), position, None),
-            *await between(position, None, self.batch_size),
-        ]
-        seen = self._seen.setdefault(source, {})
-        events: list[tuple[_Event, list[Target]]] = []
+        again = await between(min(since.values()), position, None) if look_back else []
+        batch = await between(position, None, self.batch_size)
+        full = len(batch) >= self.batch_size
+        if full:
+            # The next batch starts after this one's last moment, so everything of that moment is in it.
+            batch = await between(position, batch[-1].at, None)
+        seen = dict(self._seen.get(source, {}))
+        events = 0
+        deliveries: list[dict[str, Any]] = []
         newest = position
-        for item in found:
+        for item in (*again, *batch):
             newest = max(newest, item.at)
             if item.key in seen:
                 continue
             seen[item.key] = item.at
             targets = [hook for hook in self.targets if item.at > since[hook.id]]
-            event = await item.make() if targets else None
-            if event is not None:
-                events.append((event, targets))
-        for hook in self.targets:
-            if newest > places[hook.id][0]:
-                await self._move(source, hook.id, newest)
+            event = await self._event(item) if targets else None
+            if event is None:
+                continue
+            events += 1
+            deliveries.extend(
+                {
+                    "webhook_id": hook.id,
+                    "event_id": event.id,
+                    "tenant_id": event.tenant_id,
+                    "type": event.type,
+                    "payload": to_json(event.body()),
+                    # Due at once, and sent in the order things happened.
+                    "due": min(event.created_at, now),
+                    "now": now,
+                }
+                for hook in targets
+                if hook.wants(event.type, event.tenant_id)
+            )
+        # Every dispatcher writes in the same order, so that two of them cannot wait for each other.
+        deliveries.sort(key=lambda row: (row["webhook_id"], row["event_id"]))
+        async with self.db.transaction():
+            recorded = await self.db.fetch_many(
+                """
+                INSERT INTO hg_webhook_deliveries
+                    (webhook_id, event_id, tenant_id, type, payload, next_attempt_at, created_at)
+                VALUES (:webhook_id, :event_id, :tenant_id, :type, :payload, :due, :now)
+                ON CONFLICT (webhook_id, event_id) DO NOTHING RETURNING event_id
+                """,
+                deliveries,
+            )
+            for target_id in sorted(places.keys() & since.keys()):
+                if newest > places[target_id][0]:
+                    await self._move(source, target_id, newest)
         horizon = newest - self.lookback
         self._seen[source] = {key: at for key, at in seen.items() if at >= horizon}
-        return events
+        return events, len(recorded), full
+
+    async def _event(self, item: _Found) -> _Event | None:
+        """The event for something a scan found.
+
+        One that cannot be put together is logged and left out: it would hold up every event
+        after it for ever. A database that is down is no such case, and the round is done again.
+        """
+        try:
+            return await item.make()
+        except Exception as exc:
+            if self.db.is_outage(exc):
+                raise
+            log.exception("the event %s cannot be put together, so it is not sent", item.key)
+            return None
 
     async def _places(self, source: str) -> dict[str, tuple[float, float]]:
         """Where each target's scan of a source stands, and where its first round began."""
@@ -692,100 +770,122 @@ class WebhookDispatcher:
 
     async def deliver(self) -> tuple[int, int, int]:
         """Send the deliveries that are due. Returns (delivered, retrying, failed)."""
-        if not self.targets:
-            return 0, 0, 0
-        hooks = {target.id: target for target in self.targets}
-        now = self.clock.now()
-        rows = await self.db.fetch_all(
-            """
-            SELECT webhook_id, event_id, type, payload, attempts FROM hg_webhook_deliveries
-            WHERE status = 'pending' AND next_attempt_at <= :now
-              AND (claimed_until IS NULL OR claimed_until < :now)
-            ORDER BY next_attempt_at LIMIT :limit
-            """,
-            {"now": now, "limit": self.batch_size},
+        rounds = await asyncio.gather(
+            *(self._send_due(target) for target in self.targets), return_exceptions=True
         )
-        delivered = retrying = failed = 0
-        for row in rows:
-            hook = hooks.get(str(row["webhook_id"]))
-            if hook is None:
-                continue  # a webhook this process does not know; another may
-            claimed = await self.db.execute(
+        outcomes: list[Counter[str]] = []
+        for outcome in rounds:
+            if isinstance(outcome, BaseException):
+                raise outcome
+            outcomes.append(outcome)
+        total = sum(outcomes, Counter[str]())
+        return total["delivered"], total["retrying"], total["failed"]
+
+    async def _send_due(self, target: Target, stop: asyncio.Event | None = None) -> Counter[str]:
+        """Send a target what is due, one after another, until nothing is left or ``stop`` is set.
+
+        A target that gives no answer at all is left alone until the next round, rather than
+        waited for again with every delivery.
+        """
+        outcomes: Counter[str] = Counter()
+        while True:
+            rows = await self.db.fetch_all(
                 """
-                UPDATE hg_webhook_deliveries SET claimed_until = :until, attempts = attempts + 1
-                WHERE webhook_id = :webhook_id AND event_id = :event_id AND status = 'pending'
+                SELECT event_id FROM hg_webhook_deliveries
+                WHERE webhook_id = :webhook_id AND status = 'pending' AND next_attempt_at <= :now
                   AND (claimed_until IS NULL OR claimed_until < :now)
+                ORDER BY next_attempt_at, event_id LIMIT :limit
                 """,
-                {
-                    "until": now + hook.timeout + 30.0,
-                    "now": now,
-                    "webhook_id": hook.id,
-                    "event_id": row["event_id"],
-                },
+                {"webhook_id": target.id, "now": self.clock.now(), "limit": self.batch_size},
             )
-            if not claimed:
-                continue
-            attempt = int(row["attempts"]) + 1
-            delivery = Delivery(
-                event_id=str(row["event_id"]),
-                type=str(row["type"]),
-                body=from_json(row["payload"]),
-                attempt=attempt,
-                db=self.db,
-                clock=self.clock,
-                client=self._client,
-            )
-            refused = False
-            try:
-                status, problem = await hook.deliver(delivery)
-            except DeliveryRefused as exc:
-                status, problem, refused = exc.status, str(exc) or "refused", True
-            except Exception as exc:
-                log.exception("target %s failed to deliver %s", hook.id, delivery.event_id)
-                status, problem = None, f"{type(exc).__name__}: {exc}"[:300]
-            done = self.clock.now()
-            if problem is None:
-                delivered += 1
-                await self.db.execute(
-                    """
-                    UPDATE hg_webhook_deliveries
-                    SET status = 'delivered', delivered_at = :now, last_status = :code, last_error = NULL,
-                        claimed_until = NULL
-                    WHERE webhook_id = :webhook_id AND event_id = :event_id
-                    """,
-                    {"now": done, "code": status, "webhook_id": hook.id, "event_id": row["event_id"]},
-                )
-                continue
-            give_up = refused or attempt >= self.max_attempts
-            wait = self.retry_schedule[min(attempt - 1, len(self.retry_schedule) - 1)]
-            if give_up:
-                failed += 1
-                log.warning(
-                    "webhook %s gave up on %s after %d attempts: %s",
-                    hook.id,
-                    row["event_id"],
-                    attempt,
-                    problem,
-                )
+            for row in rows:
+                if stop is not None and stop.is_set():
+                    return outcomes
+                outcome, answered = await self._attempt(target, str(row["event_id"]))
+                if outcome is not None:
+                    outcomes[outcome] += 1
+                if not answered:
+                    return outcomes
+            if len(rows) < self.batch_size:
+                return outcomes
+
+    async def _attempt(self, target: Target, event_id: str) -> tuple[str | None, bool]:
+        """Claim a delivery and send it once.
+
+        Returns what became of it (``None`` when another dispatcher has it), and whether the
+        target answered.
+        """
+        now = self.clock.now()
+        allowed = target.timeout + _CLAIM_SLACK
+        until = now + allowed
+        claimed = await self.db.fetch_one(
+            """
+            UPDATE hg_webhook_deliveries SET claimed_until = :until, attempts = attempts + 1
+            WHERE webhook_id = :webhook_id AND event_id = :event_id AND status = 'pending'
+              AND next_attempt_at <= :now AND (claimed_until IS NULL OR claimed_until < :now)
+            RETURNING type, payload, attempts
+            """,
+            {"until": until, "now": now, "webhook_id": target.id, "event_id": event_id},
+        )
+        if claimed is None:
+            return None, True
+        attempt = int(claimed["attempts"])
+        delivery = Delivery(
+            event_id=event_id,
+            type=str(claimed["type"]),
+            body=from_json(claimed["payload"]),
+            attempt=attempt,
+            db=self.db,
+            clock=self.clock,
+            client=self._client,
+        )
+        status: int | None = None
+        problem: str | None
+        refused = False
+        try:
+            # Once the claim has run out another dispatcher may send it, so the attempt ends then.
+            async with asyncio.timeout(allowed) as limit:
+                status, problem = await target.deliver(delivery)
+        except DeliveryRefused as exc:
+            status, problem, refused = exc.status, str(exc) or "refused", True
+        except Exception as exc:
+            if limit.expired():
+                problem = f"no answer within {allowed:g} seconds"
             else:
-                retrying += 1
-            await self.db.execute(
-                """
-                UPDATE hg_webhook_deliveries
-                SET status = :status, next_attempt_at = :next, last_status = :code, last_error = :error,
-                    claimed_until = NULL
-                WHERE webhook_id = :webhook_id AND event_id = :event_id
-                """,
-                {
-                    "status": "failed" if give_up else "pending",
-                    "next": done + wait,
-                    "code": status,
-                    "error": problem[:500],
-                    "webhook_id": hook.id,
-                    "event_id": row["event_id"],
-                },
+                log.exception("target %s failed to deliver %s", target.id, event_id)
+                problem = f"{type(exc).__name__}: {exc}"[:300]
+        done = self.clock.now()
+        if problem is None:
+            outcome, state, due = "delivered", "delivered", done
+        elif refused or attempt >= self.max_attempts:
+            outcome, state, due = "failed", "failed", done
+            log.warning(
+                "webhook %s gave up on %s after %d attempts: %s", target.id, event_id, attempt, problem
             )
-        return delivered, retrying, failed
+        else:
+            wait = self.retry_schedule[min(attempt, len(self.retry_schedule)) - 1]
+            outcome, state, due = "retrying", "pending", done + wait
+        # Only the attempt that holds the claim says how it went: when the delivery was asked
+        # for again meanwhile, or another dispatcher took it over, that one goes on.
+        await self.db.execute(
+            """
+            UPDATE hg_webhook_deliveries
+            SET status = :status, next_attempt_at = :due, last_status = :code, last_error = :error,
+                delivered_at = :delivered_at, claimed_until = NULL
+            WHERE webhook_id = :webhook_id AND event_id = :event_id AND claimed_until = :until
+            """,
+            {
+                "status": state,
+                "due": due,
+                "code": status,
+                "error": problem[:500] if problem is not None else None,
+                "delivered_at": done if problem is None else None,
+                "webhook_id": target.id,
+                "event_id": event_id,
+                "until": until,
+            },
+        )
+        return outcome, problem is None or refused or status is not None
 
     # -- looking at deliveries ------------------------------------------------------------------
 

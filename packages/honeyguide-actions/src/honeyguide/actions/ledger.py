@@ -281,7 +281,7 @@ class Ledger:
         self.db = db
         self.clock: Clock = clock or SystemClock()
         self.chain = chain
-        self._runs_table: bool | None = None
+        self._has_runs = False
 
     # -- creating and loading ---------------------------------------------------------------
 
@@ -670,15 +670,10 @@ class Ledger:
         """Which of these runs carry ``keep_tag``. Without the runtime's tables, none do."""
         if not keep_tag or not run_ids:
             return set()
-        if self._runs_table is None:
-            try:
-                await self.db.fetch_val("SELECT COUNT(*) FROM hg_runs WHERE 1 = 0")
-            except Exception:
-                self._runs_table = False
-            else:
-                self._runs_table = True
-        if not self._runs_table:
-            return set()
+        if not self._has_runs:
+            self._has_runs = await self.db.has_table("hg_runs")
+            if not self._has_runs:
+                return set()
         clause, params = expand_in("run", sorted(run_ids))
         rows = await self.db.fetch_all(
             f"SELECT run_id, tags FROM hg_runs WHERE run_id IN ({clause})",  # noqa: S608

@@ -12,7 +12,7 @@ from pydantic import BaseModel
 from honeyguide.core import END, START, Context, Graph, RunStatus, Scope
 from honeyguide.core.budget import BudgetUsage
 from honeyguide.core.clock import FakeClock
-from honeyguide.core.errors import ConfigurationError, LeaseLostError
+from honeyguide.core.errors import ConfigurationError, LeaseLostError, ValidationFailedError
 from honeyguide.core.journal import JournalEvent
 from honeyguide.runtime import NewEvent, Runtime
 from honeyguide.runtime.store import Lease, RunStore
@@ -79,6 +79,23 @@ async def test_priority_orders_runs_within_a_tenant(rt: Runtime) -> None:
 
     assert [lease.run_id for lease in leases] == [high.run_id]
     assert low.run_id != high.run_id
+
+
+@pytest.mark.parametrize(
+    ("options", "said"),
+    [
+        ({"priority": 2**31}, "32 bits"),
+        ({"priority": -(2**31) - 1}, "32 bits"),
+        ({"start_at": float("nan")}, "start_at"),
+        ({"start_at": float("inf")}, "start_at"),
+    ],
+)
+async def test_a_run_that_could_never_start_is_refused(
+    rt: Runtime, options: dict[str, Any], said: str
+) -> None:
+    with pytest.raises(ValidationFailedError, match=said):
+        await rt.start("noop", {}, scope=Scope.system("t"), **options)
+    assert await rt.list_runs(scope=Scope.system("t")) == []
 
 
 async def test_two_workers_never_claim_the_same_run(rt: Runtime) -> None:

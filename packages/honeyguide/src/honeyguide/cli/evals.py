@@ -550,14 +550,6 @@ def _percent(value: float | None) -> str:
     return "-" if value is None else f"{value * 100:.1f}%"
 
 
-async def _has_live_scores(database: Any) -> bool:
-    try:
-        await database.fetch_val("SELECT COUNT(*) FROM hg_eval_live_scores WHERE 1 = 0")
-    except Exception:
-        return False
-    return True
-
-
 @eval_group.command("live")
 @click.option("--name", "evaluator", help="Only the scores of the live evals of this name.")
 @click.option("--workflow", help="Only runs of this workflow.")
@@ -594,7 +586,7 @@ def live_command(
 
     async def main() -> LiveSummary:
         async with open_database(db_url, db_schema) as database:
-            if not await _has_live_scores(database):
+            if not await database.has_table("hg_eval_live_scores"):
                 raise CliError("this database has no live eval scores yet: run `honeyguide db migrate` first")
             return await live_summary(
                 database,

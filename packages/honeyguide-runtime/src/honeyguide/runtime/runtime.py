@@ -20,6 +20,7 @@ import asyncio
 import contextlib
 import datetime as dt
 import logging
+import math
 from collections.abc import AsyncIterator, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -352,6 +353,10 @@ class Runtime:
             raise ValidationFailedError(
                 "a run in replay mode needs the recording: pass replay=RecordedReplay(trace)"
             )
+        if not -(2**31) <= priority < 2**31:
+            raise ValidationFailedError(f"priority {priority} does not fit in 32 bits")
+        if start_at is not None and not math.isfinite(start_at):
+            raise ValidationFailedError(f"start_at must be a time in seconds since 1970, not {start_at}")
 
         label = Provenance.single("input", TrustLevel.parse(input_trust)).model_dump(mode="json")
         tasks, _ = seal_tasks(graph, graph.initial_tasks(), 0)

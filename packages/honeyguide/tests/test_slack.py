@@ -8,16 +8,18 @@ from __future__ import annotations
 
 import json
 from collections.abc import AsyncIterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 from urllib.parse import urlencode
 
 import httpx
 import pytest
 
-from honeyguide.actions import ApprovalStatus
+from honeyguide.actions import ApprovalRequest, ApprovalStatus, ApprovalVote
 from honeyguide.core import Principal, Scope
+from honeyguide.core.actions import ActionDiff, FieldChange
 from honeyguide.core.clock import FakeClock
+from honeyguide.core.db import Database
 from honeyguide.core.errors import ConfigurationError
 from honeyguide.server import ApiApp, ApiKey, SlackApprovals, api_app, slack_signature
 from lead_assignment.app import App, build_app
@@ -37,8 +39,11 @@ class FakeSlack:
         self.calls: list[tuple[str, dict[str, Any]]] = []
         self.errors: dict[str, str] = {}
         self.posted = 0
+        self.down = False
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
+        if self.down:
+            raise httpx.ConnectError("Slack is down", request=request)
         body = json.loads(request.content) if request.content else {}
         url = str(request.url)
         if url.startswith(RESPONSE_URL):
@@ -101,8 +106,8 @@ class Setup:
 
 
 @pytest.fixture
-async def setup() -> AsyncIterator[Setup]:
-    app = await build_app("sqlite://", clock=FakeClock())
+async def setup(db: Database) -> AsyncIterator[Setup]:
+    app = await build_app(db, clock=FakeClock())
     await seed(app.crm, app.memory, "acme")
     fake = FakeSlack()
     client = httpx.AsyncClient(transport=httpx.MockTransport(fake))
@@ -128,7 +133,8 @@ async def setup() -> AsyncIterator[Setup]:
             yield Setup(app, service, fake, http)
         finally:
             await client.aclose()
-            await app.close()
+            assert app.router is not None
+            await app.router.aclose()
 
 
 async def waiting_run(setup: Setup) -> str:
@@ -268,6 +274,13 @@ async def test_presses_that_slack_did_not_sign_are_refused(setup: Setup) -> None
         headers={"x-slack-request-timestamp": now, "x-slack-signature": slack_signature("other", now, body)},
     )
     assert wrong.status_code == 401
+    for signature, sent in ((b"v0=\xe9", now), (slack_signature(SECRET, now, body).encode(), "9" * 400)):
+        strange = await setup.http.post(
+            "/v1/slack/interactions",
+            content=body,
+            headers=[(b"x-slack-request-timestamp", sent.encode()), (b"x-slack-signature", signature)],
+        )
+        assert strange.status_code == 401
     no_payload = b"token=x"
     missing = await setup.http.post(
         "/v1/slack/interactions",
@@ -302,10 +315,136 @@ async def test_a_slack_error_is_tried_again_and_a_lost_message_is_left_alone(set
     assert statuses == {"approval.requested": "delivered", "approval.approved": "delivered"}
 
 
-def test_the_message_shows_untrusted_text_as_text() -> None:
-    from honeyguide.actions import ApprovalRequest
-    from honeyguide.core.actions import ActionDiff, FieldChange
+async def test_a_decision_stands_and_the_write_goes_on_while_slack_is_down(
+    setup: Setup, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await waiting_run(setup)
+    await setup.tick()
+    rounds: list[dict[str, int]] = []
+    next_round = setup.app.plane.tick
 
+    async def tick() -> dict[str, int]:
+        rounds.append(await next_round())
+        return rounds[-1]
+
+    monkeypatch.setattr(setup.app.plane, "tick", tick)
+    value = button_value(setup.slack.of("chat.postMessage")[0])
+
+    setup.slack.down = True
+    assert (await setup.press("honeyguide_approve", value)).status_code == 200
+    (request,) = await setup.app.plane.approvals.list_requests(tenant_id="acme", status=None)
+    assert request.status is ApprovalStatus.APPROVED
+    assert len(rounds) == 1, "the plane goes on at once, not at the next round of a worker"
+
+    setup.slack.down = False
+    setup.advance(10)
+    await setup.tick()
+    assert setup.slack.of("chat.update")[-1]["text"].startswith("Approved: ")
+
+
+async def test_a_press_that_fails_on_our_side_is_answered(
+    setup: Setup, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await waiting_run(setup)
+    await setup.tick()
+    value = button_value(setup.slack.of("chat.postMessage")[0])
+
+    async def unreachable(user_id: str) -> Principal | None:
+        raise ConnectionError("the directory is down")
+
+    assert setup.service.slack is not None
+    with monkeypatch.context() as patch:
+        patch.setattr(setup.service, "slack", replace(setup.service.slack, resolve=unreachable))
+        await setup.press("honeyguide_approve", value, user="U_NEW")
+    assert setup.slack.of("response_url")[-1]["text"].startswith("Something went wrong")
+    (request,) = await setup.app.plane.approvals.list_requests(tenant_id="acme")
+    assert request.status is ApprovalStatus.PENDING
+
+
+def _request(changes: list[FieldChange], **fields: Any) -> ApprovalRequest:
+    diff = ActionDiff(connector="crm", object_type="Lead", record_id="L-1", changes=tuple(changes))
+    return ApprovalRequest(
+        **{
+            "approval_id": "appr_1",
+            "action_id": "act_1",
+            "tenant_id": "default",
+            "status": ApprovalStatus.PENDING,
+            "action": "lead.set_notes",
+            "summary": diff.describe(),
+            "diff": diff,
+            "diff_hash": diff.hash,
+            **fields,
+        }
+    )
+
+
+@pytest.mark.parametrize("fill", ["x", "&", "\n", "é"])
+def test_a_message_is_never_larger_than_slack_takes(fill: str) -> None:
+    slack = SlackApprovals(token="xoxb-test", signing_secret=SECRET, channel="C1")
+    vote = ApprovalVote(approver="dana", identity="dana", decision="approve", comment=fill * 9000, ts=0.0)
+    message = slack.render(
+        _request(
+            [FieldChange(field=f"Field {n}", before=fill * 9000, after=fill * 9000) for n in range(200)],
+            rationale=fill * 9000,
+            reasons=[fill * 9000] * 3,
+            decisions=[vote] * 3,
+            required=9,
+        )
+    )
+    texts = [block["text"]["text"] for block in message["blocks"] if "text" in block]
+    fields = [field["text"] for block in message["blocks"] for field in block.get("fields", [])]
+    notes = [
+        element["text"]
+        for block in message["blocks"]
+        if block["type"] == "context"
+        for element in block["elements"]
+    ]
+    assert max(map(len, texts + notes)) <= 3000
+    assert max(map(len, fields)) <= 2000
+    assert sum(map(len, texts + fields + notes)) <= 13_000
+    assert len(message["blocks"]) <= 50
+    assert len(message["text"]) <= 4000
+    assert has_buttons(message)
+
+
+def test_a_change_that_does_not_fit_says_so() -> None:
+    slack = SlackApprovals(token="xoxb-test", signing_secret=SECRET, channel="C1")
+
+    whole = text_of(slack.render(_request([FieldChange(field="Notes", before=None, after="x" * 300)])))
+    assert "See all of it" not in whole
+
+    long = text_of(slack.render(_request([FieldChange(field="Notes", before="", after="x" * 1234)])))
+    assert f"• Notes:  → {'x' * 300}… (the first 300 of 1,234 characters)" in long
+    assert (
+        "*Part of the change is cut short in this message.* See all of it before you decide, on the "
+        "approvals page or with `honeyguide approvals show appr_1`."
+    ) in long
+
+    many = [FieldChange(field=f"Field {n}", before="old", after="new") for n in range(1000)]
+    message = text_of(slack.render(_request(many)))
+    shown = message.count("old → new")
+    assert 200 < shown < 1000
+    assert f"*{1000 - shown} more lines of the change do not fit in this message.*" in message
+
+
+def test_a_value_cannot_pass_for_a_line_of_the_message() -> None:
+    slack = SlackApprovals(token="xoxb-test", signing_secret=SECRET, channel="C1")
+    forged = "ok\n• Discount: 0 → 5\r\n*Risk*\u2028low"
+    message = slack.render(
+        _request(
+            [FieldChange(field="Notes", before="", after=forged)],
+            summary=forged,
+            rationale=forged,
+            reasons=[forged],
+        )
+    )
+    lines = text_of(message).splitlines()
+    assert "• Notes:  → ok ⏎ • Discount: 0 → 5 ⏎ *Risk* ⏎ low" in lines
+    assert not [line for line in lines if line.startswith("• Discount")]
+    assert (lines.count("*Risk*"), lines.count("low")) == (1, 1), "only the real ones"
+
+
+def test_the_message_shows_untrusted_text_as_text() -> None:
     slack = SlackApprovals(token="xoxb-test", signing_secret=SECRET, channel="C1")
     request = ApprovalRequest(
         approval_id="appr_1",
@@ -337,9 +476,6 @@ def test_the_message_shows_untrusted_text_as_text() -> None:
 
 
 def test_the_message_shows_a_delete_and_several_writes() -> None:
-    from honeyguide.actions import ApprovalRequest
-    from honeyguide.core.actions import ActionDiff, FieldChange
-
     slack = SlackApprovals(token="xoxb-test", signing_secret=SECRET, channel="C1")
     update = ActionDiff(
         connector="crm",

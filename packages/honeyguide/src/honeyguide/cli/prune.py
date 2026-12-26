@@ -11,14 +11,6 @@ from honeyguide.runtime import HOLD_TAG
 from .common import CliError, Loaded, app_option, database_options, duration, handled, open_app, say, when
 
 
-async def _has_table(app: Loaded, table: str) -> bool:
-    try:
-        await app.database.fetch_val(f"SELECT COUNT(*) FROM {table} WHERE 1 = 0")  # noqa: S608 - a fixed name
-    except Exception:
-        return False
-    return True
-
-
 @click.command("prune")
 @app_option
 @database_options
@@ -82,7 +74,7 @@ def prune_command(
             f"{runs.journal_entries} journal entries and {runs.signals} signals{held}"
         )
         if actions_older_than is not None:
-            if not await _has_table(app, "hg_actions"):
+            if not await app.database.has_table("hg_actions"):
                 lines.append("  actions     none: this database has no action plane")
             else:
                 ledger = getattr(app.plane, "ledger", None)
@@ -106,7 +98,7 @@ def prune_command(
                     f"  actions     {actions.actions} that finished before {when(actions.cutoff)} UTC, with "
                     f"{actions.events} stage entries and {actions.approvals} approval requests{kept}"
                 )
-        if tenant is None and workflow is None and await _has_table(app, "hg_webhook_deliveries"):
+        if tenant is None and workflow is None and await app.database.has_table("hg_webhook_deliveries"):
             dispatcher = WebhookDispatcher(app.database, [], clock=app.runtime.clock)
             try:
                 sent = await dispatcher.prune(older_than, dry_run=preview)

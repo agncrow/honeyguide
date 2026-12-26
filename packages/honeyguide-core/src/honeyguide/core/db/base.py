@@ -244,6 +244,18 @@ class Database(ABC):
     @abstractmethod
     async def _fetch(self, conn: Any, sql: str, params: Params) -> list[Row]: ...
 
+    async def has_table(self, name: str) -> bool:
+        """Whether a table called ``name`` exists where the statements of this database look for it.
+
+        It is looked up in the catalog, so a statement that failed for another reason, such as
+        a lost connection, is never taken for a missing table.
+        """
+        if self.dialect == "postgres":
+            sql = "SELECT to_regclass(quote_ident(:name)) IS NOT NULL"
+        else:
+            sql = "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = :name"
+        return bool(await self.fetch_val(sql, {"name": name}))
+
     @abstractmethod
     async def advisory_lock(self, key: str) -> None:
         """Take a lock that is released when the current transaction ends. No-op where not needed."""

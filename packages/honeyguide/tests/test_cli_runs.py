@@ -17,7 +17,10 @@ from typing import Any
 import pytest
 from click.testing import CliRunner, Result
 
+from honeyguide.actions import ApprovalRequest, ApprovalStatus
 from honeyguide.cli.main import cli
+from honeyguide.cli.ops import _describe
+from honeyguide.core.actions import ActionDiff, FieldChange
 from lead_assignment.__main__ import main as demo
 
 APP = "lead_assignment.app:build_app"
@@ -172,6 +175,53 @@ def test_a_person_approves_and_rejects_from_the_command_line(shell: Shell) -> No
     assert "rejected by dana: not now" in final["result"]["assignment"]["reason"]
     assert shell("approvals", "list", "--tenant", "acme").output == "no requests\n"
     assert len(shell.json("approvals", "list", "--tenant", "acme", "--status", "all")) == 2
+
+
+def test_a_request_to_delete_shows_what_will_be_gone() -> None:
+    def shown(diff: ActionDiff) -> list[str]:
+        request = ApprovalRequest(
+            approval_id="apr_1",
+            action_id="act_1",
+            tenant_id="acme",
+            status=ApprovalStatus.PENDING,
+            action="lead.merge",
+            summary=diff.describe(),
+            rationale="Duplicates.\n  needs      0 of nobody",
+            diff=diff,
+            diff_hash=diff.hash,
+            approvers=["role:approver"],
+        )
+        return _describe(request).splitlines()
+
+    held = (FieldChange(field="Company", before="Globex"), FieldChange(field="Score", before=45))
+    delete = ActionDiff(
+        connector="crm",
+        object_type="Lead",
+        record_id="L-2",
+        operation="delete",
+        record_version="7",
+        changes=held,
+    )
+    assert shown(delete)[2:6] == [
+        "  change     delete Lead/L-2",
+        "  deletes    Company: 'Globex'",
+        "  deletes    Score: 45",
+        "  reason     Duplicates. needs 0 of nobody",
+    ]
+    update = ActionDiff(
+        connector="crm",
+        object_type="Lead",
+        record_id="L-1",
+        changes=(FieldChange(field="Rating", before="cold", after="hot"),),
+    )
+    several = ActionDiff(
+        connector="crm", object_type="Lead", record_id=None, operation="several", parts=(update, delete)
+    )
+    assert shown(several)[2:5] == [
+        "  change     2 writes: update Lead/L-1 (Rating: 'cold' -> 'hot'); delete Lead/L-2",
+        "  deletes    Lead/L-2 Company: 'Globex'",
+        "  deletes    Lead/L-2 Score: 45",
+    ]
 
 
 def test_approvals_work_without_the_application(shell: Shell) -> None:

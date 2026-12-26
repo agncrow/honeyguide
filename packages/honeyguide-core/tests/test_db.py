@@ -260,6 +260,17 @@ async def test_text_a_database_cannot_hold_does_not_fail_the_statement(db: Datab
     assert [row["name"] for row in rows] == [f"0 {stored}", f"1 {stored}"]
 
 
+async def test_has_table_looks_in_the_catalog(db: Database) -> None:
+    assert not await db.has_table("t_items")
+    await migrate(db, SCHEMA)
+    assert await db.has_table("t_items")
+    assert not await db.has_table("t_Items; --")
+    async with db.transaction():
+        assert await db.has_table("t_items")
+        assert not await db.has_table("t_nothing")
+        assert await db.fetch_val("SELECT 1") == 1, "a table that is missing does not spoil the transaction"
+
+
 async def test_a_commit_that_fails_does_not_leave_the_transaction_open() -> None:
     class Refusing:
         """A connection that cannot commit once, as when the disk is full."""

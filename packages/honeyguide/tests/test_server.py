@@ -22,6 +22,7 @@ import httpx
 import pytest
 
 from honeyguide.core.clock import FakeClock
+from honeyguide.core.db import Database
 from honeyguide.core.errors import ConfigurationError
 from honeyguide.core.provenance import Provenance, TrustLevel
 from honeyguide.server import ApiKey, api_app
@@ -35,13 +36,14 @@ WORKFLOW = "lead-assignment"
 
 
 @pytest.fixture
-async def app() -> AsyncIterator[App]:
-    built = await build_app("sqlite://", clock=FakeClock())
+async def app(db: Database) -> AsyncIterator[App]:
+    built = await build_app(db, clock=FakeClock())
     await seed(built.crm, built.memory, "acme")
     try:
         yield built
     finally:
-        await built.close()
+        assert built.router is not None
+        await built.router.aclose()
 
 
 @pytest.fixture
@@ -199,6 +201,71 @@ async def test_requests_that_cannot_start_a_run_say_why(client: httpx.AsyncClien
     assert (not_json.status_code, not_json.json()["error"]["message"]) == (400, "the body is not JSON")
     a_list = await client.post("/v1/runs", json=[1, 2])
     assert a_list.status_code == 400
+
+
+@pytest.mark.parametrize(
+    ("path", "body", "status", "said"),
+    [
+        ("/v1/runs", '{"workflow": "x", "input": {"a": %s}}' % ("[" * 100_000), 400, "nested too deeply"),
+        ("/v1/runs", '{"workflow": "lead-assignment", "start_at": NaN}', 400, "not JSON"),
+        ("/v1/runs", '{"workflow": "lead-assignment", "input": {"lead_id": Infinity}}', 400, "not JSON"),
+        (
+            "/v1/runs",
+            '{"workflow": "lead-assignment", "input": {"lead_id": "L-1"}, "start_at": 1e999}',
+            422,
+            "time",
+        ),
+        (
+            "/v1/runs",
+            '{"workflow": "lead-assignment", "input": {"lead_id": "L-1"}, "priority": 1%s}' % ("0" * 12),
+            422,
+            "32 bits",
+        ),
+        (
+            "/v1/runs",
+            '{"workflow": "lead-assignment", "idempotency_key": "%s"}' % ("é" * 501),
+            422,
+            "at most 1000 bytes",
+        ),
+        (
+            "/v1/runs/run_1/signals",
+            '{"name": "go", "dedupe_key": "%s"}' % ("k" * 1001),
+            422,
+            "at most 1000 bytes",
+        ),
+        ("/v1/events/lead.created", '{"dedupe_key": "%s"}' % ("k" * 1001), 422, "at most 1000 bytes"),
+    ],
+    ids=["deep", "nan", "infinity", "never", "priority", "key", "signal-key", "event-key"],
+)
+async def test_a_body_nobody_should_send_is_refused_and_not_a_failure(
+    client: httpx.AsyncClient, path: str, body: str, status: int, said: str
+) -> None:
+    answer = await client.post(path, content=body.encode())
+    assert (answer.status_code, said in answer.json()["error"]["message"]) == (status, True), answer.text
+
+
+async def test_a_key_in_a_header_has_the_same_limit(client: httpx.AsyncClient) -> None:
+    body = {"workflow": WORKFLOW, "input": {"lead_id": "L-1001"}}
+    fits = await client.post("/v1/runs", json=body, headers={"idempotency-key": "k" * 1000})
+    assert fits.status_code == 201
+    long = await client.post("/v1/runs", json=body, headers={"idempotency-key": "k" * 1001})
+    assert (long.status_code, "at most 1000 bytes" in long.text) == (422, True)
+
+
+async def test_a_last_event_id_that_is_not_one_of_ours_is_ignored(
+    app: App, client: httpx.AsyncClient
+) -> None:
+    run = await start(client, "L-1001")
+    await app.runtime.drain()
+    url = f"/v1/runs/{run['run_id']}/events"
+    whole = sse((await client.get(url, headers={"accept": "text/event-stream"})).text)
+    assert whole[-1]["event"] == "end"
+    for strange in ("²", "9" * 5000, "9" * 30, "-1", "soon"):
+        answer = await client.get(
+            url, headers=[(b"accept", b"text/event-stream"), (b"last-event-id", strange.encode("latin-1"))]
+        )
+        assert answer.status_code == 200
+        assert sse(answer.text) == whole
 
 
 async def test_a_runs_events_come_as_json_and_as_a_stream(app: App, client: httpx.AsyncClient) -> None:

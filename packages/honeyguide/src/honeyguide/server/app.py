@@ -74,11 +74,11 @@ import re
 from collections.abc import Awaitable, Callable, Collection, Mapping, MutableMapping, Sequence
 from dataclasses import dataclass, field
 from importlib import resources
-from typing import Any, Literal, TypeVar
+from typing import Annotated, Any, Literal, TypeVar
 from urllib.parse import parse_qs
 
 import httpx
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationError
 
 from honeyguide.actions import ApprovalError, ApprovalRequest, ApprovalStatus, ApprovalStore
 from honeyguide.core import DEFAULT_TENANT, RunStatus
@@ -102,7 +102,7 @@ from honeyguide.core.provenance import TrustLevel
 from honeyguide.core.scope import Principal, Scope
 from honeyguide.runtime import Runtime
 
-from .slack import APPROVE, REJECT, SlackApprovals
+from .slack import APPROVE, REJECT, SlackApprovals, SlackError
 from .webhooks import Target, Webhook, WebhookDispatcher
 
 __all__ = ["ApiApp", "ApiKey", "api_app"]
@@ -206,6 +206,17 @@ class _Callers:
 # -- request bodies ------------------------------------------------------------------------------
 
 
+def _indexable(value: str) -> str:
+    """Names and keys are indexed, and Postgres has no room for a long one in an index."""
+    if len(value.encode("utf-8", "replace")) > _KEY_BYTES:
+        raise ValueError(f"may be at most {_KEY_BYTES} bytes long")
+    return value
+
+
+_KEY_BYTES = 1000
+_Key = Annotated[str, AfterValidator(_indexable)]
+
+
 class _Body(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -215,7 +226,7 @@ class _StartRun(_Body):
     input: dict[str, Any] = Field(default_factory=dict)
     version: str | None = None
     tags: dict[str, str] = Field(default_factory=dict)
-    idempotency_key: str | None = None
+    idempotency_key: _Key | None = None
     priority: int = 0
     budget: Budget | None = None
     start_at: float | None = None
@@ -224,9 +235,9 @@ class _StartRun(_Body):
 
 
 class _Signal(_Body):
-    name: str = Field(min_length=1)
+    name: _Key = Field(min_length=1)
     payload: Any = None
-    dedupe_key: str | None = None
+    dedupe_key: _Key | None = None
 
 
 class _Retry(_Body):
@@ -235,7 +246,7 @@ class _Retry(_Body):
 
 class _Publish(_Body):
     payload: dict[str, Any] = Field(default_factory=dict)
-    dedupe_key: str | None = None
+    dedupe_key: _Key | None = None
 
 
 class _Decision(_Body):
@@ -411,9 +422,11 @@ class ApiApp:
         if not raw:
             return {}
         try:
-            body = json.loads(raw)
+            body = json.loads(raw, parse_constant=_not_json)
         except ValueError as exc:
             raise _HttpError(400, "invalid_request", "the body is not JSON") from exc
+        except RecursionError as exc:
+            raise _HttpError(400, "invalid_request", "the body is nested too deeply") from exc
         if not isinstance(body, dict):
             raise _HttpError(400, "invalid_request", "the body must be a JSON object")
         return body
@@ -541,6 +554,10 @@ class ApiApp:
     async def start_run(self, call: _Call) -> tuple[int, Any]:
         body = await self._body(call, _StartRun)
         key = body.idempotency_key or call.headers.get("idempotency-key") or None
+        if key is not None and len(key.encode()) > _KEY_BYTES:
+            raise _HttpError(
+                422, "invalid_request", f"the Idempotency-Key may be at most {_KEY_BYTES} bytes long"
+            )
         record = await self.runtime.start(
             body.workflow,
             body.input,
@@ -576,7 +593,7 @@ class ApiApp:
         after = call.number("after", 0, low=0, high=2**62)
         if "text/event-stream" in call.headers.get("accept", ""):
             resume = call.headers.get("last-event-id", "")
-            if resume.isdigit():
+            if re.fullmatch(r"[0-9]{1,18}", resume):  # anything else is not an id of this stream
                 after = max(after, int(resume))
             await self._stream_events(call, run_id, after)
             return None
@@ -789,20 +806,60 @@ class ApiApp:
         channel = container.get("channel_id") or (payload.get("channel") or {}).get("id")
         ts = container.get("message_ts")
 
+        # What is decided stands, whether or not Slack can show it: the message is updated by
+        # the dispatcher too, and the write must not wait for Slack.
         async def tell(text: str) -> None:
             """A message only the person who pressed the button sees."""
             if isinstance(response_url, str) and response_url.startswith("https://"):
-                await client.post(
-                    response_url,
-                    json={"response_type": "ephemeral", "replace_original": False, "text": text},
-                    timeout=slack.timeout,
-                )
+                try:
+                    await client.post(
+                        response_url,
+                        json={"response_type": "ephemeral", "replace_original": False, "text": text},
+                        timeout=slack.timeout,
+                    )
+                except httpx.HTTPError as exc:
+                    logger.warning("Slack did not take a message to %s: %s", user_id, exc)
 
         async def refresh(request: ApprovalRequest) -> None:
             if channel and ts:
-                await slack.call(
-                    client, "chat.update", {"channel": channel, "ts": ts, **slack.render(request)}
+                try:
+                    await slack.call(
+                        client, "chat.update", {"channel": channel, "ts": ts, **slack.render(request)}
+                    )
+                except (SlackError, httpx.HTTPError) as exc:
+                    logger.warning("the Slack message of %s was not updated: %s", request.approval_id, exc)
+
+        async def press(approve: bool, approval_id: str, shown_hash: str) -> None:
+            principal = await slack.principal(user_id)
+            if principal is None:
+                await tell(
+                    "Honeyguide does not know you yet, so you cannot decide this request. Ask to be added."
                 )
+                return
+            try:
+                request = await self.approvals.get(approval_id, tenant_id=slack.tenant)
+            except NotFoundError:
+                await tell("This request no longer exists.")
+                return
+            if shown_hash != request.diff_hash:
+                await tell("The change is no longer the one this message shows, so nothing was decided.")
+                return
+            if request.status.final:
+                await tell(f"This request is already {request.status.value}.")
+                await refresh(request)
+                return
+            try:
+                decided = await self.approvals.decide(
+                    approval_id,
+                    scope=Scope(tenant_id=slack.tenant, principal=principal),
+                    approve=approve,
+                    comment="in Slack",
+                )
+            except ApprovalError as exc:
+                await tell(f"Nothing was decided: {exc}.")
+                return
+            await refresh(decided)
+            await self._continue_writes()
 
         for action in payload.get("actions") or []:
             if not isinstance(action, dict) or action.get("action_id") not in (APPROVE, REJECT):
@@ -813,36 +870,11 @@ class ApiApp:
                 shown_hash = str(value["diff_hash"])
             except (ValueError, KeyError, TypeError):
                 continue
-            principal = await slack.principal(user_id)
-            if principal is None:
-                await tell(
-                    "Honeyguide does not know you yet, so you cannot decide this request. Ask to be added."
-                )
-                continue
             try:
-                request = await self.approvals.get(approval_id, tenant_id=slack.tenant)
-            except NotFoundError:
-                await tell("This request no longer exists.")
-                continue
-            if shown_hash != request.diff_hash:
-                await tell("The change is no longer the one this message shows, so nothing was decided.")
-                continue
-            if request.status.final:
-                await tell(f"This request is already {request.status.value}.")
-                await refresh(request)
-                continue
-            try:
-                decided = await self.approvals.decide(
-                    approval_id,
-                    scope=Scope(tenant_id=slack.tenant, principal=principal),
-                    approve=action["action_id"] == APPROVE,
-                    comment="in Slack",
-                )
-            except ApprovalError as exc:
-                await tell(f"Nothing was decided: {exc}.")
-                continue
-            await refresh(decided)
-            await self._continue_writes()
+                await press(action["action_id"] == APPROVE, approval_id, shown_hash)
+            except Exception:
+                logger.exception("a press of a button in Slack failed")
+                await tell("Something went wrong, so your press may not have counted. Please press again.")
 
 
 async def _health(app: ApiApp, call: _Call) -> None:  # pragma: no cover - answered in _handle
@@ -905,6 +937,11 @@ _ROUTES: list[tuple[str, re.Pattern[str], _Handler]] = [
 
 
 # -- answers -------------------------------------------------------------------------------------
+
+
+def _not_json(constant: str) -> Any:
+    """Python reads ``NaN`` and ``Infinity``, which JSON does not have."""
+    raise ValueError(f"{constant} is not JSON")
 
 
 def _error(kind: str, message: str) -> dict[str, Any]:
