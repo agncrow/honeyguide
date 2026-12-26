@@ -88,6 +88,7 @@ EXAMPLES: dict[str, list[object]] = {
     ],
     "langgraph": [
         "refund_agent",
+        pytest.param("kill_and_resume", marks=pytest.mark.crash),
     ],
 }
 

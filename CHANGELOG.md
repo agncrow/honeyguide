@@ -42,9 +42,12 @@ addresses, URLs and invoice numbers in the items that are there already findable
   left in flight, every 5 seconds by default.
 - `ActionPlane.propose` takes `node` and `visit`, which the ledger keeps as where a proposal
   came from, and `ActionResult.output` is what a call answered.
-- A new guide, "Use with LangGraph and LangChain", and the example
-  `examples/langgraph/refund_agent.py`. The README starts with the problem Honeyguide solves,
-  the crash demo, and a tool put behind Honeyguide.
+- A new guide, "Use with LangGraph and LangChain", and two examples:
+  `examples/langgraph/refund_agent.py` pauses an agent for a person's approval, and
+  `examples/langgraph/kill_and_resume.py` kills an agent in the middle of a refund and
+  resumes it from LangGraph's checkpoint, with the tool as most tools are written (two
+  refunds) and behind Honeyguide (one). The README starts with the problem Honeyguide
+  solves, the crash demo, and a tool put behind Honeyguide.
 
 ### Before you upgrade
 

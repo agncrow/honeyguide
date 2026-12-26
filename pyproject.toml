@@ -26,6 +26,7 @@ dev = [
     "honeyguide[postgres,cedar,anthropic,mcp,langchain,server]",
     # LangGraph and LangChain agents, for the examples and tests of the LangChain drop-in.
     "langgraph>=1.0",
+    "langgraph-checkpoint-sqlite>=3.0",
     "langchain>=1.0",
     "honeyguide-example-lead-assignment",
     "pytest>=8.3",

@@ -1,0 +1,32 @@
+== LangGraph alone: one refund, two workers, one crash ==
+ticket: "I was charged twice for order A-100."
+
+worker 1  started
+worker 1  model: refund_order(A-100, 4250 cents)
+payments  refund R-1 made for order A-100
+kill -9 worker 1: the answer never reached it
+
+worker 2  started
+worker 2  resumes the thread at the tools step: the model's request is in the checkpoint
+payments  refund R-2 made for order A-100
+worker 2  refund_order answered {"refund_id": "R-2", "order_id": "A-100", "amount_cents": 4250}
+worker 2  model: Sorry about that! The second charge is refunded.
+
+the payments API made 2 refunds for one request
+
+== LangGraph with Honeyguide: one refund, two workers, one crash ==
+ticket: "I was charged twice for order A-100."
+
+worker 1  started
+worker 1  model: refund_order(A-100, 4250 cents)
+payments  refund R-1 made for order A-100
+kill -9 worker 1: the answer never reached it
+
+worker 2  started
+worker 2  resumes the thread at the tools step: the model's request is in the checkpoint
+worker 2  asked the payments API for the refund with this action's key: found
+worker 2  refund_order answered {"refund_id": "R-1", "order_id": "A-100", "amount_cents": 4250}
+worker 2  model: Sorry about that! The second charge is refunded.
+
+the payments API made 1 refund for one request
+

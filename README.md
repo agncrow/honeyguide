@@ -123,9 +123,12 @@ state = agent.invoke(Command(resume=True), config)  # the refund is made, once
 print(len(refunds))  # 2: A-100 and B-7
 ```
 
-[Use with LangGraph](https://agncrow.github.io/honeyguide/guides/langgraph/) covers the
-rest: a call that answers that it waits instead of pausing the graph, recovery after a
-crash with an idempotency key or a lookup, and whom a call acts for.
+[`examples/langgraph/kill_and_resume.py`](examples/langgraph/kill_and_resume.py) kills
+such an agent with `kill -9` in the middle of a refund and resumes it from LangGraph's
+checkpoint: with the tool as most tools are written, the customer is refunded twice, and
+behind Honeyguide once. [Use with LangGraph](https://agncrow.github.io/honeyguide/guides/langgraph/)
+covers the rest: a call that answers that it waits instead of pausing the graph, recovery
+after a crash with an idempotency key or a lookup, and whom a call acts for.
 
 ## Build the whole agent on Honeyguide
 

@@ -16,8 +16,8 @@ not have them yet.
     `SafeActions` and the LangChain drop-in are on the `main` branch and come with the next
     release. Until then, run them from a clone of the repository.
 
-The example on this page is `examples/langgraph/refund_agent.py`. Its output is recorded
-and checked by the test suite. Its model is scripted, so it runs offline; any LangChain chat
+The examples on this page are files in `examples/langgraph`. Their output is recorded and
+checked by the test suite. Their model is scripted, so they run offline; any LangChain chat
 model can take its place.
 
 ## Put a tool behind Honeyguide
@@ -131,19 +131,19 @@ does not send it blindly a second time. Tell it how to find out:
   it was not made, and then the call is made again. Give it only when `None` means that
   for certain.
 
+`examples/langgraph/kill_and_resume.py` kills an agent's process with `kill -9` after the
+payments API made a refund and before its answer came back, and resumes the thread in
+another process from LangGraph's checkpoint. Its tool, behind Honeyguide:
+
 ```python
-from typing import Annotated
+--8<-- "examples/langgraph/kill_and_resume.py:governed"
+```
 
-from langchain_core.tools import InjectedToolArg, tool
+The same agent with the tool as most tools are written refunds twice; behind Honeyguide,
+it refunds once:
 
-
-@tool
-def refund_order(order_id: str, amount_cents: int, key: Annotated[str, InjectedToolArg]) -> dict:
-    """Refund part of an order to the customer's card."""
-    return payments.refund(order_id, amount_cents, idempotency_key=key)
-
-
-governed = safe.tool(refund_order, key_argument="key", lookup=lambda key, arguments: payments.find(key))
+```text
+--8<-- "examples/langgraph/expected/kill_and_resume.txt"
 ```
 
 Without either, a call whose outcome is unknown ends as `needs_human`: it is never sent
