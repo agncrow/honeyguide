@@ -4267,6 +4267,9 @@ addresses, URLs and invoice numbers in the items that are there already findable
   every <code>retry_after</code> seconds once the share is used.</li>
 <li><strong>A stream that ends without a finish reason fails.</strong> The tool calls of an answer that was
   cut off are not passed on, and a refusal has the finish reason <code>content_filter</code>.</li>
+<li><strong>A run fails once it has taken five workers in a row down with it</strong>, with nothing of it
+  finished in between. It used to be started again without end. <code>max_run_restarts</code> in
+  <code>RuntimeSettings</code> changes the number.</li>
 <li><strong>Idle transactions end after five minutes</strong> on Postgres (<code>idle_transaction_timeout=</code>).</li>
 <li><strong>A conditional edge from <code>START</code> is refused.</strong> It was never followed.</li>
 <li><strong>A cron day field that starts with <code>*</code></strong>, such as <code>*/2</code>, narrows the other day field, as in
@@ -4281,6 +4284,10 @@ addresses, URLs and invoice numbers in the items that are there already findable
   answer to a claim arrived, or while a run was handed back, the worker went on renewing a
   lease on a run that it was not executing. In a test that cut connections at random, a fifth
   of the runs hung.</li>
+<li>A node whose own code kills its worker, or blocks the event loop for longer than a lease,
+  no longer takes one worker after the other down for ever. After five in a row the run fails
+  with a <code>WorkerCrashLoop</code> error, as a call has done before. From the second time on it waits
+  before each new try, and workers keep such runs apart, so that the runs beside it finish.</li>
 <li>A database that is away for a moment no longer fails the run, and node code cannot go on
   down its error path after it. The run is handed back and goes on from its journal.</li>
 <li>On Postgres, a worker whose machine or network went away could leave rows locked, which

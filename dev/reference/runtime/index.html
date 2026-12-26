@@ -2873,6 +2873,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#honeyguide.runtime.context.RuntimeSettings.max_run_restarts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        max_run_restarts
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#honeyguide.runtime.context.RuntimeSettings.pin_models" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4148,6 +4159,17 @@
     <span class="md-ellipsis">
       
         max_call_restarts
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.runtime.context.RuntimeSettings.max_run_restarts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        max_run_restarts
       
     </span>
   </a>
@@ -5576,6 +5598,39 @@ routing policy (120 seconds times 3 by default). <code>None</code> sets no limit
 
         <p>How many times one call may be found in flight after a worker death before the
 call is failed for good. This stops a call that kills its worker from looping forever.</p>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="honeyguide.runtime.context.RuntimeSettings.max_run_restarts" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">max_run_restarts</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-class-attribute"><code>class-attribute</code></small>
+      <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
+  </span>
+
+<a href="#honeyguide.runtime.context.RuntimeSettings.max_run_restarts" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">max_run_restarts</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="mi">5</span><span class="p">,</span> <span class="n">ge</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>How many workers in a row may die with a run, with nothing of it finished in between,
+before the run fails. This stops a node whose own code kills its worker, by using up the
+memory for example, or keeps it from renewing its lease. A call in flight has the limit
+above instead.</p>
+<p>Nobody can tell which of the runs at work in a dead worker was to blame. From the second
+time on, a worker therefore lets the run wait before it tries it again, longer each time,
+and gives it its last try with hardly any others like it beside it. With a limit below 3
+there is no such try, and a run that was only at work beside the one to blame soon fails
+as well.</p>
 
     </div>
 

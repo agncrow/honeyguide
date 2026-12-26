@@ -3368,6 +3368,11 @@ write or heartbeat, so a call can be made twice (<a href="../../architecture/gua
 <p>A worker that blocks its event loop for longer than the lease, for example with slow
 synchronous code in a node, cannot renew its leases either, and its runs are taken over.
 Run such code in a thread, or raise <code>lease_seconds</code>.</p>
+<p>A run that takes five workers in a row down with it fails, so one that uses up the memory
+does not stop your workers for good. The workers log a warning, <code>2 workers in a row stopped
+while they executed ...</code>, each time they let such a run wait before its next try, and an
+error when it fails. See
+<a href="../../guides/workflows/#what-happens-after-a-crash">What happens after a crash</a>.</p>
 <h2 id="deploying-new-code">Deploying new code<a class="headerlink" href="#deploying-new-code" title="Permanent link">&para;</a></h2>
 <p>A run finishes on the version of the workflow it started with. When you deploy a new
 version:</p>

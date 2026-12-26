@@ -4124,6 +4124,16 @@ it again.
 process.</p>
 <p>A call that kills its worker every time is not retried forever. After five restarts
 (<code>RuntimeSettings.max_call_restarts</code>) the call is failed for good.</p>
+<p>The same goes for a node whose own code kills its worker, by using up the memory for
+example, or keeps the event loop busy for longer than a lease. Once five workers in a row
+(<code>RuntimeSettings.max_run_restarts</code>) have stopped with a run, and nothing of it was
+finished in between, the run fails with a <code>WorkerCrashLoop</code> error that names the node.
+<a href="../commands/#runs"><code>honeyguide runs retry</code></a> gives it another five.</p>
+<p>Nobody can tell which of the runs at work in a dead worker was to blame. So from the second
+time on, such a run waits in the queue before it is tried again: about 15 seconds, then a
+minute, then four minutes with the default lease. A worker tries these runs one at a time
+at first, and more of them side by side as they get further. So the others seldom fail along
+with the one to blame, and after a power failure all of them are soon back at work.</p>
 <p>A database that is away for a moment is not a failure of the run. The worker stops
 executing it, whatever the node's code does with the error, and the run goes on from its
 journal once the database is back.</p>
@@ -4674,6 +4684,11 @@ production.</p>
 <td>How often one call may be found in flight after a worker death before it is failed.</td>
 </tr>
 <tr>
+<td><code>max_run_restarts</code></td>
+<td>5</td>
+<td>How many workers in a row may die with a run, with nothing of it finished in between, before it is failed. Below 3, a run that was only at work beside the one to blame fails soon as well.</td>
+</tr>
+<tr>
 <td><code>journal_inputs</code></td>
 <td><code>True</code></td>
 <td>Store call inputs in the journal. Turn off to keep only their hashes.</td>
@@ -4706,10 +4721,6 @@ production.</p>
 <li><strong>Side by side means single calls.</strong> A chain of calls beside another call in one node
   is refused when the node is executed again. Give each chain a node of its own. See
   <a href="#calls-side-by-side">Calls side by side</a>.</li>
-<li><strong>Only calls have a limit on restarts.</strong> A call that kills its worker is given up after
-  five times. When the code of a node outside its calls does so, by using up the memory for
-  example, the next worker executes the node again, and dies as well. Cancel such a run, and
-  put the work into a step.</li>
 <li><strong>A renamed node starts over.</strong> <a href="#versions">Moving a run</a> to a version that renames the
   node it waits in executes that node from its first call.</li>
 <li><strong>The journal is kept until you prune it.</strong> It is append-only, and only

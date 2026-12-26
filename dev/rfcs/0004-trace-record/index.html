@@ -4230,7 +4230,7 @@ write:</p>
 </tr>
 <tr>
 <td><code>run.started</code></td>
-<td><code>worker</code>, <code>attempt</code>. Written each time a worker takes the run up.</td>
+<td><code>worker</code>, <code>attempt</code>. Written each time a worker takes the run up. When the worker before it died: <code>takeovers</code>, how many in a row have, with nothing of the run finished in between, and <code>delay</code>, the seconds that the run then waits in the queue first.</td>
 </tr>
 <tr>
 <td><code>run.parked</code></td>

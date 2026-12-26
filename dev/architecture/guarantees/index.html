@@ -3362,6 +3362,11 @@ limits.</p>
 <td><code>test_durability.py</code></td>
 </tr>
 <tr>
+<td>A run that kills its worker every time, or keeps it from renewing its lease, fails.</td>
+<td>After <code>max_run_restarts</code> workers in a row, five by default, with nothing of the run finished in between.</td>
+<td><code>test_crash_loops.py</code>, <code>test_crash_loops_in_processes.py</code></td>
+</tr>
+<tr>
 <td>The journal is never changed after it is written.</td>
 <td>A database trigger refuses updates, on Postgres and on SQLite.</td>
 <td><code>test_durability.py</code></td>
