@@ -208,7 +208,11 @@ class _Callers:
 
 def _indexable(value: str) -> str:
     """Names and keys are indexed, and Postgres has no room for a long one in an index."""
-    if len(value.encode("utf-8", "replace")) > _KEY_BYTES:
+    try:
+        size = len(value.encode())
+    except UnicodeEncodeError:
+        raise ValueError("is not valid text: it holds half of a surrogate pair") from None
+    if size > _KEY_BYTES:
         raise ValueError(f"may be at most {_KEY_BYTES} bytes long")
     return value
 
@@ -330,11 +334,22 @@ class ApiApp:
         self._heartbeat = heartbeat
         self._dispatching: asyncio.Task[None] | None = None
         self._stop = asyncio.Event()
+        self._streams_end = False
 
     # -- lifespan ---------------------------------------------------------------------------
 
+    def end_streams(self) -> None:
+        """End the event streams that clients have open. Call it when the server is told to stop.
+
+        An ASGI server waits for its open answers before it stops, and a stream is open until
+        its run ends, which can take days. A client goes on with ``Last-Event-ID`` where its
+        stream ended. ``honeyguide serve`` calls this itself.
+        """
+        self._streams_end = True
+
     async def startup(self) -> None:
         """Start sending webhooks, when there are any. The ASGI server calls this."""
+        self._streams_end = False
         if self.dispatcher is not None and self._dispatching is None:
             await self.dispatcher.migrate()
             self._stop = asyncio.Event()
@@ -644,7 +659,8 @@ class ApiApp:
                 await call.send({"type": "http.response.body", "body": b"", "more_body": False})
 
     async def _follow(self, send: _Send, run_id: str, after: int, gone: asyncio.Event) -> None:
-        """Send a run's events as they are written, until the run ends or the client goes."""
+        """Send a run's events as they are written, until the run ends, the client goes or the
+        server stops."""
 
         async def chunk(text: str) -> None:
             await send({"type": "http.response.body", "body": text.encode(), "more_body": True})
@@ -652,7 +668,7 @@ class ApiApp:
         loop = asyncio.get_running_loop()
         quiet_since = loop.time()
         cursor = after
-        while not gone.is_set():
+        while not gone.is_set() and not self._streams_end:
             # The status is read before the events, so the events that end a run are always
             # sent before the stream says it has ended.
             record = await self.runtime.get(run_id)

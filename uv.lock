@@ -933,7 +933,7 @@ postgres = [
 
 [package.metadata]
 requires-dist = [
-    { name = "cedarpy", marker = "extra == 'cedar'", specifier = ">=4.1" },
+    { name = "cedarpy", marker = "extra == 'cedar'", specifier = ">=4.8.5" },
     { name = "honeyguide-core", editable = "packages/honeyguide-core" },
     { name = "honeyguide-core", extras = ["postgres"], marker = "extra == 'postgres'", editable = "packages/honeyguide-core" },
     { name = "httpx", specifier = ">=0.27" },

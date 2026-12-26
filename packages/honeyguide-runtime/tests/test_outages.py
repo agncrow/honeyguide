@@ -194,6 +194,79 @@ async def test_a_run_whose_caller_gives_up_goes_back_to_the_queue(runtime: Runti
     assert (await runtime.drive(started.run_id)).status is RunStatus.COMPLETED
 
 
+@pytest.mark.parametrize("lost", ["claim", "release"])
+async def test_a_lease_that_its_worker_does_not_know_of_runs_out(
+    runtime: Runtime, fake_clock: FakeClock, monkeypatch: pytest.MonkeyPatch, lost: str
+) -> None:
+    """The connection broke before the answer to a claim arrived, or before a run was given
+    back. The heartbeat renewed that lease with the others, so nobody went on with the run
+    for as long as the worker lived."""
+
+    async def work(ctx: Context, state: State) -> dict[str, Any]:
+        return {"notes": ["done"]}
+
+    runtime.register(one_node("orphan", work))
+    started = await runtime.start("orphan", {}, scope=SCOPE)
+    worker = runtime.worker(run_schedules=False)
+    claim = runtime.store.claim
+
+    async def unanswered(*args: Any, **kwargs: Any) -> Any:
+        if lost == "claim":
+            await claim(*args, **kwargs)
+        raise connection_lost(runtime.db)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(runtime.store, lost, unanswered)
+        if lost == "claim":
+            with pytest.raises(type(connection_lost(runtime.db))):
+                await worker._claim_more()
+        else:
+            outage = Outage(runtime, patch, "node.completed")
+            await worker.run_once()
+            assert outage.left == 0
+    stored = await runtime.store.get_run(started.run_id)
+    assert (stored.record.status, stored.lease_owner) == (RunStatus.RUNNING, worker.owner)
+
+    for _ in range(5):
+        fake_clock.advance(10)
+        await worker._heartbeat()
+
+    assert [lease.run_id for lease in await claim("other", limit=1, lease_seconds=30)] == [started.run_id]
+
+
+async def test_leases_are_renewed_while_a_worker_that_stops_waits_for_its_runs(db: Database) -> None:
+    """The heartbeat ended first, so with a long ``--grace`` another worker took over a run
+    that was still at work here, and its calls were made twice."""
+    clock = FakeClock()
+    settings = RuntimeSettings(heartbeat_seconds=0.01, lease_seconds=30)
+    runtime = Runtime(db, clock=clock, settings=settings)
+    await runtime.migrate()
+    reached, gate = asyncio.Event(), asyncio.Event()
+
+    async def work(ctx: Context, state: State) -> dict[str, Any]:
+        reached.set()
+        await gate.wait()
+        return {"notes": ["done"]}
+
+    runtime.register(one_node("slow", work))
+    started = await runtime.start("slow", {}, scope=SCOPE)
+    worker = runtime.worker(poll_interval=0.01, run_schedules=False)
+    task = asyncio.create_task(worker.run(grace_seconds=60))
+    try:
+        await asyncio.wait_for(reached.wait(), timeout=5)
+        worker.request_stop()
+        for _ in range(5):
+            clock.advance(10)
+            await asyncio.sleep(0.05)
+            assert await runtime.store.claim("other", limit=1, lease_seconds=30) == []
+    finally:
+        gate.set()
+        await asyncio.wait_for(task, timeout=5)
+
+    record = await runtime.get(started.run_id)
+    assert (record.status, record.attempts) == (RunStatus.COMPLETED, 1)
+
+
 async def test_a_heartbeat_that_fails_does_not_stop_the_heartbeats(
     db: Database, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -24,6 +24,7 @@ from honeyguide.core import (
 from honeyguide.core.db import Database
 from honeyguide.core.errors import CallFailedError, ConfigurationError, PermanentError, RateLimitedError
 from honeyguide.core.memory import ContextQuery
+from honeyguide.core.state import STORED
 from honeyguide.core.testing import ScriptedModel, tool_call
 from honeyguide.routing import Router
 from honeyguide.routing.testing import mock_router
@@ -117,6 +118,7 @@ class Quote(BaseModel):
         return round(self.net * 1.2, 2)
 
 
+@pytest.mark.skipif(not STORED, reason="reading by field name needs pydantic 2.11")
 async def test_an_answer_with_aliases_and_computed_fields_is_read_back() -> None:
     agent = Agent("quote", instructions="Quote a price.", output_type=Quote)
 

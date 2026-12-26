@@ -20,11 +20,14 @@ from typing import Any
 
 import httpx
 import pytest
+from pydantic import BaseModel
 
+from honeyguide.core import END, START, Context, Graph
 from honeyguide.core.clock import FakeClock
-from honeyguide.core.db import Database
+from honeyguide.core.db import Database, connect
 from honeyguide.core.errors import ConfigurationError
 from honeyguide.core.provenance import Provenance, TrustLevel
+from honeyguide.runtime import Runtime
 from honeyguide.server import ApiKey, api_app
 from lead_assignment.app import App, build_app
 from lead_assignment.data import seed
@@ -234,8 +237,24 @@ async def test_requests_that_cannot_start_a_run_say_why(client: httpx.AsyncClien
             "at most 1000 bytes",
         ),
         ("/v1/events/lead.created", '{"dedupe_key": "%s"}' % ("k" * 1001), 422, "at most 1000 bytes"),
+        (
+            "/v1/runs",
+            r'{"workflow": "lead-assignment", "idempotency_key": "\ud83d"}',
+            422,
+            "half of a surrogate pair",
+        ),
     ],
-    ids=["deep", "nan", "infinity", "never", "priority", "key", "signal-key", "event-key"],
+    ids=[
+        "deep",
+        "nan",
+        "infinity",
+        "never",
+        "priority",
+        "key",
+        "signal-key",
+        "event-key",
+        "half-a-character",
+    ],
 )
 async def test_a_body_nobody_should_send_is_refused_and_not_a_failure(
     client: httpx.AsyncClient, path: str, body: str, status: int, said: str
@@ -470,17 +489,15 @@ def _free_port() -> int:
         return int(probe.getsockname()[1])
 
 
-def test_honeyguide_serve_answers_on_a_port_and_executes_runs_with_worker(tmp_path: Path) -> None:
-    from lead_assignment.__main__ import main as demo
-
-    url = f"sqlite:///{tmp_path / 'leads.db'}"
-    asyncio.run(demo(url, seed_only=True))
-    port = _free_port()
+def _serve(url: str, app: str, port: int, *paths: Path) -> subprocess.Popen[str]:
+    """``honeyguide serve --worker`` as a process of its own."""
+    path = os.pathsep.join([*map(str, paths), os.environ.get("PYTHONPATH", "")])
     env = {
         **os.environ,
         "HONEYGUIDE_API_KEY": KEY,
         "HONEYGUIDE_DATABASE_URL": url,
-        "HONEYGUIDE_APP": "lead_assignment.app:build_app",
+        "HONEYGUIDE_APP": app,
+        "PYTHONPATH": path,
     }
     command = [
         sys.executable,
@@ -493,20 +510,33 @@ def test_honeyguide_serve_answers_on_a_port_and_executes_runs_with_worker(tmp_pa
         "acme",
         "--worker",
     ]
-    process = subprocess.Popen(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    return subprocess.Popen(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+
+
+def _wait_until_it_answers(process: subprocess.Popen[str], base: str, deadline: float) -> None:
+    while True:
+        try:
+            if httpx.get(f"{base}/v1/health", timeout=1).status_code == 200:
+                return
+        except httpx.TransportError:
+            pass
+        assert process.poll() is None, process.communicate()[0]
+        assert time.monotonic() < deadline, "the service did not start"
+        time.sleep(0.1)
+
+
+def test_honeyguide_serve_answers_on_a_port_and_executes_runs_with_worker(tmp_path: Path) -> None:
+    from lead_assignment.__main__ import main as demo
+
+    url = f"sqlite:///{tmp_path / 'leads.db'}"
+    asyncio.run(demo(url, seed_only=True))
+    port = _free_port()
+    process = _serve(url, "lead_assignment.app:build_app", port)
     base = f"http://127.0.0.1:{port}"
     headers = {"authorization": f"Bearer {KEY}"}
     try:
         deadline = time.monotonic() + 30
-        while True:
-            try:
-                if httpx.get(f"{base}/v1/health", timeout=1).status_code == 200:
-                    break
-            except httpx.TransportError:
-                pass
-            assert process.poll() is None, process.communicate()[0]
-            assert time.monotonic() < deadline, "the service did not start"
-            time.sleep(0.1)
+        _wait_until_it_answers(process, base, deadline)
         started = httpx.post(
             f"{base}/v1/runs", json={"workflow": WORKFLOW, "input": {"lead_id": "L-1001"}}, headers=headers
         )
@@ -528,6 +558,125 @@ def test_honeyguide_serve_answers_on_a_port_and_executes_runs_with_worker(tmp_pa
     assert f"serving lead-assignment for tenant acme on http://127.0.0.1:{port}" in output
     assert f"approvals page at http://127.0.0.1:{port}/inbox" in output
     assert output.rstrip().endswith("stopped")
+
+
+SERVICE = """
+import asyncio
+from typing import Any
+
+from pydantic import BaseModel
+
+from honeyguide.core import END, START, Context, Graph, step
+from honeyguide.runtime import Runtime, RuntimeSettings
+
+
+class State(BaseModel):
+    done: str = ""
+
+
+@step
+async def count() -> str:
+    await asyncio.sleep(1.0)
+    return "counted"
+
+
+async def work(ctx: Context, state: State) -> dict[str, Any]:
+    return {"done": await count(ctx)}
+
+
+async def wait(ctx: Context, state: State) -> dict[str, Any]:
+    return {"done": await ctx.wait_signal("go")}
+
+
+def build(db):
+    runtime = Runtime(db, settings=RuntimeSettings(on_code_change="error"))
+    for name, node in (("work", work), ("wait", wait)):
+        graph = Graph(name, State)
+        graph.add_node(name, node)
+        graph.add_edge(START, name)
+        graph.add_edge(name, END)
+        runtime.register(graph)
+    return runtime
+"""
+
+
+def test_sigterm_ends_the_service_once_its_worker_has_finished(tmp_path: Path) -> None:
+    """SIGTERM is how systemd, Docker and Kubernetes stop a service. While a client followed a
+    run that waits, the service never stopped. Without such a client it was gone at once, and
+    the runs its worker was executing waited for their leases to run out."""
+    (tmp_path / "service.py").write_text(SERVICE)
+    url = f"sqlite:///{tmp_path / 'runs.db'}"
+    asyncio.run(_migrated(url))
+    port = _free_port()
+    process = _serve(url, "service:build", port, tmp_path)
+    headers = {"authorization": f"Bearer {KEY}"}
+    try:
+        with httpx.Client(base_url=f"http://127.0.0.1:{port}", headers=headers, timeout=10) as http:
+            deadline = time.monotonic() + 30
+            _wait_until_it_answers(process, str(http.base_url), deadline)
+            waiting = http.post("/v1/runs", json={"workflow": "wait"}).json()["run_id"]
+            follow = {"accept": "text/event-stream"}
+            with http.stream("GET", f"/v1/runs/{waiting}/events", headers=follow) as stream:
+                lines = stream.iter_lines()
+                assert next(lines) == "id: 1"
+                working = http.post("/v1/runs", json={"workflow": "work"}).json()["run_id"]
+                while not any(
+                    event["type"] == "call.started"
+                    for event in http.get(f"/v1/runs/{working}/events").json()["events"]
+                ):
+                    assert time.monotonic() < deadline, "the run did not start"
+                    time.sleep(0.02)
+                process.send_signal(signal.SIGTERM)
+                rest = list(lines)  # the server ends the stream, without the event that says the run ended
+        output = process.communicate(timeout=15)[0]
+    finally:
+        process.kill()
+    assert process.returncode == 0, output
+    assert output.rstrip().endswith("stopped")
+    assert "event: end" not in rest
+    assert asyncio.run(_statuses(url)) == {waiting: "waiting", working: "completed"}
+
+
+def test_a_worker_that_cannot_start_ends_the_service(tmp_path: Path) -> None:
+    """The service went on without it, and took runs that nobody executed."""
+    (tmp_path / "service.py").write_text(SERVICE)
+    url = f"sqlite:///{tmp_path / 'runs.db'}"
+    asyncio.run(_migrated(url, unfinished="wait"))
+    process = _serve(url, "service:build", _free_port(), tmp_path)
+    try:
+        output = process.communicate(timeout=15)[0]
+    finally:
+        process.kill()
+    assert process.returncode not in (0, None), output
+    assert "workflow 'wait' version '1' has different code" in output
+
+
+class _State(BaseModel):
+    done: str = ""
+
+
+async def _other_code(ctx: Context, state: _State) -> dict[str, Any]:
+    return {}
+
+
+async def _migrated(url: str, unfinished: str | None = None) -> None:
+    """Create the tables, and a run of the workflow ``unfinished`` from before its code changed."""
+    async with connect(url) as db:
+        runtime = Runtime(db)
+        await runtime.migrate()
+        if unfinished is not None:
+            graph = Graph(unfinished, _State)
+            graph.add_node("wait", _other_code)
+            graph.add_edge(START, "wait")
+            graph.add_edge("wait", END)
+            runtime.register(graph)
+            await runtime.start(unfinished, {})
+
+
+async def _statuses(url: str) -> dict[str, str]:
+    async with connect(url) as db:
+        rows = await db.fetch_all("SELECT run_id, status FROM hg_runs")
+        return {row["run_id"]: row["status"] for row in rows}
 
 
 def test_honeyguide_serve_needs_a_key(tmp_path: Path) -> None:

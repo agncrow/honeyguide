@@ -546,6 +546,33 @@ async def test_a_chain_turned_on_later_covers_what_comes_after(
     assert report.events == await count(db, "SELECT COUNT(*) FROM hg_action_events") - old
 
 
+async def test_an_entry_written_while_the_chain_was_started_is_not_counted_as_older(
+    make_plane: PlaneFactory, scope: Scope, db: Database
+) -> None:
+    """Two processes write the tenant's first entries together, and the one that is linked
+    second has the lower id. It was reported as an entry that the chain does not cover."""
+    plane = await make_plane(ledger_chain=LedgerChain(KEY))
+    [action_id, *_] = await history(plane, scope)
+    await db.execute(
+        "INSERT INTO hg_action_events (id, action_id, ts, stage, data) VALUES (0, :a, 1.0, 'note', '{}')",
+        {"a": action_id},
+    )
+    await plane.ledger._link(
+        "tenant-a",
+        kind="event",
+        ts=1.0,
+        entry_hash=event_digest(0, action_id, 1.0, "note", {}),
+        event_id=0,
+        action_id=action_id,
+    )
+
+    [report] = await plane.ledger.verify()
+
+    assert report.ok, report.problems
+    assert report.before_chain == 0
+    assert report.events == await count(db, "SELECT COUNT(*) FROM hg_action_events")
+
+
 # -- the canonical form ---------------------------------------------------------------------------
 
 

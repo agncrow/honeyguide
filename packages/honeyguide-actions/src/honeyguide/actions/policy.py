@@ -472,10 +472,11 @@ class CedarPolicy:
             raise ConfigurationError(f"invalid Cedar policies: {problems}")
 
     def _check(self, policies: str) -> str:
+        # Written like the requests of `decide`, so a cedarpy that cannot read them says so now.
         probe = {
-            "principal": 'User::"probe"',
-            "action": 'Action::"probe"',
-            "resource": 'Record::"probe"',
+            "principal": {"type": "User", "id": "probe"},
+            "action": {"type": "Action", "id": "probe"},
+            "resource": {"type": "Record", "id": "probe"},
             "context": {},
         }
         try:

@@ -7,6 +7,7 @@ import hashlib
 from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from typing import Any
+from urllib.parse import parse_qs, urlsplit
 
 from ..errors import ConfigurationError
 from .base import Database, Dialect, Params, Row, missing_table, to_positional
@@ -28,6 +29,12 @@ class PostgresDatabase(Database):
     ``set_config(..., true)`` and takes only transaction-level advisory locks. Pass
     ``reset_connections=True`` if your own statements on this database use ``SET``,
     ``LISTEN`` or session-level advisory locks.
+
+    The server ends a session that sits in a transaction for ``idle_transaction_timeout``
+    seconds without a statement. That is what a worker leaves behind when its machine or its
+    network goes away in the middle of a write. Without the limit, Postgres holds the rows
+    it had locked until it notices, two hours with the TCP settings Linux starts with, and
+    no other worker can go on with those runs. ``None`` leaves the server's own setting.
     """
 
     dialect: Dialect = "postgres"
@@ -41,16 +48,20 @@ class PostgresDatabase(Database):
         max_size: int = 10,
         command_timeout: float = 60.0,
         reset_connections: bool = False,
+        idle_transaction_timeout: float | None = 300.0,
     ) -> None:
         super().__init__()
         if schema is not None and not schema.replace("_", "").isalnum():
             raise ConfigurationError(f"invalid schema name {schema!r}")
+        if idle_transaction_timeout is not None and idle_transaction_timeout <= 0:
+            raise ConfigurationError("idle_transaction_timeout must be more than 0 seconds, or None")
         self.dsn = dsn
         self.schema = schema
         self._min_size = min_size
         self._max_size = max_size
         self._command_timeout = command_timeout
         self._reset_connections = reset_connections
+        self._idle_transaction_timeout = idle_transaction_timeout
         self._pool: Any = None
 
     async def open(self) -> None:
@@ -75,7 +86,9 @@ class PostgresDatabase(Database):
             finally:
                 await conn.close()
 
-        server_settings = {"application_name": "honeyguide"}
+        server_settings: dict[str, str] = {}
+        if "application_name" not in parse_qs(urlsplit(self.dsn).query):
+            server_settings["application_name"] = "honeyguide"
         if self.schema is not None:
             # In quotes, as it was created: Postgres reads a bare name as lower case.
             server_settings["search_path"] = f'"{self.schema}",public'
@@ -85,10 +98,22 @@ class PostgresDatabase(Database):
             max_size=self._max_size,
             command_timeout=self._command_timeout,
             server_settings=server_settings,
+            init=self._limit_transactions,
             # asyncpg still rolls back a transaction left open; this only skips RESET ALL,
             # UNLISTEN, CLOSE ALL and pg_advisory_unlock_all (see the class docstring).
-            reset=None if self._reset_connections else _keep_session,
+            reset=self._reset_session if self._reset_connections else _keep_session,
         )
+
+    async def _limit_transactions(self, conn: Any) -> None:
+        # Not a start-up parameter like the settings above: PgBouncer refuses the ones it
+        # does not know.
+        if self._idle_transaction_timeout is not None:
+            milliseconds = max(1, round(self._idle_transaction_timeout * 1000))
+            await conn.execute(f"SET idle_in_transaction_session_timeout = {milliseconds}")
+
+    async def _reset_session(self, conn: Any) -> None:
+        await conn.execute(conn.get_reset_query())
+        await self._limit_transactions(conn)
 
     async def close(self) -> None:
         if self._pool is not None:

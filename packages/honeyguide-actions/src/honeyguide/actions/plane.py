@@ -2258,7 +2258,15 @@ class ActionPlane:
         await self._wake(request, dedupe=f"{request.approval_id}:{event}")
 
     async def _wake(self, request: ApprovalRequest, *, dedupe: str) -> bool:
-        if not request.run_id or self._signaller is None:
+        if not request.run_id:
+            return False
+        if self._signaller is None:
+            log.warning(
+                "approval %s was decided, but run %s is not woken: this action plane has no runtime. "
+                "Call plane.connect(runtime) where the application is put together",
+                request.approval_id,
+                request.run_id,
+            )
             return False
         return await self._signaller.signal(
             request.run_id,

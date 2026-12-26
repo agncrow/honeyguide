@@ -20,7 +20,7 @@ import contextlib
 import contextvars
 import math
 from collections import deque
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -661,37 +661,50 @@ class RunStore:
             return None
         return Lease(run_id=run_id, owner=owner, token=int(rows[0]["lease_token"]))
 
-    async def heartbeat(self, owner: str, *, lease_seconds: float) -> dict[str, tuple[int, bool]]:
-        """Extend every lease this worker holds.
+    async def heartbeat(
+        self, owner: str, *, lease_seconds: float, run_ids: Collection[str] | None = None
+    ) -> dict[str, tuple[int, bool]]:
+        """Extend the leases this worker holds, or only those on ``run_ids``.
+
+        A worker names the runs it is executing. It can hold a lease that it does not know
+        of, because the connection broke before the answer to a claim arrived, or before a
+        run was given back. Such a lease has to expire, or no worker ever goes on with the run.
 
         Returns ``{run_id: (lease_token, cancel_requested)}`` for the runs it still owns. A
         run the worker believes it owns that is missing from the result has been taken over.
         """
-        params = {"owner": owner, "expires": self.clock.now() + lease_seconds}
+        params: dict[str, Any] = {"owner": owner, "expires": self.clock.now() + lease_seconds}
+        only = ""
+        if run_ids is not None:
+            if not run_ids:
+                return {}
+            clause, extra = expand_in("run", sorted(run_ids))
+            only = f"AND run_id IN ({clause})"
+            params.update(extra)
         if self.db.dialect == "postgres":
             # Lock the rows in run id order, the order batched writes lock them in (see
             # _Batcher), so that the heartbeat and a batch cannot deadlock.
             rows = await self.db.fetch_all(
-                """
+                f"""
                 WITH mine AS (
                     SELECT run_id FROM hg_runs
-                    WHERE lease_owner = :owner AND status = 'running'
+                    WHERE lease_owner = :owner AND status = 'running' {only}
                     ORDER BY run_id
                     FOR UPDATE
                 )
                 UPDATE hg_runs r SET lease_expires_at = :expires
                 FROM mine WHERE r.run_id = mine.run_id
                 RETURNING r.run_id, r.lease_token, r.cancel_requested
-                """,
+                """,  # noqa: S608
                 params,
             )
         else:
             rows = await self.db.fetch_all(
-                """
+                f"""
                 UPDATE hg_runs SET lease_expires_at = :expires
-                WHERE lease_owner = :owner AND status = 'running'
+                WHERE lease_owner = :owner AND status = 'running' {only}
                 RETURNING run_id, lease_token, cancel_requested
-                """,
+                """,  # noqa: S608
                 params,
             )
         return {row["run_id"]: (int(row["lease_token"]), bool(row["cancel_requested"])) for row in rows}

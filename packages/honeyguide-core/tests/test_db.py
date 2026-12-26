@@ -323,6 +323,61 @@ async def test_tables_land_in_a_schema_with_capital_letters(pg_schema: tuple[str
         assert "t_items" in {row["tablename"] for row in rows}
 
 
+async def test_a_silent_client_does_not_keep_the_rows_it_locked(pg_schema: tuple[str, str]) -> None:
+    """A worker whose machine is gone leaves such a session behind. Nobody else could take
+    the run it had locked until Postgres noticed, hours later."""
+    dsn, schema = pg_schema
+    async with PostgresDatabase(dsn, schema=schema, idle_transaction_timeout=0.2) as silent:
+        await migrate(silent, SCHEMA)
+        await insert(silent, "a")
+        async with PostgresDatabase(dsn, schema=schema) as other:
+            locked = asyncio.Event()
+
+            async def lock_and_say_nothing() -> None:
+                async with silent.transaction():
+                    await silent.execute("UPDATE t_items SET score = 1 WHERE name = 'a'")
+                    locked.set()
+                    await asyncio.sleep(30)
+
+            task = asyncio.create_task(lock_and_say_nothing())
+            await asyncio.wait_for(locked.wait(), timeout=5)
+            try:
+                changed = other.execute("UPDATE t_items SET score = 2 WHERE name = 'a'")
+                assert await asyncio.wait_for(changed, timeout=5) == 1
+            finally:
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+            # The connection that was ended is replaced by another.
+            assert await silent.fetch_val("SELECT score FROM t_items WHERE name = 'a'") == 2
+
+
+@pytest.mark.parametrize("reset", [False, True], ids=["kept", "reset"])
+async def test_every_connection_limits_how_long_a_transaction_may_be_idle(
+    pg_schema: tuple[str, str], reset: bool
+) -> None:
+    dsn, _schema = pg_schema
+    async with PostgresDatabase(dsn, max_size=1, reset_connections=reset) as db:
+        for _ in range(2):  # also after the connection has been given back to the pool
+            assert await db.fetch_val("SHOW idle_in_transaction_session_timeout") == "5min"
+    async with PostgresDatabase(dsn, max_size=1, idle_transaction_timeout=None) as db:
+        default = await db.fetch_val(
+            "SELECT reset_val FROM pg_settings WHERE name = 'idle_in_transaction_session_timeout'"
+        )
+        setting = "SELECT setting FROM pg_settings WHERE name = 'idle_in_transaction_session_timeout'"
+        assert await db.fetch_val(setting) == default
+    with pytest.raises(ConfigurationError, match="idle_transaction_timeout"):
+        PostgresDatabase(dsn, idle_transaction_timeout=0)
+
+
+async def test_the_address_can_name_the_application(pg_schema: tuple[str, str]) -> None:
+    """So that ``pg_stat_activity`` tells the connections of two services apart."""
+    dsn, _schema = pg_schema
+    named = f"{dsn}{'&' if urlsplit(dsn).query else '?'}application_name=billing"
+    for address, name in ((dsn, "honeyguide"), (named, "billing")):
+        async with PostgresDatabase(address, max_size=1) as db:
+            assert await db.fetch_val("SHOW application_name") == name
+
+
 async def test_processes_that_start_together_can_all_create_the_schema(pg_schema: tuple[str, str]) -> None:
     dsn, schema = pg_schema
     databases = [PostgresDatabase(dsn, schema=schema, max_size=1) for _ in range(8)]

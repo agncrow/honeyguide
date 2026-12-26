@@ -661,6 +661,23 @@ async def test_a_decision_wakes_the_run_that_is_waiting_for_it(
     assert done.status is ActionStatus.SUCCEEDED
 
 
+async def test_a_decision_that_can_wake_nobody_says_so(
+    plane: ActionPlane, scope: Scope, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Without ``plane.connect(runtime)`` the run went on waiting, and nothing said why."""
+    proposal = ActionProposal(action="lead.move_region", params=MOVE)
+    waiting = await plane.submit(
+        proposal, scope=scope, action_id="act_1", origin=ActionOrigin(run_id="run-1")
+    )
+    assert waiting.approval_id is not None
+
+    await plane.approvals.approve(waiting.approval_id, scope=approver())
+
+    [record] = [record for record in caplog.records if record.levelname == "WARNING"]
+    assert "run run-1 is not woken" in record.getMessage()
+    assert "plane.connect(runtime)" in record.getMessage()
+
+
 @pytest.mark.parametrize("outcome", ["rejected", "expired"])
 async def test_a_rejection_or_an_expiry_also_wakes_the_run(
     plane: ActionPlane, scope: Scope, signaller: Any, fake_clock: FakeClock, outcome: str

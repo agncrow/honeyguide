@@ -9,9 +9,11 @@ import inspect
 import json
 import os
 import re
+import signal
 import sys
-from collections.abc import AsyncIterator, Callable, Sequence
-from contextlib import asynccontextmanager
+import threading
+from collections.abc import AsyncIterator, Callable, Iterator, Sequence
+from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, ParamSpec, TypeVar
@@ -34,6 +36,8 @@ DATABASE_VARIABLE = DATABASE_URL_VARIABLE
 DEFAULT_DATABASE_FILE = DEFAULT_DATABASE_URL.removeprefix("sqlite:///")
 SCHEMA_VARIABLE = "HONEYGUIDE_DATABASE_SCHEMA"
 APP_VARIABLE = "HONEYGUIDE_APP"
+STOP_SECONDS = 10
+"""How long a server that is told to stop waits for the answers it is still sending."""
 
 
 class CliError(click.ClickException):
@@ -279,6 +283,47 @@ async def open_app(
             runtime = Runtime(database)
         plane = getattr(built, "plane", None) or runtime.services.actions
         yield Loaded(database=database, runtime=runtime, plane=plane, app=built)
+
+
+def http_server(service: Any, *, host: str, port: int, on_stop: Callable[[], None] | None = None) -> Any:
+    """A uvicorn server for ``service`` that stops on Ctrl-C and SIGTERM, and then returns.
+
+    ``on_stop`` is called first, before the server waits for its open answers. A client that
+    does not read its answer cannot hold the server up for longer than ``STOP_SECONDS``.
+    """
+    import uvicorn
+
+    class Server(uvicorn.Server):
+        async def shutdown(self, sockets: Any = None) -> None:
+            if on_stop is not None:
+                on_stop()
+            await super().shutdown(sockets)
+
+        @contextmanager
+        def capture_signals(self) -> Iterator[None]:
+            if threading.current_thread() is not threading.main_thread():
+                yield  # only the main thread can listen for signals
+                return
+            # uvicorn raises the signal again once the server has stopped. SIGTERM then ended
+            # the process there and then, before the worker had handed its runs back.
+            stops = (signal.SIGINT, signal.SIGTERM)
+            before = {number: signal.signal(number, self.handle_exit) for number in stops}
+            try:
+                yield
+            finally:
+                for number, handler in before.items():
+                    signal.signal(number, handler)
+
+    return Server(
+        uvicorn.Config(
+            service,
+            host=host,
+            port=port,
+            lifespan="on",
+            log_level="info",
+            timeout_graceful_shutdown=STOP_SECONDS,
+        )
+    )
 
 
 # -- who, what and how it is shown ----------------------------------------------------------------

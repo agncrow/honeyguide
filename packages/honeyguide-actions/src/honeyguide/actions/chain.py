@@ -261,14 +261,17 @@ ORDER BY c.seq
 LIMIT :limit
 """
 
-_UNCHAINED = """
+_NOT_LINKED = """
 FROM hg_action_events e
 JOIN hg_actions a ON a.action_id = e.action_id
-WHERE a.tenant_id = :tenant_id AND e.id >= :covers_from
+WHERE a.tenant_id = :tenant_id
   AND NOT EXISTS (
     SELECT 1 FROM hg_ledger_chain c WHERE c.event_id = e.id AND c.tenant_id = a.tenant_id
   )
 """
+_BEFORE = f"{_NOT_LINKED} AND e.id < :covers_from"
+"""An entry written while the chain was being started can have a lower id and still be linked."""
+_UNCHAINED = f"{_NOT_LINKED} AND e.id >= :covers_from"
 
 
 async def read_heads(db: Database, tenant_id: str | None = None) -> list[ChainHead]:
@@ -487,14 +490,7 @@ async def _verify_tenant(
         )
     else:
         coverage = {**params, "covers_from": covers_from}
-        report.before_chain = int(
-            await db.fetch_val(
-                "SELECT COUNT(*) FROM hg_action_events e JOIN hg_actions a ON a.action_id = e.action_id "
-                "WHERE a.tenant_id = :tenant_id AND e.id < :covers_from",
-                coverage,
-            )
-            or 0
-        )
+        report.before_chain = int(await db.fetch_val(f"SELECT COUNT(*) {_BEFORE}", coverage) or 0)
         unchained = int(await db.fetch_val(f"SELECT COUNT(*) {_UNCHAINED}", coverage) or 0)
         if unchained:
             rows = await db.fetch_all(

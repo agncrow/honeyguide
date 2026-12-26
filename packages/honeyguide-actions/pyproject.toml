@@ -41,7 +41,7 @@ dependencies = [
 
 [project.optional-dependencies]
 postgres = ["honeyguide-core[postgres]==0.3.0"]
-cedar = ["cedarpy>=4.1"]
+cedar = ["cedarpy>=4.8.5"]
 mcp = ["mcp>=2.4,<3"]
 
 [project.urls]

@@ -58,8 +58,8 @@ async def test_a_run_claimed_while_a_heartbeat_is_in_flight_keeps_running(
     second = await rt.start("gated", {}, scope=SCOPE)
     renew = rt.store.heartbeat
 
-    async def heartbeat_while_a_claim_commits(owner: str, *, lease_seconds: float) -> Any:
-        owned = await renew(owner, lease_seconds=lease_seconds)
+    async def heartbeat_while_a_claim_commits(owner: str, **options: Any) -> Any:
+        owned = await renew(owner, **options)
         # The claim commits after the heartbeat read this worker's leases, so the answer
         # does not have the second run, which the worker owns all the same.
         await worker._claim_more()

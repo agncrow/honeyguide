@@ -11,7 +11,17 @@ import click
 
 from honeyguide.core import DEFAULT_TENANT
 
-from .common import NAME, CliError, app_option, database_options, handled, open_app, say, shown_url
+from .common import (
+    NAME,
+    CliError,
+    app_option,
+    database_options,
+    handled,
+    http_server,
+    open_app,
+    say,
+    shown_url,
+)
 
 KEY_VARIABLE = "HONEYGUIDE_API_KEY"
 WEBHOOK_URL_VARIABLE = "HONEYGUIDE_WEBHOOK_URL"
@@ -74,7 +84,7 @@ def serve_command(
     described in the honeyguide.server module. Needs uvicorn: pip install "honeyguide[server]".
     """
     try:
-        import uvicorn
+        import uvicorn  # noqa: F401 - asked for here, so that a missing extra is the first thing said
     except ImportError as exc:
         raise CliError('honeyguide serve needs uvicorn: pip install "honeyguide[server]"') from exc
     key = os.environ.get(KEY_VARIABLE)
@@ -95,11 +105,19 @@ def serve_command(
                 slack=getattr(app.app, "slack", None),
                 targets=[*(getattr(app.app, "targets", None) or []), *([exporter] if exporter else [])],
             )
-            server = uvicorn.Server(
-                uvicorn.Config(service, host=host, port=port, lifespan="on", log_level="info")
-            )
             executor = app.runtime.worker(concurrency=concurrency) if worker else None
+
+            def stop() -> None:
+                service.end_streams()
+                if executor is not None:
+                    executor.request_stop()
+
+            server = http_server(service, host=host, port=port, on_stop=stop)
             running = asyncio.create_task(executor.run()) if executor is not None else None
+            if running is not None:
+                # A worker that cannot go on ends the service, and the command says why.
+                # Otherwise the service would take runs that nobody executes.
+                running.add_done_callback(lambda _: setattr(server, "should_exit", True))
             sweeps = worker and app.plane is not None and hasattr(app.plane, "sweep_forever")
             sweeper = asyncio.create_task(app.plane.sweep_forever()) if sweeps else None
             names = ", ".join(sorted(app.runtime.registry.workflows())) or "no workflows"
@@ -120,7 +138,7 @@ def serve_command(
                     with contextlib.suppress(asyncio.CancelledError):
                         await sweeper
 
-    # The server stops on Ctrl-C or SIGTERM, and passes the signal on once it has stopped.
+    # Pressed a second time, Ctrl-C does not wait for the runs at work.
     with contextlib.suppress(KeyboardInterrupt):
         asyncio.run(main())
     say("stopped")

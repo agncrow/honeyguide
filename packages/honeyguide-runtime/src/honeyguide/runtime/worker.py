@@ -126,10 +126,14 @@ class Worker:
                     log.exception("worker %s: polling failed, retrying", self.owner)
                 await self._idle(more_waiting=claimed >= self.claim_batch)
         finally:
-            heartbeat.cancel()
-            with contextlib.suppress(asyncio.CancelledError, Exception):
-                await heartbeat
-            await self._shutdown(grace_seconds)
+            # The heartbeat goes on until the last run is handed back. Without it a lease
+            # shorter than the grace period ran out while its run was still at work here.
+            try:
+                await self._shutdown(grace_seconds)
+            finally:
+                heartbeat.cancel()
+                with contextlib.suppress(asyncio.CancelledError, Exception):
+                    await heartbeat
 
     async def run_once(self) -> int:
         """Claim what is runnable now, execute it, and return the number of executions. For tests."""
@@ -232,14 +236,14 @@ class Worker:
             await self._heartbeat()
 
     async def _heartbeat(self) -> None:
-        """Renew the leases of this worker and stop the runs whose lease another worker took."""
+        """Renew the leases of the runs at work here and stop those whose lease another worker took."""
         # The answer can only speak for the runs that were active before the statement was
         # sent. A run claimed while the statement was in flight can be missing from it even
         # though this worker owns it. The next heartbeat looks at that run.
         held = {run_id: active.lease.token for run_id, active in self._active.items()}
         try:
             owned = await self.runtime.store.heartbeat(
-                self.owner, lease_seconds=self.runtime.settings.lease_seconds
+                self.owner, lease_seconds=self.runtime.settings.lease_seconds, run_ids=held
             )
         except asyncio.CancelledError:
             raise

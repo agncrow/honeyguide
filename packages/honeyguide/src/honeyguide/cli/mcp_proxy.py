@@ -9,7 +9,7 @@ from typing import Any
 
 import click
 
-from .common import NAME, CliError, database_options, handled, load_object, open_database, say
+from .common import NAME, CliError, database_options, handled, http_server, load_object, open_database, say
 
 PROXY_VARIABLE = "HONEYGUIDE_MCP_PROXY"
 KEY_VARIABLE = "HONEYGUIDE_API_KEY"
@@ -70,7 +70,7 @@ def mcp_proxy_command(
                 await proxy.serve_stdio(db)
                 return
             try:
-                import uvicorn
+                import uvicorn  # noqa: F401 - asked for here, so that a missing one is said plainly
             except ImportError as exc:  # pragma: no cover - the MCP SDK brings uvicorn
                 raise CliError("serving over HTTP needs uvicorn: pip install uvicorn") from exc
             from honeyguide.server import ApiKey
@@ -78,9 +78,7 @@ def mcp_proxy_command(
             key = os.environ.get(KEY_VARIABLE)
             extra = [ApiKey(key, tenant=proxy.scope.tenant_id, principal="api")] if key else []
             app = proxy.http_app(host=host, api_keys=extra)
-            server = uvicorn.Server(
-                uvicorn.Config(app, host=host, port=port, lifespan="on", log_level="info")
-            )
+            server = http_server(app, host=host, port=port)
             async with proxy.running(db):
                 say(f"MCP proxy {proxy.name}: serving on http://{host}:{port}/mcp. Stop it with Ctrl-C.")
                 await server.serve()
