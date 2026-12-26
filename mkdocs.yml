@@ -146,6 +146,7 @@ nav:
       - Agents and tools: guides/agents.md
       - Safe actions: guides/write-back.md
       - MCP servers and clients: guides/mcp.md
+      - LangGraph and LangChain: guides/langgraph.md
       - Memory and retrieval: guides/memory.md
       - Model routing: guides/routing.md
       - Evaluation: guides/evals.md
@@ -172,6 +173,7 @@ nav:
       - Routing: examples/routing.md
       - Evaluation: examples/evals.md
       - MCP: examples/mcp.md
+      - LangGraph: examples/langgraph.md
       - HTTP API: examples/server.md
       - Testing: examples/testing.md
       - Command line: examples/command-line.md

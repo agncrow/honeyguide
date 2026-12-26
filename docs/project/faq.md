@@ -7,8 +7,10 @@ on either. Its graph API will look familiar to someone who knows LangGraph.
 
 Safe actions and evaluation can also be called from code outside a Honeyguide
 workflow, so an agent written with another framework can send its writes through the
-action plane. Ready-made adapters for LangGraph, Pydantic AI and the OpenAI Agents SDK are
-planned and are not in this release.
+action plane. `SafeActions` does it for the tools of a LangGraph or LangChain agent, as
+[Use with LangGraph and LangChain](../guides/langgraph.md) shows; it is on `main` and comes
+with the next release. Ready-made drop-ins for Pydantic AI and the OpenAI Agents SDK are
+planned.
 
 ## Where does Honeyguide sit?
 

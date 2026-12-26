@@ -45,6 +45,17 @@ where a model is involved, and the simulated CRM where a system of record is inv
 
     [:octicons-arrow-right-24: Safe action examples](write-back.md)
 
+-   :material-graph-outline:{ .lg .middle } **LangGraph**
+
+    ---
+
+    A LangGraph agent whose refund tool waits for a person's approval and is made
+    once, even when the model asks for it again.
+
+    *Beginner · no API key*
+
+    [:octicons-arrow-right-24: LangGraph examples](langgraph.md)
+
 -   :material-database-search-outline:{ .lg .middle } **Memory**
 
     ---

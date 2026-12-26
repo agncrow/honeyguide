@@ -1,8 +1,8 @@
 """The example scripts run, and print exactly what the documentation shows.
 
 Each script in ``examples/quickstart``, ``examples/write-back``, ``examples/memory``,
-``examples/routing``, ``examples/evals``, ``examples/mcp`` and ``examples/server`` has its
-output recorded in the ``expected`` folder next to it. The documentation includes those
+``examples/routing``, ``examples/evals``, ``examples/mcp``, ``examples/server`` and
+``examples/langgraph`` has its output recorded in the ``expected`` folder next to it. The documentation includes those
 files, so this test is what keeps the documentation true. After changing an example on
 purpose, record its output again::
 
@@ -86,6 +86,9 @@ EXAMPLES: dict[str, list[object]] = {
     "server": [
         "runs_and_approvals",
     ],
+    "langgraph": [
+        "refund_agent",
+    ],
 }
 
 
@@ -152,6 +155,71 @@ def test_every_example_is_covered(folder: str) -> None:
     assert scripts == recorded == listed
 
 
+def readme_blocks(text: str) -> list[str]:
+    """The Python blocks of a README, in order."""
+    return [part.split("```", 1)[0] for part in text.split("```python\n")[1:]]
+
+
+def run_script(code: str, tmp_path: Path) -> list[str]:
+    script = tmp_path / "readme.py"
+    script.write_text(code)
+    result = subprocess.run(
+        [sys.executable, str(script)],
+        cwd=tmp_path,
+        env=script_environment(),
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    return result.stdout.splitlines()
+
+
+README = QUICKSTART.parent.parent / "README.md"
+
+README_LANGGRAPH_MODEL = (
+    'model = "anthropic:claude-opus-5-5"  # needs langchain-anthropic and ANTHROPIC_API_KEY\n'
+)
+
+# What the LangGraph block's model is replaced by: the answers a real model would give.
+README_SCRIPTED_CHAT_MODEL = """\
+from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
+from langchain_core.messages import AIMessage
+
+
+class ScriptedChatModel(GenericFakeChatModel):
+    def bind_tools(self, tools, **kwargs):
+        return self
+
+
+model = ScriptedChatModel(
+    messages=iter(
+        [
+            AIMessage(
+                content="",
+                tool_calls=[{"name": "refund_order", "args": {"order_id": "B-7", "amount_cents": 1999}, "id": "c1"}],
+            ),
+            AIMessage(content="Refunded 19.99 on order B-7."),
+        ]
+    )
+)
+"""
+
+
+def test_the_safe_tools_in_the_readme_run(tmp_path: Path) -> None:
+    """The README's first two blocks run as one script, with a scripted model in the LangGraph agent."""
+    blocks = readme_blocks(README.read_text())
+    assert blocks[1].count(README_LANGGRAPH_MODEL) == 1, "the LangGraph block no longer names its model"
+    code = blocks[0] + "\n" + blocks[1].replace(README_LANGGRAPH_MODEL, README_SCRIPTED_CHAT_MODEL)
+    assert run_script(code, tmp_path) == [
+        "awaiting_approval",
+        "{'refund_id': 'R-1', 'order_id': 'A-100'}",
+        "{'refund_id': 'R-1', 'order_id': 'A-100'} 1",
+        "2",
+    ]
+
+
 README_MODEL = 'model = "anthropic:claude-opus-5-5"  # reads ANTHROPIC_API_KEY\n'
 
 # What the README's model is replaced by: the answers a real model would give, twice.
@@ -168,35 +236,17 @@ model = ScriptedModel(answers * 2)
 
 
 def test_the_quick_look_in_the_readme_runs(tmp_path: Path) -> None:
-    """The README's two blocks run as one script, with a scripted model in place of Claude."""
-    readme = (QUICKSTART.parent.parent / "README.md").read_text()
-    blocks = [part.split("```", 1)[0] for part in readme.split("```python\n")[1:3]]
-    assert blocks[0].count(README_MODEL) == 1, "the README's first block no longer names its model"
+    """The README's agent and workflow blocks run as one script, with a scripted model in place of Claude."""
+    blocks = readme_blocks(README.read_text())[2:4]
+    assert blocks[0].count(README_MODEL) == 1, "the README's agent block no longer names its model"
     code = blocks[0].replace(README_MODEL, README_SCRIPTED_MODEL) + "\n" + blocks[1]
-    script = tmp_path / "quick_look.py"
-    script.write_text(code)
-    result = subprocess.run(
-        [sys.executable, str(script)],
-        cwd=tmp_path,
-        env=script_environment(),
-        capture_output=True,
-        text=True,
-        timeout=60,
-        check=False,
-    )
-    assert result.returncode == 0, result.stderr
-    assert result.stdout.splitlines() == ["category='billing' refund=True", "waiting", "completed True"]
+    assert run_script(code, tmp_path) == ["category='billing' refund=True", "waiting", "completed True"]
 
 
 def test_the_pypi_page_shows_the_code_the_readme_runs() -> None:
-    """The umbrella package's README, which PyPI shows, has the README's two tested blocks."""
-    readme = (QUICKSTART.parent.parent / "README.md").read_text()
+    """The umbrella package's README, which PyPI shows, has the README's tested blocks."""
     pypi_page = (QUICKSTART.parent.parent / "packages" / "honeyguide" / "README.md").read_text()
-
-    def first_two_blocks(text: str) -> list[str]:
-        return [part.split("```", 1)[0] for part in text.split("```python\n")[1:3]]
-
-    assert first_two_blocks(pypi_page) == first_two_blocks(readme)
+    assert readme_blocks(pypi_page)[:4] == readme_blocks(README.read_text())[:4]
 
 
 # The scripts on the first agent page that call a real provider. The line that names the

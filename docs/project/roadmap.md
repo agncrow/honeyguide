@@ -29,9 +29,11 @@ Planned for the coming releases. The status page lists both as not available yet
 
 **Adapters for other agent frameworks.** Safe actions and evaluation can be called from
 code outside a Honeyguide workflow today, and an agent on any framework that speaks MCP
-can send its tool calls through the [governed proxy](../guides/mcp.md). Ready-made
-adapters would let an agent written with LangGraph, Pydantic AI or the OpenAI Agents SDK
-send its other writes through the action plane and its runs into an eval suite.
+can send its tool calls through the [governed proxy](../guides/mcp.md). On `main`,
+`SafeActions` puts the tools of a LangGraph or LangChain agent behind the action plane
+([Use with LangGraph and LangChain](../guides/langgraph.md)). Drop-ins for Pydantic AI and
+the OpenAI Agents SDK would do the same for their tools, and send their runs into an eval
+suite.
 
 **A gateway service in Go.** The gateway service for model calls is written in Python. A
 Go service with the same interface is for deployments with many workers that have to

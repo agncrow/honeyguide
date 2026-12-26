@@ -238,6 +238,15 @@ Each has example files that the tests check against the code.
 
 ## On `main`, for the next release
 
+**Safe tools for the agent you have.** `SafeActions` puts plain Python functions and
+LangChain tools behind the action plane, for an agent that runs on LangGraph, LangChain or
+no framework at all: policy decides, a person approves the exact call, the call is made
+once, and the ledger records it. In a LangGraph agent, a call that waits for a person can
+pause the graph, and the same tool call run again after an interrupt or a crash gets its
+first answer. [Use with LangGraph and LangChain](guides/langgraph.md) shows it. It is
+tested with LangChain's `create_agent` on LangGraph, with a scripted chat model, on SQLite
+and Postgres.
+
 Fixes from a review of the whole code base and from harder tests: worker processes killed,
 frozen and cut off from the database at random moments, the HTTP service stopped the way
 systemd and Docker stop it, and the test suite run with the oldest supported versions of
@@ -316,8 +325,9 @@ There is no web screen for either.
 
 **Adapters for other agent frameworks.** Safe actions and evaluation can be called
 from code outside a Honeyguide workflow, and an agent that calls tools over MCP can go
-through the governed proxy. Ready-made adapters for LangGraph, Pydantic AI and the OpenAI
-Agents SDK are planned and are not in this release.
+through the governed proxy. On `main`, for the next release, `SafeActions` puts LangChain
+and LangGraph tools behind the action plane. Ready-made drop-ins for Pydantic AI and the
+OpenAI Agents SDK are planned and are not in this release.
 
 **Other stores for the journal.** The journal lives in Postgres or SQLite. There is no
 backend on another durable execution engine such as Temporal or DBOS.

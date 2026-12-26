@@ -5,7 +5,7 @@ approvals, the ledger, the simulated CRM and the test helpers. The
 [safe actions guide](../guides/write-back.md) explains how the parts work together.
 
 ```python
-from honeyguide.actions import ActionPlane, ActionRegistry, Check, PlaneSettings, SimulatedCrm, Write
+from honeyguide.actions import ActionPlane, ActionRegistry, Check, PlaneSettings, SafeActions, SimulatedCrm, Write
 ```
 
 The types that cross package boundaries, such as `ActionResult`, `ActionDiff`, the
@@ -36,6 +36,22 @@ The types that cross package boundaries, such as `ActionResult`, `ActionDiff`, t
 ::: honeyguide.actions.registry.MAX_WRITES
 
 ::: honeyguide.actions.registry.Check
+
+## Safe tools for any agent
+
+`SafeActions` puts plain functions and LangChain tools behind the action plane, for an
+agent that does not run on Honeyguide.
+[Use with LangGraph and LangChain](../guides/langgraph.md) shows how.
+
+::: honeyguide.actions.safe.SafeActions
+
+::: honeyguide.actions.safe.SafeFunction
+
+::: honeyguide.actions.safe.describe
+
+::: honeyguide.actions.langchain.GovernedTool
+
+::: honeyguide.actions.langchain.govern
 
 ## Policy
 

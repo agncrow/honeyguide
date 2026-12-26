@@ -21,10 +21,11 @@ from langchain_core.utils.function_calling import convert_to_openai_tool
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.types import Command
 
-from honeyguide.actions import SafeActions
+from honeyguide.actions import PlaneSettings, SafeActions
 from honeyguide.actions.langchain import GovernedTool
 from honeyguide.core import Principal, Scope, TrustLevel
 from honeyguide.core.errors import ConfigurationError
+from honeyguide.core.testing import SimulatedCrash, crash_at
 
 
 class ScriptedChatModel(GenericFakeChatModel):
@@ -296,3 +297,45 @@ def test_without_interrupt_the_agent_hears_that_the_call_waits(safe: SafeActions
     assert tool_messages(second)[-1][2] == '{"refund_id": "R-1", "order_id": "A-100", "amount_cents": 4250}'
     assert second["messages"][-1].content == "Your refund is done."
     assert len(refunds) == 1
+
+
+def test_a_graph_resumed_after_a_crash_does_not_refund_twice(tmp_path: Path) -> None:
+    made: list[dict[str, Any]] = []
+
+    @tool
+    def pay_refund(order_id: str, amount_cents: int, key: Annotated[str, InjectedToolArg]) -> dict[str, Any]:
+        """Refund part of an order to the customer's card."""
+        for refund in made:
+            if refund["key"] == key:
+                return refund["answer"]  # type: ignore[no-any-return]
+        answer = {"refund_id": f"R-{len(made) + 1}", "order_id": order_id}
+        made.append({"key": key, "answer": answer})
+        return answer
+
+    def find(key: str, arguments: dict[str, Any]) -> dict[str, Any] | None:
+        return next((refund["answer"] for refund in made if refund["key"] == key), None)
+
+    def agent_for(safe: SafeActions) -> Any:
+        governed = safe.tool(pay_refund, risk="medium", key_argument="key", lookup=find)
+        return create_agent(model, tools=[governed], checkpointer=checkpoints)
+
+    url = f"sqlite:///{tmp_path / 'ledger.db'}"
+    quick = PlaneSettings(claim_seconds=0.6, write_timeout=0.5)
+    checkpoints = InMemorySaver()  # stands for LangGraph's database, which outlives the process
+    model = scripted(
+        asks("pay_refund", {"order_id": "A-100", "amount_cents": 4250}, "c1"), AIMessage("Refunded.")
+    )
+    config: RunnableConfig = {"configurable": {"thread_id": "ticket-9"}}
+
+    crashed = SafeActions(url, sweep_interval=None, trust="user", settings=quick)
+    crash_at("actions.after_write")  # the payments API made the refund; its answer is lost
+    with pytest.raises(SimulatedCrash):
+        agent_for(crashed).invoke({"messages": [{"role": "user", "content": "Refund A-100"}]}, config)
+    crashed.close()
+    assert len(made) == 1
+
+    # Another process resumes the thread: LangGraph runs the tool node again.
+    with SafeActions(url, sweep_interval=None, trust="user", settings=quick, wait=5) as safe:
+        done = agent_for(safe).invoke(None, config)
+    assert tool_messages(done)[-1] == ("pay_refund", "success", '{"refund_id": "R-1", "order_id": "A-100"}')
+    assert len(made) == 1

@@ -392,7 +392,9 @@ class SafeActions:
     the function's schema, policy decides, a person approves the exact call when the policy
     asks for it, kill switches and blast-radius caps apply, the function runs, and the
     ledger records it. The same request made again is the same action, so it never runs
-    twice; asking again tells how a call that had to wait ended.
+    twice; asking again tells how a call that had to wait ended. A request that a person
+    rejected stays rejected, and one that was not made for another reason (refused by
+    policy, failed, expired) is made anew when it is asked again.
 
     * ``database``: where the ledger lives: a URL (``sqlite:///file.db``,
       ``postgresql://...``), or a :class:`~honeyguide.core.db.Database` that is not open
@@ -482,23 +484,6 @@ class SafeActions:
     @overload
     def tool(
         self,
-        target: Callable[..., Any],
-        /,
-        *,
-        name: str | None = None,
-        description: str | None = None,
-        risk: RiskClass | str | int = RiskClass.HIGH,
-        key: Callable[[dict[str, Any]], str] | None = None,
-        key_argument: str | None = None,
-        lookup: Lookup | None = None,
-        approvers: Sequence[str] = (),
-        approval_timeout: float | None = None,
-        interrupt: bool = False,
-    ) -> Any: ...
-
-    @overload
-    def tool(
-        self,
         target: None = None,
         /,
         *,
@@ -513,9 +498,26 @@ class SafeActions:
         interrupt: bool = False,
     ) -> Callable[[Callable[..., Any]], Any]: ...
 
+    @overload
     def tool(
         self,
-        target: Callable[..., Any] | None = None,
+        target: Any,
+        /,
+        *,
+        name: str | None = None,
+        description: str | None = None,
+        risk: RiskClass | str | int = RiskClass.HIGH,
+        key: Callable[[dict[str, Any]], str] | None = None,
+        key_argument: str | None = None,
+        lookup: Lookup | None = None,
+        approvers: Sequence[str] = (),
+        approval_timeout: float | None = None,
+        interrupt: bool = False,
+    ) -> Any: ...
+
+    def tool(
+        self,
+        target: Any = None,
         /,
         *,
         name: str | None = None,

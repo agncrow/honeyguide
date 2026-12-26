@@ -16,6 +16,36 @@ Run `honeyguide db migrate` after upgrading. On Postgres it adds a column to the
 tables. `await memory.reindex(scope=scope)`, once for each tenant, then makes the email
 addresses, URLs and invoice numbers in the items that are there already findable.
 
+### Safe tools for the agent you have
+
+- `SafeActions` puts plain functions and the tools of other agent frameworks behind the
+  action plane, without moving the agent onto Honeyguide's runtime. `@safe.tool` on a
+  function, sync or async, makes each call an action whose input is the function's
+  arguments: policy decides, a person approves the exact call when policy asks for it, the
+  call is made once, and the ledger records it. With no database named, the ledger is the
+  SQLite file `honeyguide.db`, as for `Runtime.open()`.
+- `safe.tool(langchain_tool)` returns a LangChain tool with the same name, description and
+  arguments, for LangChain's `create_agent` and for LangGraph. A call that was made answers
+  with what the tool answered. A call that waits for a person answers so, or, with
+  `interrupt=True`, pauses the graph until a person has decided. `pip install
+  "honeyguide[langchain]"` installs what it needs.
+- The same call is one action: in a LangGraph thread for as long as the thread lasts, and
+  otherwise within `repeat_window` seconds; `key=` names the request instead. The same tool
+  call, run again by LangGraph after an interrupt or a crash, gets its first answer back. A
+  call that a person rejected stays rejected, and one that was not made for another reason
+  is asked anew.
+- `key_argument` gives a tool the action's idempotency key to pass on to an API, and
+  `lookup` asks your system whether a call was made, so that a call a crash left in flight
+  is settled instead of being sent again. Without either, it goes to a person.
+- `safe.approve`, `safe.reject`, `safe.pending` and the `honeyguide approvals` commands
+  decide the requests. A housekeeping task makes approved calls, retries and settles calls
+  left in flight, every 5 seconds by default.
+- `ActionPlane.propose` takes `node` and `visit`, which the ledger keeps as where a proposal
+  came from, and `ActionResult.output` is what a call answered.
+- A new guide, "Use with LangGraph and LangChain", and the example
+  `examples/langgraph/refund_agent.py`. The README starts with the problem Honeyguide solves,
+  the crash demo, and a tool put behind Honeyguide.
+
 ### Before you upgrade
 
 - **Cedar policies need cedarpy 4.8.5.** With the older versions that were allowed before,

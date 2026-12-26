@@ -199,7 +199,10 @@ class GovernedTool(BaseTool):
             "tool": self.name,
             "change": result.diff.describe() if result.diff is not None else "",
             "reasons": list(result.reasons),
-            "message": describe(result),
+            "message": (
+                f"{self.name} waits for a person's approval of this exact call (approval {result.approval_id}). "
+                "Resume the graph once it is decided."
+            ),
         }
 
     def _answer(self, result: ActionResult) -> Any:

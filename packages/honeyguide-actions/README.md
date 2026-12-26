@@ -30,8 +30,9 @@ check, reads the record back, and keeps a ledger of every stage.
 - **Connectors**: a simulated CRM for development and tests, a Salesforce connector, and a
   small interface for your own systems.
 - **With or without Honeyguide workflows**: propose from a workflow node, let an agent
-  propose as a tool call, or call the plane from any code, including an agent built on
-  another framework.
+  propose as a tool call, or call the plane from any code. `SafeActions` puts plain
+  functions and LangChain tools behind the plane, for an agent built on LangGraph,
+  LangChain or no framework at all.
 
 ## Install
 
@@ -39,6 +40,7 @@ check, reads the record back, and keeps a ledger of every stage.
 pip install honeyguide-actions
 pip install "honeyguide-actions[cedar]"     # with the Cedar policy engine
 pip install "honeyguide-actions[postgres]"  # with the Postgres driver
+pip install "honeyguide-actions[langchain]" # with LangChain, for LangChain and LangGraph tools
 ```
 
 Most projects install [`honeyguide`](https://pypi.org/project/honeyguide/), which brings
@@ -125,6 +127,7 @@ someone decides, and no worker is held while it waits.
 ## Learn more
 
 - [Safe actions](https://agncrow.github.io/honeyguide/guides/write-back/)
+- [Use with LangGraph and LangChain](https://agncrow.github.io/honeyguide/guides/langgraph/)
 - [Tutorial: safe actions](https://agncrow.github.io/honeyguide/tutorials/safe-actions/)
 - [Examples: approval, untrusted text, crashes during a write](https://agncrow.github.io/honeyguide/examples/write-back/)
 - [Reliability guarantees](https://agncrow.github.io/honeyguide/architecture/guarantees/)

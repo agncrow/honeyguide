@@ -1,0 +1,19 @@
+== The agent works on a ticket ==
+customer: I was charged twice for order A-100.
+model: find_order(order_id='A-100')
+find_order answers: {"order_id": "A-100", "amount_cents": 4250, "times_charged": 2}
+model: refund_order(order_id='A-100', amount_cents=4250)
+the graph paused: refund_order waits for a person's approval of this exact call (approval apr_...). Resume the graph once it is decided.
+dana is asked to approve: call refund_order (amount_cents=4250, order_id='A-100')
+  because: high-risk actions need a person's approval
+
+== Dana approves the exact call, and the graph goes on ==
+refund_order answers: {"refund_id": "R-1", "order_id": "A-100", "amount_cents": 4250}
+model: Sorry about that! I refunded the second charge of $42.50.
+
+== The model asks for the same refund again ==
+model: refund_order(order_id='A-100', amount_cents=4250)
+refund_order answers: {"refund_id": "R-1", "order_id": "A-100", "amount_cents": 4250}
+model: Yes: refund R-1 of $42.50 went through.
+
+refunds the payments API made: 1
