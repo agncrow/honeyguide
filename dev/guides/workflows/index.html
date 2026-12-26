@@ -3958,7 +3958,8 @@ sources is a join: the target runs once, after all of them have finished.</p>
 </code></pre></div>
 <h3 id="conditional-edges">Conditional edges<a class="headerlink" href="#conditional-edges" title="Permanent link">&para;</a></h3>
 <p>A router is a function of the state that returns a key. The mapping translates keys to
-node names.</p>
+node names. A router follows a node, so a graph cannot begin with one: start with a node
+that returns <code>None</code> and route from there.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="n">graph</span><span class="o">.</span><span class="n">add_conditional_edges</span><span class="p">(</span>
 <a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>    <span class="s2">"review"</span><span class="p">,</span> <span class="k">lambda</span> <span class="n">state</span><span class="p">:</span> <span class="n">state</span><span class="o">.</span><span class="n">decision</span><span class="p">,</span> <span class="p">{</span><span class="s2">"approved"</span><span class="p">:</span> <span class="s2">"pay"</span><span class="p">,</span> <span class="s2">"rejected"</span><span class="p">:</span> <span class="s2">"decline"</span><span class="p">}</span>
 <a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="p">)</span>
@@ -4123,6 +4124,9 @@ it again.
 process.</p>
 <p>A call that kills its worker every time is not retried forever. After five restarts
 (<code>RuntimeSettings.max_call_restarts</code>) the call is failed for good.</p>
+<p>A database that is away for a moment is not a failure of the run. The worker stops
+executing it, whatever the node's code does with the error, and the run goes on from its
+journal once the database is back.</p>
 <h3 id="the-one-rule-nodes-must-be-deterministic">The one rule: nodes must be deterministic<a class="headerlink" href="#the-one-rule-nodes-must-be-deterministic" title="Permanent link">&para;</a></h3>
 <p>Because a node is executed again after a crash, its code must make the same calls in the
 same order each time. Anything that can differ between two executions has to go through
@@ -4333,7 +4337,7 @@ calling process. It is the convenient form for scripts and tests.</p>
 </tr>
 <tr>
 <td><code>failed</code></td>
-<td>A node raised an error that was not retried.</td>
+<td>A node raised an error that was not retried, or a router or a reducer raised one.</td>
 </tr>
 <tr>
 <td><code>cancelled</code></td>
@@ -4439,20 +4443,27 @@ the other limits apply. <a href="../real-models/#costs">Costs</a> shows a catalo
 <a id="__codelineno-17-8" name="__codelineno-17-8" href="#__codelineno-17-8"></a><span class="k">await</span> <span class="n">runtime</span><span class="o">.</span><span class="n">publish</span><span class="p">(</span><span class="s2">"lead.created"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"id"</span><span class="p">:</span> <span class="s2">"L-1"</span><span class="p">,</span> <span class="s2">"source"</span><span class="p">:</span> <span class="s2">"web_form"</span><span class="p">},</span> <span class="n">scope</span><span class="o">=</span><span class="n">scope</span><span class="p">,</span> <span class="n">dedupe_key</span><span class="o">=</span><span class="s2">"evt-551"</span><span class="p">)</span>
 </code></pre></div>
 <p>With a <code>dedupe_key</code>, publishing the same event twice starts each workflow once. Webhooks
-are often delivered more than once, so pass the event id of the sender.</p>
+are often delivered more than once, so pass the event id of the sender. A workflow that
+subscribes to an event twice, with another <code>when=</code> for example, gets a run for each
+subscription that matches.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="k">await</span> <span class="n">runtime</span><span class="o">.</span><span class="n">schedule</span><span class="p">(</span><span class="s2">"nightly-refresh"</span><span class="p">,</span> <span class="s2">"refresh"</span><span class="p">,</span> <span class="n">scope</span><span class="o">=</span><span class="n">scope</span><span class="p">,</span> <span class="n">cron</span><span class="o">=</span><span class="s2">"0 2 * * *"</span><span class="p">)</span>
 <a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a><span class="k">await</span> <span class="n">runtime</span><span class="o">.</span><span class="n">schedule</span><span class="p">(</span><span class="s2">"poll"</span><span class="p">,</span> <span class="s2">"refresh"</span><span class="p">,</span> <span class="n">scope</span><span class="o">=</span><span class="n">scope</span><span class="p">,</span> <span class="n">every</span><span class="o">=</span><span class="mi">900</span><span class="p">)</span>
 </code></pre></div>
 <p>Cron expressions are evaluated in UTC. Workers fire schedules. When several workers run,
 each fire time is taken by exactly one of them, and a schedule that was due several
-times while no worker was running fires once.</p>
+times while no worker was running fires once. With <code>every</code>, the times are that many seconds
+apart, however late a worker notices one of them.</p>
+<p>An application can register its schedules each time it starts. A schedule that is there
+already with the same timing keeps its next time, so frequent restarts do not put it off. The
+name of a schedule belongs to one tenant, and another tenant cannot take it.</p>
 <h2 id="versions">Versions<a class="headerlink" href="#versions" title="Permanent link">&para;</a></h2>
 <p>A run is pinned to the version of the workflow it started with.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a><span class="n">graph</span> <span class="o">=</span> <span class="n">Graph</span><span class="p">(</span><span class="s2">"lead_assignment"</span><span class="p">,</span> <span class="n">LeadState</span><span class="p">,</span> <span class="n">version</span><span class="o">=</span><span class="s2">"2"</span><span class="p">)</span>
 </code></pre></div>
-<p>New runs start on the highest registered version. A run that is in flight finishes on
-its own version, so deploying new code never changes the path of a run that has already
-begun. Keep the old version registered until its runs have drained:</p>
+<p>New runs start on the highest registered version, or on the one registered with
+<code>runtime.register(graph, default=True)</code>. A run that is in flight finishes on its own
+version, so deploying new code never changes the path of a run that has already begun. Keep
+the old version registered until its runs have drained:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a><span class="n">runtime</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">build_v1</span><span class="p">())</span>
 <a id="__codelineno-20-2" name="__codelineno-20-2" href="#__codelineno-20-2"></a><span class="n">runtime</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">build_v2</span><span class="p">())</span>
 </code></pre></div>
@@ -4695,6 +4706,10 @@ production.</p>
 <li><strong>Side by side means single calls.</strong> A chain of calls beside another call in one node
   is refused when the node is executed again. Give each chain a node of its own. See
   <a href="#calls-side-by-side">Calls side by side</a>.</li>
+<li><strong>Only calls have a limit on restarts.</strong> A call that kills its worker is given up after
+  five times. When the code of a node outside its calls does so, by using up the memory for
+  example, the next worker executes the node again, and dies as well. Cancel such a run, and
+  put the work into a step.</li>
 <li><strong>A renamed node starts over.</strong> <a href="#versions">Moving a run</a> to a version that renames the
   node it waits in executes that node from its first call.</li>
 <li><strong>The journal is kept until you prune it.</strong> It is append-only, and only

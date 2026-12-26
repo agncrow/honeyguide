@@ -3422,6 +3422,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="HandoffTarget">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.core.agent.HandoffTarget.tool_name" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        tool_name
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -8954,6 +8971,23 @@
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="HandoffTarget">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.core.agent.HandoffTarget.tool_name" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        tool_name
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -15389,6 +15423,30 @@ what is wrong, or <code>False</code>, when it does not.</p>
 
 
 
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="honeyguide.core.agent.HandoffTarget.tool_name" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">tool_name</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-property"><code>property</code></small>
+  </span>
+
+<a href="#honeyguide.core.agent.HandoffTarget.tool_name" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">tool_name</span><span class="p">:</span> <span class="nb">str</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The name of the tool the model calls. Providers take letters, digits, <code>_</code> and <code>-</code> only.</p>
+
+    </div>
+
+</div>
 
 
 
@@ -23415,6 +23473,8 @@ the order of the action's writes. Empty for an action that writes one record.</p
     <div class="doc doc-contents ">
 
         <p>Stable key. Writing the same key again creates a new version of the item.</p>
+<p>Every account has items of its own: a write for one account does not replace what
+another account, or the whole tenant, has under the same key.</p>
 
     </div>
 

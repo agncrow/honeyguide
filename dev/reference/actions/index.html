@@ -7827,7 +7827,8 @@ cannot be undone.</p>
 
     <div class="doc doc-contents ">
 
-        <p>How long an action may wait on throttles, an open circuit breaker or failing reads.</p>
+        <p>How long an action may wait on throttles, an open circuit breaker or failing reads, and how
+long <code>ActionPlane.tick()</code> goes on trying one that only raises errors.</p>
 
     </div>
 
@@ -10485,7 +10486,8 @@ request is no longer pending.</p>
 
     <div class="doc doc-contents ">
 
-        <p>How many records the action changes: more than one for an action that writes several.</p>
+        <p>How many records the action changes: more than one for an action that writes several,
+and for one that stopped halfway, those it changed.</p>
 
     </div>
 

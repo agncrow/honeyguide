@@ -3337,6 +3337,11 @@ limits.</p>
 <td><code>test_crash_in_processes.py</code>, <code>crash_and_resume.py</code></td>
 </tr>
 <tr>
+<td>A database that is away for a moment fails no run. The run is handed back, or its lease runs out, and it continues from the journal. Node code cannot catch the error and go on.</td>
+<td>Once the database is back.</td>
+<td><code>test_outages.py</code></td>
+</tr>
+<tr>
 <td>A run that waits holds no worker, and its wait survives restarts.</td>
 <td>Always.</td>
 <td><code>test_waits.py</code></td>

@@ -5020,6 +5020,7 @@ the input was written outside the tenant (a web form, an inbound email).</p>
     <div class="doc doc-contents ">
 
         <p>Cancel a run. A run that is executing stops at its next call.</p>
+<p>A run whose worker died is cancelled at once, without waiting for another worker.</p>
 
 
     </div>
@@ -5052,7 +5053,8 @@ the input was written outside the tenant (a web form, an inbound email).</p>
 <p>The run continues from its last checkpoint. Calls that completed in the failed
 superstep are not repeated; the call that failed is. Pass
 <code>discard_in_flight=True</code> to forget the failed superstep's journal entries and
-execute it from scratch (needed after a determinism error).</p>
+execute it from scratch (needed after a determinism error). The signals that the
+superstep had received are then there for it to receive again.</p>
 
 
     </div>
@@ -5131,7 +5133,8 @@ own retention.</p>
         <p>Move a queued or parked run to another version of its workflow.</p>
 <p><code>transform</code> converts the checkpointed state to the new state model and
 <code>node_map</code> renames pending nodes. Work of the superstep in flight is discarded
-and executed again under the new version.</p>
+and executed again under the new version, and the signals it had received are there
+for it to receive again.</p>
 
 
     </div>
@@ -5188,6 +5191,8 @@ not due yet; call <code>drive</code> again once that has happened.</p>
     <div class="doc doc-contents ">
 
         <p>Start a run and execute it in this process. Takes the same options as <code>start()</code>.</p>
+<p>The run belongs to this process from the start, so that a worker on the same
+database does not take it first.</p>
 
 
     </div>
@@ -5332,6 +5337,8 @@ the runs get <code>default_scope()</code>.</p>
 
         <p>Create or replace a schedule: run <code>workflow</code> every <code>every</code> seconds or on a cron expression (UTC).</p>
 <p>The runs get the schedule's scope, which is <code>default_scope()</code> when none is given.</p>
+<p>An application can call this each time it starts. A schedule that is there already
+with the same timing keeps its next fire time, unless <code>start_at</code> names another.</p>
 
 
     </div>
@@ -5358,7 +5365,9 @@ the runs get <code>default_scope()</code>.</p>
         <p>Start a run for every schedule that is due. Workers call this periodically.</p>
 <p>Several workers may call it at the same time: each fire time is taken by exactly
 one of them. A schedule that was due several times while no worker was running
-fires once, not once per missed time.</p>
+fires once, not once per missed time. A schedule whose run cannot be started, for
+example because its input no longer fits the workflow, is logged and does not hold
+up the others.</p>
 
 
     </div>

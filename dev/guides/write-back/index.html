@@ -4393,8 +4393,11 @@ action's identity from the run, the node visit and the position of the call.</p>
 never sees them. The runtime pauses the run until the decision arrives or the retry is
 due, and <code>ctx.propose</code> returns when the action has reached one of the statuses above.
 Code that calls <code>plane.propose</code> directly does see them, with <code>retry_after</code> set.</p>
-<p><code>cancelled</code> appears only when you list actions. It marks an action whose run ended
-before anything was written. See <a href="#runs-that-end-early">Runs that end early</a>.</p>
+<p><code>cancelled</code> appears only when you list actions. It marks an action whose run ended while
+the action was still waiting. See <a href="#runs-that-end-early">Runs that end early</a>.</p>
+<p>An action that <a href="#several-writes-in-one-action">writes several records</a> can end after some of
+its writes were made. Whatever its status is then, the last of its <code>reasons</code> says which they
+are.</p>
 <p>If the read-back itself fails, the action still ends as <code>succeeded</code>, because the target
 accepted the write, and the result's <code>reasons</code> say that it could not be read back. A
 record that someone changed again right after the write is <code>succeeded</code> as well, with the
@@ -4757,7 +4760,8 @@ once, for the same time again, before it expires.</p>
 <ul>
 <li><code>"version"</code>, the default: any change to the record voids the approval.</li>
 <li><code>"fields"</code>: the approval survives a change to <em>other</em> fields of the record, as long as
-  the approved field changes are identical. Policy is asked again before the write.</li>
+  the approved field changes are identical. Policy is asked again before the write, and
+  when it now wants other approvers, or more of them, a new request goes out.</li>
 </ul>
 <h2 id="guards">Guards<a class="headerlink" href="#guards" title="Permanent link">&para;</a></h2>
 <p>Guards stop writes that policy would allow one at a time.</p>
@@ -5001,20 +5005,31 @@ rate the lead that stays, move the other lead's task to it, and delete the other
   <code>"Task.WhoId"</code> above.</li>
 <li><strong>Rules over all the records.</strong> An invariant gets each record as it is now in
   <code>check.records</code>, in the order of the writes.</li>
+<li><strong>One write per record.</strong> An action that writes one record twice is refused as
+  <code>invalid</code>: the diffs are made before anything is written, so the second write would be
+  for a record that the first one has changed by then. Put the changes to a record into one
+  write.</li>
 <li><strong>In order, each one recorded.</strong> The writes are made in the order given, each with its
   own idempotency key: the action's id, a colon and the write's number. Each write is
   recorded in the ledger, as the stage <code>part_written</code>, before the next one is sent. After
   a crash the plane finds out about the one write that may have been in flight, as in
   <a href="#reconciliation">reconciliation</a>, and goes on from there. A write whose record already
   holds its values is skipped.</li>
+<li><strong>A record that changes halfway.</strong> When someone changes a record before its turn comes,
+  the writes that are made stay as they are, and the rest is previewed and decided again. An
+  approver is told that this is about the rest, and which writes are made. Invariants are
+  not asked a second time, because they are for the records as they were before the first
+  write.</li>
 <li><strong>Not atomic.</strong> Most systems cannot change several records in one transaction, so a
   write that is refused leaves the earlier ones in place. The action ends as <code>failed</code>, and
-  its reasons say which writes were made. When those were updates, <code>compensate</code> writes the
-  previous values back, the last write first. Created and deleted records stay as they
-  are, so put a delete last.</li>
+  its reasons say which writes were made. The same goes for an action that ends halfway for
+  another reason: an approver rejects the rest, a cap or a kill switch stops it, its run
+  ends. When the writes made were updates, <code>compensate</code> writes the previous values back, the
+  last write first. Created and deleted records stay as they are, so put a delete last.</li>
 <li><strong>Counted per record.</strong> One action writes at most <code>MAX_WRITES</code> records, 50, and a
-  <code>Write.several</code> cannot hold another one. The blast-radius caps count each record. The
-  result's <code>receipt.parts</code> holds the receipt of each write made.</li>
+  <code>Write.several</code> cannot hold another one. The blast-radius caps count each record, and of an
+  action that ended halfway the records it wrote. The result's <code>receipt.parts</code> holds the
+  receipt of each write made.</li>
 </ul>
 <p><code>examples/write-back/merge_duplicates.py</code> deletes a lead, merges two duplicates, has a
 merge refused by the invariant, and has a merge stopped at its last write, which is then
@@ -5054,12 +5069,15 @@ branch fails. The plane's housekeeping notices once the action has sat untouched
 <li>A write that was in flight is reconciled, so the ledger says whether it happened.</li>
 <li>An action that was waiting, for an approval or for a retry, is set aside as
   <code>cancelled</code>. Its pending approval request is withdrawn, so nobody is asked to decide
-  on a change that will not happen, and it gives back its place under the caps.</li>
+  on a change that will not happen, and it gives back its place under the caps. If it had
+  made some of <a href="#several-writes-in-one-action">several writes</a>, its reasons say which, and
+  those keep their place.</li>
 </ul>
 <p>Nothing is written for a run that has ended, even if a person approves afterwards. If
 the run is retried with <code>runtime.retry</code>, the action is reopened and starts over from the
 record as it is then. An approval that was given for exactly the same change still
-stands.</p>
+stands, and writes that were made are not made again. An action that has been compensated
+in the meantime stays closed.</p>
 <h2 id="shadow-mode-and-evaluation-runs">Shadow mode and evaluation runs<a class="headerlink" href="#shadow-mode-and-evaluation-runs" title="Permanent link">&para;</a></h2>
 <p>In shadow mode the plane does everything up to the decision and writes nothing. The
 action ends as <code>shadowed</code>, with the diff it would have written and what policy would
@@ -5092,16 +5110,17 @@ like the simulated CRM. Against any other connector their actions are shadowed, 
 <code>writes_in_eval</code> is set.</p>
 <h2 id="housekeeping">Housekeeping<a class="headerlink" href="#housekeeping" title="Permanent link">&para;</a></h2>
 <p>Some work belongs to no run: expiring approval requests, waking a run whose wake-up was
-lost, continuing actions that were proposed outside a workflow, reconciling writes that
-a dead run left in flight, and cancelling actions of runs that have ended.
-<code>plane.tick()</code> does one round of it and returns what it did. <code>plane.sweep_forever()</code>
-calls it every few seconds:</p>
+lost, continuing actions that were proposed outside a workflow, also when the record could
+not be read at first, reconciling writes that a dead run left in flight, and cancelling
+actions of runs that have ended. <code>plane.tick()</code> does one round of it and returns what it
+did. <code>plane.sweep_forever()</code> calls it every few seconds:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-35-1" name="__codelineno-35-1" href="#__codelineno-35-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">asyncio</span>
 <a id="__codelineno-35-2" name="__codelineno-35-2" href="#__codelineno-35-2"></a>
 <a id="__codelineno-35-3" name="__codelineno-35-3" href="#__codelineno-35-3"></a><span class="n">sweeper</span> <span class="o">=</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">create_task</span><span class="p">(</span><span class="n">plane</span><span class="o">.</span><span class="n">sweep_forever</span><span class="p">(</span><span class="n">interval</span><span class="o">=</span><span class="mf">5.0</span><span class="p">))</span>
 </code></pre></div>
 <p>Run it in at least one process, for example next to a worker. Several processes may run
-it at once.</p>
+it at once. An action outside a workflow that only raises errors, for example because its
+own code has a bug, ends as <code>failed</code> after <code>pending_deadline_seconds</code>.</p>
 <h2 id="looking-at-the-ledger">Looking at the ledger<a class="headerlink" href="#looking-at-the-ledger" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-36-1" name="__codelineno-36-1" href="#__codelineno-36-1"></a><span class="p">(</span><span class="n">action</span><span class="p">,)</span> <span class="o">=</span> <span class="k">await</span> <span class="n">plane</span><span class="o">.</span><span class="n">list_actions</span><span class="p">(</span><span class="n">scope</span><span class="o">=</span><span class="n">SCOPE</span><span class="p">)</span>
 <a id="__codelineno-36-2" name="__codelineno-36-2" href="#__codelineno-36-2"></a><span class="k">assert</span> <span class="n">action</span><span class="o">.</span><span class="n">diff</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
@@ -5434,7 +5453,8 @@ in <code>attributes["instance_url"]</code>.</p>
   the org has used today. <code>connector.usage[tenant_id]</code> holds the latest figures, and
   with <code>max_api_usage</code> the connector stops sending once that share is used, which leaves
   the rest to people and to other integrations. The plane treats that like a rate limit
-  and tries again later.</li>
+  and tries again later. Until the share falls again, one request goes out every
+  <code>retry_after</code> seconds, because only an answer of Salesforce says how much is used by now.</li>
 <li><strong>Expired tokens.</strong> After a 401 the connector asks the credential source for a fresh
   token and sends the request once more.</li>
 <li><strong>Deletes.</strong> Salesforce takes no condition on a <code>DELETE</code>, so the connector reads the
@@ -5544,7 +5564,7 @@ Salesforce cannot say which fields outsiders can write, so name them in <code>ex
 <tr>
 <td><code>retry_after</code></td>
 <td>60</td>
-<td>Seconds to wait after a rate limit that names no time.</td>
+<td>Seconds to wait after a rate limit that names no time, and between two requests once <code>max_api_usage</code> is reached.</td>
 </tr>
 <tr>
 <td><code>timeout</code></td>
@@ -5596,7 +5616,7 @@ request per write.</p>
 <tr>
 <td><code>pending_deadline_seconds</code></td>
 <td>900</td>
-<td>How long an action may wait on throttles, an open breaker or failing reads.</td>
+<td>How long an action may wait on throttles, an open breaker or failing reads, and how long housekeeping goes on trying one that only raises errors.</td>
 </tr>
 <tr>
 <td><code>orphan_seconds</code></td>

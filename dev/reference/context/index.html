@@ -6186,6 +6186,8 @@ as not found, so the answer does not reveal that a hidden item exists.</p>
     <div class="doc doc-contents ">
 
         <p>Every stored version of a keyed item, oldest first (administrators only).</p>
+<p>When several accounts have an item under this key, their versions are all listed:
+<code>account_id</code> tells them apart.</p>
 
 
     </div>
@@ -6278,8 +6280,8 @@ injection flag, because a person has now looked at it.</p>
     <div class="doc doc-contents ">
 
         <p>Make an earlier version of a keyed item current again, as a new version.</p>
-<p>Nothing is rewritten: the history gains one more version whose content, labels and
-access list equal those of <code>to_version</code>.</p>
+<p>Nothing is rewritten: the history gains one more version whose content, labels,
+account and access list equal those of <code>to_version</code>.</p>
 
 
     </div>
@@ -6306,6 +6308,7 @@ access list equal those of <code>to_version</code>.</p>
     <div class="doc doc-contents ">
 
         <p>Delete an item with every version, chunk, embedding and audit entry. Returns the number of versions removed.</p>
+<p>An item that another account has under the same key stays.</p>
 
 
     </div>
@@ -6443,9 +6446,11 @@ then it is returned with <code>stale=True</code>. Writing the key again replaces
 
     <div class="doc doc-contents ">
 
-        <p>Embed this tenant's chunks that have no vector from the current embedder. Returns how many.</p>
-<p>Run it after changing the embedder, or after installing pgvector on a database that
-was used without it.</p>
+        <p>Bring this tenant's search indexes up to date. Returns how many chunks it changed.</p>
+<p>A chunk without a vector from the current embedder is embedded. On Postgres, a chunk
+whose words were indexed by an earlier release, or under another <code>fts_config</code>, is
+indexed again. Run it after changing one of them, after installing pgvector on a
+database that was used without it, and after an upgrade whose notes ask for it.</p>
 
 
     </div>

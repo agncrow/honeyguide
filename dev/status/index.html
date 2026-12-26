@@ -2716,6 +2716,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#on-main-for-the-next-release" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        On main, for the next release
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#new-in-030" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3157,6 +3168,17 @@
     <span class="md-ellipsis">
       
         In this release
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#on-main-for-the-next-release" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        On main, for the next release
       
     </span>
   </a>
@@ -3694,6 +3716,15 @@ walks through it.</p>
 <p><strong>Contracts.</strong> Five <a href="../rfcs/">RFCs</a> fix the records that other code and stored
 data depend on: actions, handoffs, workflow state, the trace and the evaluation records.
 Each has example files that the tests check against the code.</p>
+<h2 id="on-main-for-the-next-release">On <code>main</code>, for the next release<a class="headerlink" href="#on-main-for-the-next-release" title="Permanent link">&para;</a></h2>
+<p>Fixes from a review of the whole code base and from harder tests: worker processes killed,
+frozen and cut off from the database at random moments, the HTTP service stopped the way
+systemd and Docker stop it, and the test suite run with the oldest supported versions of
+every dependency. The ones that matter most: a run no longer hangs when the connection to
+the database breaks at the wrong moment, a Salesforce write is not sent again when only the
+read after it fails, webhooks are not lost or held up by a receiver that is down, and the
+evaluation gate no longer passes a result in which nothing was tested. The
+<a href="../project/changelog/">changelog</a> lists them all, and what to look at before you upgrade.</p>
 <h2 id="new-in-030">New in 0.3.0<a class="headerlink" href="#new-in-030" title="Permanent link">&para;</a></h2>
 <p>These came in 0.3.0, on 20 December 2026. The
 <a href="../project/changelog/">changelog</a> has the details. Each has tests that run in CI, on

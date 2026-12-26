@@ -3527,10 +3527,17 @@ tenant <code>--tenant</code> names, and executes runs in the same process with <
 <p>It takes more from attributes of your application: <code>api_keys</code>, a list of more keys such as
 one for each person who decides; <code>webhooks</code>; <code>slack</code>; and <code>targets</code>. The
 <a href="../commands/#serve">command line reference</a> has its options.</p>
+<p>Ctrl-C or SIGTERM stops it. It takes no more requests, ends the event streams that clients
+have open, and gives the runs its worker executes up to 20 seconds to reach a checkpoint. What
+is left goes back to the queue, and the exit code is 0. A second Ctrl-C does not wait.</p>
 <p>In your own code, <code>api_app(runtime, plane=plane, api_keys=[...])</code> returns the ASGI
 application. Run it with any ASGI server. Webhooks, Slack and traces are sent while it runs,
 from the start of the server to its end; the server tells it when through ASGI's lifespan
 messages, which uvicorn sends by default.</p>
+<p>An ASGI server that is told to stop waits for the answers it is still sending, and the stream
+of a run's events is open until the run ends. Give your server a limit, such as uvicorn's
+<code>--timeout-graceful-shutdown 10</code>, or call the application's <code>end_streams()</code> when the server
+is told to stop.</p>
 <h2 id="keys-and-who-a-request-acts-for">Keys and who a request acts for<a class="headerlink" href="#keys-and-who-a-request-acts-for" title="Permanent link">&para;</a></h2>
 <p>Every request but <code>GET /v1/health</code> carries a key, as <code>Authorization: Bearer &lt;key&gt;</code>. Without
 keys, <code>api_app</code> refuses to start, unless <code>allow_anonymous=True</code> lets requests without a key
@@ -3626,7 +3633,9 @@ web form or an inbound email, so that policy treats it as such.</p>
 <p>With <code>Accept: text/event-stream</code>, <code>GET /v1/runs/{run_id}/events</code> sends the events as they
 are written, until the run ends. Each event has its <code>seq</code> as its id, so a client whose
 connection broke sends <code>Last-Event-ID</code> and continues where it was. The last event, <code>end</code>,
-holds the run. A comment line every 15 seconds keeps a quiet stream open.</p>
+holds the run. A stream that ends without it was cut short, for example because the service
+was restarted, and is continued in the same way. A comment line every 15 seconds keeps a
+quiet stream open.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="gp">$ </span>curl<span class="w"> </span>-N<span class="w"> </span>-H<span class="w"> </span><span class="s2">"Authorization: Bearer </span><span class="nv">$KEY</span><span class="s2">"</span><span class="w"> </span>-H<span class="w"> </span><span class="s2">"Accept: text/event-stream"</span><span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="w">    </span>http://127.0.0.1:8000/v1/runs/run_.../events
 </code></pre></div>
@@ -3698,7 +3707,9 @@ workspace and invite it to the channel. Turn on Interactivity and set its Reques
 <code>https://&lt;your service&gt;/v1/slack/interactions</code>. The bot token (<code>xoxb-...</code>) and the app's
 signing secret go to <code>SlackApprovals</code>.</p>
 <p>The message shows what the agent wants to do, the risk, why a person must decide, the exact
-change and the agent's reason, marked as not checked. When someone presses a button, Slack
+change and the agent's reason, marked as not checked. A Slack message has room for so much:
+of a long change it shows a part, says so, and names where to see all of it, the approvals
+page or <code>honeyguide approvals show</code>. When someone presses a button, Slack
 calls the service, which checks the call with the signing secret, looks the Slack user up in
 <code>people</code> (or asks <code>resolve</code>, an async function, for a directory lookup) and records the
 decision as that person, under the same rules as anywhere else. Anyone who may not decide is
@@ -3790,9 +3801,11 @@ recorded request cannot be played back later.</p>
 of every worker. It records each delivery before sending it and sends it again until the
 receiver answers with a 2xx status: after 5 seconds, 30 seconds, 2 minutes, 10 minutes, 30
 minutes, and then every hour, for 25 attempts, about a day. A receiver can get the same event
-twice, so it should recognise a repeat by the event id. Events from before the service first
-ran are not sent. <code>honeyguide serve</code> also sends to <code>HONEYGUIDE_WEBHOOK_URL</code> with
-<code>HONEYGUIDE_WEBHOOK_SECRET</code>.</p>
+twice, so it should recognise a repeat by the event id. Each webhook is served on its own, so
+a receiver that is down does not hold up the others. Events are sent in the order they
+happened, but one that has to be sent again arrives after later ones: where the order
+matters, go by <code>created_at</code>. Events from before the service first ran are not sent.
+<code>honeyguide serve</code> also sends to <code>HONEYGUIDE_WEBHOOK_URL</code> with <code>HONEYGUIDE_WEBHOOK_SECRET</code>.</p>
 <p>To send webhooks from a process of your own, run a <code>WebhookDispatcher</code>:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="n">dispatcher</span> <span class="o">=</span> <span class="n">WebhookDispatcher</span><span class="p">(</span><span class="n">db</span><span class="p">,</span> <span class="p">[</span><span class="n">Webhook</span><span class="p">(</span><span class="n">url</span><span class="p">,</span> <span class="n">secret</span><span class="o">=</span><span class="n">secret</span><span class="p">)])</span>
 <a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="k">await</span> <span class="n">dispatcher</span><span class="o">.</span><span class="n">migrate</span><span class="p">()</span>
@@ -3818,6 +3831,11 @@ has the variables it reads.</p>
 </thead>
 <tbody>
 <tr>
+<td>400</td>
+<td><code>invalid_request</code></td>
+<td>The request cannot be read: a body that is not a JSON object, or a query with an unknown value. JSON has no <code>NaN</code> and no <code>Infinity</code>.</td>
+</tr>
+<tr>
 <td>401</td>
 <td><code>unauthorized</code></td>
 <td>No key, or a key the service does not know.</td>
@@ -3838,9 +3856,19 @@ has the variables it reads.</p>
 <td>The request was already decided, or the change is not the one shown.</td>
 </tr>
 <tr>
+<td>413</td>
+<td><code>invalid_request</code></td>
+<td>The body is larger than 1 MiB, or than the <code>max_body_bytes</code> of <code>api_app</code>.</td>
+</tr>
+<tr>
+<td>422</td>
+<td><code>invalid_request</code></td>
+<td>A field of the body is missing or not valid, such as an idempotency key of more than 1,000 bytes.</td>
+</tr>
+<tr>
 <td>422</td>
 <td><code>invalid_input</code></td>
-<td>The body or the input of a run is not valid.</td>
+<td>The input of a run does not fit the workflow's state.</td>
 </tr>
 <tr>
 <td>423</td>

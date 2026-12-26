@@ -3596,7 +3596,8 @@ it.</p>
    is made when the record is gone, and not made when it is still there.</li>
 <li><code>parts</code> is left out of the hash of a diff that has none, so a diff for one record
    has the same hash as before diffs had parts. The writes of <code>several</code> are approved
-   together: one approval is given for the hash of the whole diff.</li>
+   together: one approval is given for the hash of the whole diff. Each of them is for
+   another record.</li>
 </ol>
 <h2 id="the-result">The result<a class="headerlink" href="#the-result" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="p">{</span>
@@ -3731,16 +3732,16 @@ it.</p>
 <ol>
 <li><code>ok</code> is true for <code>succeeded</code>, <code>noop</code> and <code>shadowed</code>, and for nothing else.</li>
 <li>A final status does not change, with one exception: an action that was <code>cancelled</code>
-   because its run ended is reopened if that run is retried.</li>
+   because its run ended is reopened if that run is retried, unless it has been compensated.</li>
 <li>A caller that meets a status it does not know treats it as not <code>ok</code>.</li>
 <li><code>reasons</code> are written for people and for models. Code does not parse them.</li>
 <li>For a call, <code>receipt.output</code> holds what the target answered. It comes from outside the
    tenant, so the runtime labels the node visit with it, as it labels a tool's result.</li>
 <li>For an action that writes several records, <code>receipt.parts</code> holds the receipt of each
-   write that was made, in order. Such an action can end early, as <code>failed</code>, <code>conflict</code>,
-   <code>blocked</code>, <code>rejected</code> or <code>needs_human</code>, after some of its writes were made: those stay
-   in place, and the last entry of <code>reasons</code> names them. Updates among them can be
-   compensated.</li>
+   write that was made, in order. Such an action can end after some of its writes were
+   made, as <code>failed</code>, <code>conflict</code>, <code>blocked</code>, <code>denied</code>, <code>rejected</code>, <code>expired</code>, <code>cancelled</code> or
+   <code>needs_human</code>: those stay in place, and the last entry of <code>reasons</code> names them. Updates
+   among them can be compensated.</li>
 </ol>
 <h2 id="the-approval-request">The approval request<a class="headerlink" href="#the-approval-request" title="Permanent link">&para;</a></h2>
 <p>When policy asks for a person, the plane raises a request for one exact diff. This is
@@ -3827,7 +3828,7 @@ the record an inbox shows.</p>
 </tr>
 <tr>
 <td><code>reasons</code></td>
-<td>Why policy asked for approval.</td>
+<td>Why policy asked for approval. When some of the writes of an action are made already, the last entry names them: the request is about the rest.</td>
 </tr>
 <tr>
 <td><code>provenance</code></td>

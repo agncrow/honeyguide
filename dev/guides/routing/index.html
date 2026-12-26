@@ -5944,7 +5944,8 @@ response, with usage, cost and route.</p>
 </code></pre></div>
 <p>A stream falls back to another model only until its first piece has arrived. After that
 the caller has seen part of an answer, so a failure raises <code>StreamInterruptedError</code>
-instead of starting over with another model.</p>
+instead of starting over with another model. An answer that breaks off without a finish
+reason is a failure too, not a short answer.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-61-1" name="__codelineno-61-1" href="#__codelineno-61-1"></a><span class="n">alpha</span><span class="o">.</span><span class="n">fail</span><span class="p">(</span><span class="s2">"small"</span><span class="p">,</span> <span class="n">TransientError</span><span class="p">(</span><span class="s2">"502 from the provider"</span><span class="p">))</span>
 <a id="__codelineno-61-2" name="__codelineno-61-2" href="#__codelineno-61-2"></a><span class="k">async</span> <span class="k">for</span> <span class="n">delta</span> <span class="ow">in</span> <span class="n">router</span><span class="o">.</span><span class="n">stream</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">scope</span><span class="o">=</span><span class="n">SCOPE</span><span class="p">):</span>
 <a id="__codelineno-61-3" name="__codelineno-61-3" href="#__codelineno-61-3"></a>    <span class="k">if</span> <span class="n">delta</span><span class="o">.</span><span class="n">done</span> <span class="ow">and</span> <span class="n">delta</span><span class="o">.</span><span class="n">response</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
@@ -6607,6 +6608,8 @@ stopped runs behave as they do in-process:</p>
   the public network.</li>
 <li><strong>The pin of a run travels with the call</strong>, so a run stays on its model through the
   service as well.</li>
+<li><strong>A caller that closes the connection stops its call.</strong> When a run is cancelled or a
+  step times out, the model does not go on writing an answer that nobody reads.</li>
 <li><strong>The service is written in Python.</strong> A gateway service in Go, for deployments with
   many workers, is planned and is not available.</li>
 </ul>
