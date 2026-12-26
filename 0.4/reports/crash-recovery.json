@@ -1,0 +1,322 @@
+{
+  "schema_version": "honeyguide.trace/v1",
+  "run": {
+    "run_id": "run_01a28b50f8877cd19dbd213cd6744e1f",
+    "tenant_id": "acme",
+    "principal": {
+      "id": "system",
+      "kind": "service",
+      "roles": [],
+      "groups": [],
+      "attributes": {}
+    },
+    "account_id": null,
+    "workflow": "fulfil",
+    "workflow_version": "1",
+    "status": "completed",
+    "mode": "live",
+    "input": {
+      "order_id": "A-100",
+      "effects_file": "/tmp/honeyguide-3wgrbayx/effects.log"
+    },
+    "state": {
+      "order_id": "A-100",
+      "effects_file": "/tmp/honeyguide-3wgrbayx/effects.log",
+      "log": [
+        "reservation-A-100",
+        "sent"
+      ]
+    },
+    "result": {
+      "order_id": "A-100",
+      "effects_file": "/tmp/honeyguide-3wgrbayx/effects.log",
+      "log": [
+        "reservation-A-100",
+        "sent"
+      ]
+    },
+    "error": null,
+    "pins": {},
+    "budget": null,
+    "usage": {
+      "iterations": 1,
+      "seconds": 0.0011110305786132812,
+      "tokens": 0,
+      "cost_usd": 0.0,
+      "tool_calls": 0,
+      "model_calls": 0
+    },
+    "tags": {},
+    "parent_run_id": null,
+    "idempotency_key": "order-A-100",
+    "superstep": 1,
+    "attempts": 2,
+    "wake_at": null,
+    "waiting_on": [],
+    "created_at": 1797633669.2559645,
+    "started_at": 1797633669.2563338,
+    "ended_at": 1797633671.2700884,
+    "updated_at": 1797633671.2700884
+  },
+  "events": [
+    {
+      "run_id": "run_01a28b50f8877cd19dbd213cd6744e1f",
+      "seq": 1,
+      "ts": 1797633669.2559645,
+      "type": "run.created",
+      "visit": null,
+      "payload": {
+        "workflow": "fulfil",
+        "workflow_version": "1",
+        "code_hash": "91572056a787831f49a199d3bc2f90e0cfafd7b247b5ba9ed8baec36c0c44e9b",
+        "input": {
+          "order_id": "A-100",
+          "effects_file": "/tmp/honeyguide-3wgrbayx/effects.log"
+        },
+        "mode": "live",
+        "tags": {},
+        "budget": null,
+        "parent_run_id": null
+      }
+    },
+    {
+      "run_id": "run_01a28b50f8877cd19dbd213cd6744e1f",
+      "seq": 2,
+      "ts": 1797633669.2566934,
+      "type": "run.started",
+      "visit": null,
+      "payload": {
+        "worker": "local_01a28b50f888717684260a5fa0495756",
+        "attempt": 1
+      }
+    },
+    {
+      "run_id": "run_01a28b50f8877cd19dbd213cd6744e1f",
+      "seq": 3,
+      "ts": 1797633669.256859,
+      "type": "superstep.started",
+      "visit": null,
+      "payload": {
+        "superstep": 0,
+        "tasks": [
+          "0.0:fulfil"
+        ],
+        "resumed": false
+      }
+    },
+    {
+      "run_id": "run_01a28b50f8877cd19dbd213cd6744e1f",
+      "seq": 4,
+      "ts": 1797633669.2569575,
+      "type": "node.started",
+      "visit": "0.0:fulfil",
+      "payload": {
+        "node": "fulfil",
+        "kind": "function",
+        "superstep": 0,
+        "attempt": 1,
+        "source": "__start__",
+        "handoff": null
+      }
+    },
+    {
+      "run_id": "run_01a28b50f8877cd19dbd213cd6744e1f",
+      "seq": 5,
+      "ts": 1797633669.2575185,
+      "type": "call.started",
+      "visit": "0.0:fulfil",
+      "payload": {
+        "call": 1,
+        "kind": "step",
+        "name": "reserve_stock",
+        "input_hash": "358093fcef9616893db10268926e8deefd57af310191054718f1240d723bc310",
+        "attempt": 1,
+        "input": {
+          "order_id": "A-100",
+          "effects_file": "/tmp/honeyguide-3wgrbayx/effects.log"
+        }
+      }
+    },
+    {
+      "run_id": "run_01a28b50f8877cd19dbd213cd6744e1f",
+      "seq": 6,
+      "ts": 1797633671.2686937,
+      "type": "run.started",
+      "visit": null,
+      "payload": {
+        "worker": "vm:2069:65837328",
+        "attempt": 2
+      }
+    },
+    {
+      "run_id": "run_01a28b50f8877cd19dbd213cd6744e1f",
+      "seq": 7,
+      "ts": 1797633671.2688987,
+      "type": "superstep.started",
+      "visit": null,
+      "payload": {
+        "superstep": 0,
+        "tasks": [
+          "0.0:fulfil"
+        ],
+        "resumed": true
+      }
+    },
+    {
+      "run_id": "run_01a28b50f8877cd19dbd213cd6744e1f",
+      "seq": 8,
+      "ts": 1797633671.2690191,
+      "type": "node.started",
+      "visit": "0.0:fulfil",
+      "payload": {
+        "node": "fulfil",
+        "kind": "function",
+        "superstep": 0,
+        "attempt": 2,
+        "source": "__start__",
+        "handoff": null
+      }
+    },
+    {
+      "run_id": "run_01a28b50f8877cd19dbd213cd6744e1f",
+      "seq": 9,
+      "ts": 1797633671.269289,
+      "type": "call.started",
+      "visit": "0.0:fulfil",
+      "payload": {
+        "call": 1,
+        "kind": "step",
+        "name": "reserve_stock",
+        "input_hash": "358093fcef9616893db10268926e8deefd57af310191054718f1240d723bc310",
+        "attempt": 2,
+        "input": {
+          "order_id": "A-100",
+          "effects_file": "/tmp/honeyguide-3wgrbayx/effects.log"
+        },
+        "resumed": true
+      }
+    },
+    {
+      "run_id": "run_01a28b50f8877cd19dbd213cd6744e1f",
+      "seq": 10,
+      "ts": 1797633671.2695057,
+      "type": "call.completed",
+      "visit": "0.0:fulfil",
+      "payload": {
+        "call": 1,
+        "output": "reservation-A-100",
+        "duration_ms": 0.2105236053466797,
+        "meta": {
+          "attempts": 1
+        }
+      }
+    },
+    {
+      "run_id": "run_01a28b50f8877cd19dbd213cd6744e1f",
+      "seq": 11,
+      "ts": 1797633671.2696037,
+      "type": "call.started",
+      "visit": "0.0:fulfil",
+      "payload": {
+        "call": 2,
+        "kind": "step",
+        "name": "email_customer",
+        "input_hash": "358093fcef9616893db10268926e8deefd57af310191054718f1240d723bc310",
+        "attempt": 1,
+        "input": {
+          "order_id": "A-100",
+          "effects_file": "/tmp/honeyguide-3wgrbayx/effects.log"
+        }
+      }
+    },
+    {
+      "run_id": "run_01a28b50f8877cd19dbd213cd6744e1f",
+      "seq": 12,
+      "ts": 1797633671.2696807,
+      "type": "call.completed",
+      "visit": "0.0:fulfil",
+      "payload": {
+        "call": 2,
+        "output": "sent",
+        "duration_ms": 0.07486343383789062,
+        "meta": {
+          "attempts": 1
+        }
+      }
+    },
+    {
+      "run_id": "run_01a28b50f8877cd19dbd213cd6744e1f",
+      "seq": 13,
+      "ts": 1797633671.269916,
+      "type": "node.completed",
+      "visit": "0.0:fulfil",
+      "payload": {
+        "node": "fulfil",
+        "update": {
+          "log": [
+            "reservation-A-100",
+            "sent"
+          ]
+        },
+        "goto": null,
+        "handoff": null,
+        "terminal": null,
+        "taint": {
+          "labels": [
+            {
+              "source": "input",
+              "trust": 1,
+              "constrained": false,
+              "flags": []
+            }
+          ]
+        },
+        "usage": {
+          "iterations": 0,
+          "seconds": 2.012723207473755,
+          "tokens": 0,
+          "cost_usd": 0.0,
+          "tool_calls": 0,
+          "model_calls": 0
+        }
+      }
+    },
+    {
+      "run_id": "run_01a28b50f8877cd19dbd213cd6744e1f",
+      "seq": 14,
+      "ts": 1797633671.2700884,
+      "type": "superstep.committed",
+      "visit": null,
+      "payload": {
+        "superstep": 0,
+        "state": {
+          "order_id": "A-100",
+          "effects_file": "/tmp/honeyguide-3wgrbayx/effects.log",
+          "log": [
+            "reservation-A-100",
+            "sent"
+          ]
+        },
+        "next": [],
+        "handoffs": []
+      }
+    },
+    {
+      "run_id": "run_01a28b50f8877cd19dbd213cd6744e1f",
+      "seq": 15,
+      "ts": 1797633671.2700884,
+      "type": "run.completed",
+      "visit": null,
+      "payload": {
+        "result": {
+          "order_id": "A-100",
+          "effects_file": "/tmp/honeyguide-3wgrbayx/effects.log",
+          "log": [
+            "reservation-A-100",
+            "sent"
+          ]
+        }
+      }
+    }
+  ]
+}

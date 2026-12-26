@@ -10,7 +10,7 @@
       
       
       
-        <link rel="canonical" href="https://agncrow.github.io/honeyguide/0.3/deployment/database/">
+        <link rel="canonical" href="https://agncrow.github.io/honeyguide/0.4/deployment/database/">
       
       
         <link rel="prev" href="../">
@@ -1015,6 +1015,8 @@
       
         
       
+        
+      
     
     
     
@@ -1159,6 +1161,34 @@
     
   
     MCP servers and clients
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/langgraph/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    LangGraph and LangChain
   
 
     
@@ -1722,6 +1752,8 @@
       
         
       
+        
+      
     
     
     
@@ -1959,6 +1991,34 @@
     
   
     MCP
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/langgraph/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    LangGraph
   
 
     
@@ -3376,10 +3436,11 @@ connection's search path is that schema, then <code>public</code>.</p>
 <p><strong>Connections.</strong> Each process opens a pool of one to ten connections, with a timeout of
 60 seconds per statement. A statement that runs alone is sent without <code>BEGIN</code> and
 <code>COMMIT</code>, and a connection goes back to the pool without a reset of its session, which
-saves up to three round trips per write. Honeyguide never changes the settings of a
-session, so its own statements need no reset. If your code runs <code>SET</code>, <code>LISTEN</code> or
-session-level advisory locks on the same database object, pass <code>reset_connections=True</code>
-to <code>connect</code>. To change the pool, open the database yourself and hand it to the runtime:</p>
+saves up to three round trips per write. Honeyguide leaves the settings of a session alone
+once the connection is made, so its own statements need no reset. If your code runs <code>SET</code>,
+<code>LISTEN</code> or session-level advisory locks on the same database object, pass
+<code>reset_connections=True</code> to <code>connect</code>. To change the pool, open the database yourself and
+hand it to the runtime:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">honeyguide.core.db</span><span class="w"> </span><span class="kn">import</span> <span class="n">connect</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">honeyguide.runtime</span><span class="w"> </span><span class="kn">import</span> <span class="n">Runtime</span>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>
@@ -3389,6 +3450,13 @@ to <code>connect</code>. To change the pool, open the database yourself and hand
 </code></pre></div>
 <p><em>Recommendation:</em> keep the sum of the pool sizes of all workers and application processes
 below Postgres's <code>max_connections</code>, with room for administration.</p>
+<p>A connection that sits in a transaction for five minutes without a statement is ended by
+Postgres. A worker whose machine or network goes away can leave one behind, and the rows it
+has locked would keep its runs from other workers until Postgres notices, which takes two
+hours with the usual TCP settings of Linux. If your code holds a transaction open for longer,
+pass <code>idle_transaction_timeout=</code> in seconds to <code>connect</code>, or <code>None</code> for no limit.</p>
+<p>In <code>pg_stat_activity</code> the connections are named <code>honeyguide</code>. An <code>application_name</code> in the
+URL replaces that name.</p>
 <h2 id="a-role-for-honeyguide">A role for Honeyguide<a class="headerlink" href="#a-role-for-honeyguide" title="Permanent link">&para;</a></h2>
 <p>Memory is protected twice: by the queries of the framework, which always filter by
 tenant, and by row-level security policies in Postgres. Postgres does not apply those

@@ -1,0 +1,63 @@
+<svg class="hg-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 560" width="720" height="560" role="img" aria-labelledby="hg-concepts-title hg-concepts-desc">
+<title id="hg-concepts-title">How the concepts fit together</title>
+<desc id="hg-concepts-desc">Your application starts a run of a workflow. A workflow is a graph of nodes over a typed state. A node is a function or an agent. Everything a node does goes through the context as a call: steps, model calls, tool calls, memory, actions, timers and signals. Every call is written to the journal. The journal gives recovery after a crash, an audit trail, traces with replay, and evaluation cases.</desc>
+<style>.hg-svg { max-width: 100%; height: auto; font-family: var(--md-text-font-family, system-ui, sans-serif); }
+.hg-box { fill: var(--md-code-bg-color, #f5f5f5); stroke: var(--md-default-fg-color--lighter, #9e9e9e);
+  stroke-width: 1.25; }
+.hg-box--accent { fill: var(--md-primary-fg-color, #ffc107); fill-opacity: 0.22;
+  stroke: var(--md-accent-fg-color, #ff6e40); stroke-width: 2; }
+.hg-box--outside { fill: none; stroke: var(--md-default-fg-color--light, #616161); stroke-dasharray: 5 4; }
+.hg-box--group { fill: none; stroke: var(--md-default-fg-color--lighter, #9e9e9e); stroke-dasharray: 2 4; }
+.hg-title { font-size: 14px; font-weight: 700; fill: var(--md-default-fg-color, #212121); }
+.hg-line { font-size: 12px; fill: var(--md-default-fg-color--light, #616161); }
+.hg-edge { font-size: 11.5px; fill: var(--md-default-fg-color--light, #616161); paint-order: stroke;
+  stroke: var(--md-default-bg-color, #ffffff); stroke-width: 5px; stroke-linejoin: round; }
+.hg-arrow { fill: none; stroke: var(--md-default-fg-color--light, #616161); stroke-width: 1.5; }
+.hg-arrow--dashed { stroke-dasharray: 5 4; }
+.hg-head { fill: var(--md-default-fg-color--light, #616161); }</style>
+<defs>
+<marker id="hg-concepts-head" viewBox="0 0 7 7" refX="7" refY="3.5" markerWidth="7" markerHeight="7" orient="auto"><path class="hg-head" d="M0,0 L7,3.5 L0,7 z"/></marker>
+<marker id="hg-concepts-tail" viewBox="0 0 7 7" refX="0" refY="3.5" markerWidth="7" markerHeight="7" orient="auto"><path class="hg-head" d="M7,0 L0,3.5 L7,7 z"/></marker>
+</defs>
+<path class="hg-arrow" d="M360,64 L360,104" marker-end="url(#hg-concepts-head)"/>
+<path class="hg-arrow" d="M255,156 L255,176 L195,176 L195,196" marker-end="url(#hg-concepts-head)"/>
+<path class="hg-arrow" d="M465,156 L465,176 L525,176 L525,196" marker-end="url(#hg-concepts-head)"/>
+<path class="hg-arrow" d="M195,248 L195,288" marker-end="url(#hg-concepts-head)"/>
+<path class="hg-arrow" d="M525,248 L525,288" marker-end="url(#hg-concepts-head)"/>
+<path class="hg-arrow" d="M360,360 L360,400" marker-end="url(#hg-concepts-head)"/>
+<path class="hg-arrow" d="M270,452 L270,474 L93,474 L93,496" marker-end="url(#hg-concepts-head)"/>
+<path class="hg-arrow" d="M330,452 L330,474 L271,474 L271,496" marker-end="url(#hg-concepts-head)"/>
+<path class="hg-arrow" d="M390,452 L390,474 L449,474 L449,496" marker-end="url(#hg-concepts-head)"/>
+<path class="hg-arrow" d="M450,452 L450,474 L627,474 L627,496" marker-end="url(#hg-concepts-head)"/>
+<rect class="hg-box hg-box--outside" x="210" y="12" width="300" height="52" rx="8"/>
+<text class="hg-title" x="360" y="34.5" text-anchor="middle">Your application</text>
+<text class="hg-line" x="360" y="51.5" text-anchor="middle">starts runs, sends signals</text>
+<rect class="hg-box hg-box--plain" x="150" y="104" width="420" height="52" rx="8"/>
+<text class="hg-title" x="360" y="126.5" text-anchor="middle">Workflow</text>
+<text class="hg-line" x="360" y="143.5" text-anchor="middle">a graph of nodes over a typed state</text>
+<rect class="hg-box hg-box--plain" x="60" y="196" width="270" height="52" rx="8"/>
+<text class="hg-title" x="195" y="218.5" text-anchor="middle">Function node</text>
+<text class="hg-line" x="195" y="235.5" text-anchor="middle">your code</text>
+<rect class="hg-box hg-box--plain" x="390" y="196" width="270" height="52" rx="8"/>
+<text class="hg-title" x="525" y="218.5" text-anchor="middle">Agent node</text>
+<text class="hg-line" x="525" y="235.5" text-anchor="middle">a bounded loop of model and tool calls</text>
+<rect class="hg-box hg-box--plain" x="60" y="288" width="600" height="72" rx="8"/>
+<text class="hg-title" x="360" y="312" text-anchor="middle">Calls through the context</text>
+<text class="hg-line" x="360" y="329" text-anchor="middle">steps · model calls · tool calls · memory</text>
+<text class="hg-line" x="360" y="346" text-anchor="middle">actions · timers · signals</text>
+<rect class="hg-box hg-box--accent" x="210" y="400" width="300" height="52" rx="8"/>
+<text class="hg-title" x="360" y="422.5" text-anchor="middle">Journal</text>
+<text class="hg-line" x="360" y="439.5" text-anchor="middle">every call of the run, in order</text>
+<rect class="hg-box hg-box--plain" x="12" y="496" width="162" height="52" rx="8"/>
+<text class="hg-title" x="93" y="518.5" text-anchor="middle">Recovery</text>
+<text class="hg-line" x="93" y="535.5" text-anchor="middle">after a crash</text>
+<rect class="hg-box hg-box--plain" x="190" y="496" width="162" height="52" rx="8"/>
+<text class="hg-title" x="271" y="518.5" text-anchor="middle">Audit trail</text>
+<text class="hg-line" x="271" y="535.5" text-anchor="middle">who did what, and why</text>
+<rect class="hg-box hg-box--plain" x="368" y="496" width="162" height="52" rx="8"/>
+<text class="hg-title" x="449" y="518.5" text-anchor="middle">Traces</text>
+<text class="hg-line" x="449" y="535.5" text-anchor="middle">and replay</text>
+<rect class="hg-box hg-box--plain" x="546" y="496" width="162" height="52" rx="8"/>
+<text class="hg-title" x="627" y="518.5" text-anchor="middle">Evaluation</text>
+<text class="hg-line" x="627" y="535.5" text-anchor="middle">runs as cases</text>
+</svg>

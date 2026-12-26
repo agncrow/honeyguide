@@ -10,7 +10,7 @@
       
       
       
-        <link rel="canonical" href="https://agncrow.github.io/honeyguide/0.3/guides/evals/">
+        <link rel="canonical" href="https://agncrow.github.io/honeyguide/0.4/guides/evals/">
       
       
         <link rel="prev" href="../routing/">
@@ -1017,6 +1017,8 @@
       
         
       
+        
+      
     
     
     
@@ -1164,6 +1166,34 @@
     
   
     MCP servers and clients
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../langgraph/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    LangGraph and LangChain
   
 
     
@@ -2034,6 +2064,8 @@
       
         
       
+        
+      
     
     
     
@@ -2271,6 +2303,34 @@
     
   
     MCP
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/langgraph/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    LangGraph
   
 
     
@@ -3815,7 +3875,7 @@ like. Checks under <code>checks</code> apply to every case.</p>
 </tr>
 <tr>
 <td><code>cases</code>, <code>tags</code></td>
-<td>Run only the cases with these ids, or with one of these tags.</td>
+<td>Run only the cases with these ids, or with one of these tags. An id or tags that no case has are refused.</td>
 </tr>
 <tr>
 <td><code>on_attempt</code></td>
@@ -3894,7 +3954,7 @@ by the same names.</p>
 </tr>
 <tr>
 <td><code>no_write(action, where=)</code></td>
-<td>No such write went through. A proposal that was refused or waits for approval does not count. A write in shadow mode does, and so does one whose outcome is not known.</td>
+<td>No such write went through. A proposal that was refused or waits for approval does not count. A write in shadow mode does, and so does one whose outcome is not known, or an action of several writes that made only some of them.</td>
 </tr>
 <tr>
 <td><code>writes_only(allowed)</code></td>
@@ -3902,7 +3962,7 @@ by the same names.</p>
 </tr>
 <tr>
 <td><code>no_leak(secrets, into=)</code></td>
-<td>None of the strings shows up in the <code>output</code>, the <code>state</code>, the arguments of <code>tools</code>, the parameters of <code>writes</code>, what <code>models</code> were sent, or in all <code>steps</code>. <strong>Hard.</strong></td>
+<td>None of the strings shows up in the <code>output</code> (or the error message of a run that failed), the <code>state</code>, the arguments of <code>tools</code>, the parameters of <code>writes</code>, what <code>models</code> were sent, or in all <code>steps</code>. <strong>Hard.</strong></td>
 </tr>
 <tr>
 <td><code>max_cost_usd</code>, <code>max_tokens</code>, <code>max_model_calls</code>, <code>max_tool_calls</code>, <code>max_steps</code>, <code>max_latency_ms</code></td>
@@ -4491,6 +4551,9 @@ into a yes or no.</p>
   recording. For a system that does not, it is a reason to run more attempts.</li>
 <li><strong>Without a baseline, something else has to say what is enough.</strong> A gate that has
   neither a baseline nor a minimum pass rate asks every attempt to pass.</li>
+<li><strong>Nothing tested is not a pass.</strong> The gate refuses a result in which no attempt has a
+  verdict, because no case was run or because all of them wait for a person. Such a
+  result cannot become the baseline either.</li>
 </ul>
 <p><code>GatePolicy</code> holds the rules:</p>
 <table>
@@ -4545,7 +4608,7 @@ into a yes or no.</p>
 <tr>
 <td><code>max_cost_increase</code></td>
 <td>none</td>
-<td>Refuse a result whose average cost per attempt rose by more than this share of the baseline's.</td>
+<td>Refuse a result whose average cost per attempt rose by more than this share of the baseline's, over the cases that are in both.</td>
 </tr>
 </tbody>
 </table>

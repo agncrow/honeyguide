@@ -10,7 +10,7 @@
       
       
       
-        <link rel="canonical" href="https://agncrow.github.io/honeyguide/0.3/guides/testing/">
+        <link rel="canonical" href="https://agncrow.github.io/honeyguide/0.4/guides/testing/">
       
       
         <link rel="prev" href="../evals/">
@@ -1017,6 +1017,8 @@
       
         
       
+        
+      
     
     
     
@@ -1164,6 +1166,34 @@
     
   
     MCP servers and clients
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../langgraph/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    LangGraph and LangChain
   
 
     
@@ -2062,6 +2092,8 @@
       
         
       
+        
+      
     
     
     
@@ -2299,6 +2331,34 @@
     
   
     MCP
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/langgraph/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    LangGraph
   
 
     
@@ -3974,7 +4034,9 @@ that you call directly, with no runtime and no database. A
 </code></pre></div>
 <p><code>LocalContext</code> takes the things a node may need: <code>signals</code>, a <code>model</code>, a <code>handoff</code>, a
 <code>clock</code>, and <code>model_hooks</code> such as <a href="../agents/#hooks-around-model-calls"><code>RedactPII</code></a>. It
-records what the node did in <code>ctx.effects</code>.</p>
+records what the node did in <code>ctx.effects</code>. Calls behave as they do in a run: results pass
+through JSON, and a step or a tool that raises reaches the node as <code>CallFailedError</code>, with
+the error it raised in <code>error_type</code> and in the message. It does not retry.</p>
 <h2 id="agents">Agents<a class="headerlink" href="#agents" title="Permanent link">&para;</a></h2>
 <p>Use <code>ScriptedModel</code> wherever a test would otherwise call a real model. It answers from a
 list and records every request it received in <code>model.calls</code>.</p>

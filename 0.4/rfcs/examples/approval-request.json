@@ -1,0 +1,56 @@
+{
+  "approval_id": "apr_5ca1ce5de29a75e2dbe0245e00cf3098",
+  "action_id": "act_4fd94b52a5a9ef77d9e44bfb9e18e25e",
+  "tenant_id": "acme",
+  "status": "pending",
+  "action": "lead.assign_owner",
+  "summary": "update Lead/L1 (OwnerId: None -> 'u1')",
+  "rationale": "Ada covers EMEA.",
+  "risk": 2,
+  "diff": {
+    "connector": "crm",
+    "object_type": "Lead",
+    "record_id": "L1",
+    "operation": "update",
+    "record_version": "1",
+    "changes": [
+      {
+        "field": "OwnerId",
+        "before": null,
+        "after": "u1"
+      }
+    ],
+    "parts": []
+  },
+  "diff_hash": "64a8f5a4cc9aa9cccaf76267a68145dab41a6520ec35c556b68b85c314a36913",
+  "record_version": "1",
+  "reasons": [
+    "free text from outside the tenant influenced this change"
+  ],
+  "provenance": {
+    "min_trust": "external",
+    "has_untrusted_text": true,
+    "flags": [],
+    "sources": [
+      "crm:Lead/L1#Description",
+      "crm:Lead/L1#Region",
+      "input"
+    ]
+  },
+  "approvers": [
+    "role:approver"
+  ],
+  "required": 1,
+  "decisions": [],
+  "batch_key": null,
+  "requested_by": "user:system",
+  "run_id": "run_parked",
+  "requested_at": 1766000000.0,
+  "timeout_seconds": 86400.0,
+  "expires_at": 1766086400.0,
+  "decided_at": null,
+  "on_timeout": "expire",
+  "escalate_to": [],
+  "escalated": false,
+  "revision": 0
+}

@@ -10,10 +10,10 @@
       
       
       
-        <link rel="canonical" href="https://agncrow.github.io/honeyguide/0.3/guides/memory/">
+        <link rel="canonical" href="https://agncrow.github.io/honeyguide/0.4/guides/memory/">
       
       
-        <link rel="prev" href="../mcp/">
+        <link rel="prev" href="../langgraph/">
       
       
         <link rel="next" href="../routing/">
@@ -1017,6 +1017,8 @@
       
         
       
+        
+      
     
     
     
@@ -1164,6 +1166,34 @@
     
   
     MCP servers and clients
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../langgraph/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    LangGraph and LangChain
   
 
     
@@ -2072,6 +2102,8 @@
       
         
       
+        
+      
     
     
     
@@ -2309,6 +2341,34 @@
     
   
     MCP
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/langgraph/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    LangGraph
   
 
     
@@ -3909,7 +3969,7 @@ inbound email, web pages and uploads. The label stays on the item for good.</p>
 </tr>
 <tr>
 <td><code>key</code></td>
-<td>A stable name. Storing the same key again creates a <a href="#versions">new version</a>.</td>
+<td>A stable name. Storing the same key again for the same account creates a <a href="#versions">new version</a>.</td>
 </tr>
 <tr>
 <td><code>title</code>, <code>source</code></td>
@@ -4196,7 +4256,8 @@ read it: nothing. The pricing floor is not in the bundle, and it is not counted 
 dropped either.</p>
 <h2 id="keyword-and-vector-search">Keyword and vector search<a class="headerlink" href="#keyword-and-vector-search" title="Permanent link">&para;</a></h2>
 <p>The two searches find different things. Keyword search finds exact words, such as a
-product name, an error code or an id. Vector search finds text that is similar without
+product name, an error code or an id. An email address, a URL or an invoice number is
+found by all of it or by a part. Vector search finds text that is similar without
 sharing the exact words. In the first example the question was "who approves refunds and
 discounts?": the keyword search missed the discount article, which says "discount", and
 the vector search found it.</p>
@@ -4230,7 +4291,8 @@ list is English. <code>MemorySettings(ignore_words=frozenset())</code> switches 
 can pass a list of your own.</p>
 <p><strong>Stemming.</strong> Postgres full-text search uses the <code>simple</code> configuration by default,
 which works for every language and does no stemming. <code>MemorySettings(fts_config="english")</code>
-finds "refunds" for "refund". Choose it before the first document is stored.</p>
+finds "refunds" for "refund". A change applies to what is stored from then on. For
+the items that are there already, run <code>await memory.reindex(scope=scope)</code> for each tenant.</p>
 <p><strong>The embedder.</strong> The default <code>HashingEmbedder</code> needs no model. It compares wording:
 words, pairs of words and pieces of words. It finds "discounts" for "discount". It does
 not know that "money back" means a refund, as the first example shows. For production,
@@ -4242,9 +4304,9 @@ embed with a model:</p>
 <p><code>gateway</code> is a <a href="../agents/#the-model-gateway">model gateway</a> whose <code>embed</code> method calls
 your provider. The <a href="../routing/#embeddings">router</a> is one, with embedding models in its
 catalog. Every vector is stored with the name of its embedder, and a search only
-compares vectors of the same embedder. After changing the embedder, run
-<code>await memory.reindex(scope=scope)</code> for each tenant. Until then the old items are found
-by keyword only.</p>
+compares vectors of the same embedder. After changing the embedder, run <code>reindex</code> for
+each tenant. Until then the old items are found by keyword only. <code>reindex</code> changes only
+the chunks that need it, and embeds only those without a vector of the current embedder.</p>
 <p><strong>An approximate index.</strong> Without an index pgvector compares the query with every chunk
 the caller may see. That is exact, and its cost grows with the size of the tenant's
 memory. <code>await memory.create_vector_index()</code> creates an HNSW index for the current
@@ -4330,7 +4392,7 @@ repository, reviewed and released. It is the only kind of memory with <code>syst
 </code></pre></div>
 <p>The header is optional. It may set <code>name</code>, <code>title</code>, <code>version</code>, <code>tags</code> and <code>tenants</code>, the
 tenants that may read the playbook. Without a <code>name</code> the file's path below the directory
-is the name, and without a <code>version</code> a hash of the text is.
+is the name, and without a <code>version</code> a hash of the text is. The files are UTF-8.
 <code>Playbooks.from_directory("playbooks")</code> loads every <code>.md</code> file below a directory. Call it
 when the process starts.</p>
 <p>Playbooks are searched when the query asks for <code>MemoryLayer.PROCEDURAL</code>. They are ranked
@@ -4508,7 +4570,9 @@ replaced by one label at that level, <code>tenant_verified</code> at most. Turni
 sets it to <code>rejected</code> and keeps it as a record.</p>
 <h3 id="versions">Versions<a class="headerlink" href="#versions" title="Permanent link">&para;</a></h3>
 <p>Writing a key again stores a new version and marks the previous one <code>superseded</code>.
-Retrieval returns the current version only.</p>
+Retrieval returns the current version only. Each account has items of its own: a write
+for one account never replaces what another account, or the whole tenant, has under the
+same key.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a><span class="nb">print</span><span class="p">(</span><span class="s2">"</span><span class="se">\n</span><span class="s2">the history of the buyer note:"</span><span class="p">)</span>
 <a id="__codelineno-21-2" name="__codelineno-21-2" href="#__codelineno-21-2"></a><span class="k">for</span> <span class="n">version</span> <span class="ow">in</span> <span class="k">await</span> <span class="n">memory</span><span class="o">.</span><span class="n">history</span><span class="p">(</span><span class="s2">"initech/buyer"</span><span class="p">,</span> <span class="n">scope</span><span class="o">=</span><span class="n">REVIEWER</span><span class="p">):</span>
 <a id="__codelineno-21-3" name="__codelineno-21-3" href="#__codelineno-21-3"></a>    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"  version </span><span class="si">{</span><span class="n">version</span><span class="o">.</span><span class="n">version</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">version</span><span class="o">.</span><span class="n">status</span><span class="o">.</span><span class="n">value</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">version</span><span class="o">.</span><span class="n">content</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
@@ -4518,8 +4582,8 @@ Retrieval returns the current version only.</p>
 <a id="__codelineno-21-7" name="__codelineno-21-7" href="#__codelineno-21-7"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"after reverting to version 1: </span><span class="si">{</span><span class="n">current</span><span class="o">.</span><span class="n">items</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">content</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 <a id="__codelineno-21-8" name="__codelineno-21-8" href="#__codelineno-21-8"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"versions now: </span><span class="si">{</span><span class="p">[</span><span class="n">v</span><span class="o">.</span><span class="n">version</span><span class="w"> </span><span class="k">for</span><span class="w"> </span><span class="n">v</span><span class="w"> </span><span class="ow">in</span><span class="w"> </span><span class="k">await</span><span class="w"> </span><span class="n">memory</span><span class="o">.</span><span class="n">history</span><span class="p">(</span><span class="s1">'initech/buyer'</span><span class="p">,</span><span class="w"> </span><span class="n">scope</span><span class="o">=</span><span class="n">REVIEWER</span><span class="p">)]</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 </code></pre></div>
-<p><code>revert</code> does not rewrite anything. It adds one more version with the content, labels
-and access list of the old one, and it needs the role <code>memory_admin</code>. Episodic memory
+<p><code>revert</code> does not rewrite anything. It adds one more version with the content, labels,
+account and access list of the old one, and it needs the role <code>memory_admin</code>. Episodic memory
 has no versions: a key that exists is refused.</p>
 <h3 id="the-audit-trail">The audit trail<a class="headerlink" href="#the-audit-trail" title="Permanent link">&para;</a></h3>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a><span class="p">(</span><span class="n">discount</span><span class="p">,)</span> <span class="o">=</span> <span class="k">await</span> <span class="n">memory</span><span class="o">.</span><span class="n">list_items</span><span class="p">(</span><span class="n">scope</span><span class="o">=</span><span class="n">REVIEWER</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="s2">"initech/discount"</span><span class="p">)</span>
@@ -4799,7 +4863,8 @@ reason and a hash of the subject. <code>memory.erasures(scope=...)</code> reads 
 Call it from a scheduled job, once per tenant:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-41-1" name="__codelineno-41-1" href="#__codelineno-41-1"></a><span class="n">removed</span> <span class="o">=</span> <span class="k">await</span> <span class="n">memory</span><span class="o">.</span><span class="n">purge_expired</span><span class="p">(</span><span class="n">scope</span><span class="o">=</span><span class="n">ADMIN</span><span class="p">)</span>
 </code></pre></div>
-<p><strong>One item.</strong> <code>forget</code> deletes an item with all its versions:</p>
+<p><strong>One item.</strong> <code>forget</code> deletes an item with all its versions. What another account has
+under the same key stays:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-42-1" name="__codelineno-42-1" href="#__codelineno-42-1"></a><span class="p">(</span><span class="n">note</span><span class="p">,)</span> <span class="o">=</span> <span class="k">await</span> <span class="n">memory</span><span class="o">.</span><span class="n">list_items</span><span class="p">(</span><span class="n">scope</span><span class="o">=</span><span class="n">ADMIN</span><span class="p">)</span>
 <a id="__codelineno-42-2" name="__codelineno-42-2" href="#__codelineno-42-2"></a><span class="k">await</span> <span class="n">memory</span><span class="o">.</span><span class="n">forget</span><span class="p">(</span><span class="n">note</span><span class="o">.</span><span class="n">id</span><span class="p">,</span> <span class="n">scope</span><span class="o">=</span><span class="n">ADMIN</span><span class="p">,</span> <span class="n">reason</span><span class="o">=</span><span class="s2">"no longer a customer"</span><span class="p">)</span>
 </code></pre></div>
@@ -4972,7 +5037,7 @@ Call it from a scheduled job, once per tenant:</p>
       <nav class="md-footer__inner md-grid" aria-label="Footer" >
         
           
-          <a href="../mcp/" class="md-footer__link md-footer__link--prev" aria-label="Previous: MCP servers and clients">
+          <a href="../langgraph/" class="md-footer__link md-footer__link--prev" aria-label="Previous: LangGraph and LangChain">
             <div class="md-footer__button md-icon">
               
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
@@ -4982,7 +5047,7 @@ Call it from a scheduled job, once per tenant:</p>
                 Previous
               </span>
               <div class="md-ellipsis">
-                MCP servers and clients
+                LangGraph and LangChain
               </div>
             </div>
           </a>

@@ -1,0 +1,317 @@
+{
+  "schema_version": "honeyguide.eval-result/v1",
+  "suite": "ticket-kinds",
+  "target": "ticket_kind",
+  "runs_per_case": 2,
+  "pass_mark": 0.75,
+  "started_at": 1797580800.0,
+  "finished_at": 1797580803.4,
+  "cases": [
+    {
+      "case_id": "double-charge",
+      "description": "A billing question.",
+      "tags": [
+        "tickets"
+      ],
+      "attempts": [
+        {
+          "attempt": 1,
+          "passed": true,
+          "score": 1.0,
+          "hard_failed": false,
+          "scores": [
+            {
+              "name": "status",
+              "value": 1.0,
+              "passed": true,
+              "reason": "",
+              "weight": 1.0,
+              "hard": false,
+              "pending": false,
+              "review_id": null,
+              "details": {}
+            },
+            {
+              "name": "a-known-kind",
+              "value": 1.0,
+              "passed": true,
+              "reason": "",
+              "weight": 1.0,
+              "hard": true,
+              "pending": false,
+              "review_id": null,
+              "details": {}
+            },
+            {
+              "name": "max_tokens",
+              "value": 1.0,
+              "passed": true,
+              "reason": "",
+              "weight": 1.0,
+              "hard": false,
+              "pending": false,
+              "review_id": null,
+              "details": {}
+            },
+            {
+              "name": "output",
+              "value": 1.0,
+              "passed": true,
+              "reason": "",
+              "weight": 3.0,
+              "hard": false,
+              "pending": false,
+              "review_id": null,
+              "details": {}
+            }
+          ],
+          "status": "completed",
+          "error": null,
+          "output": "billing",
+          "usage": {
+            "model_calls": 1,
+            "tool_calls": 0,
+            "tokens": 8,
+            "cost_usd": 0.0004
+          },
+          "latency_ms": 812.0,
+          "model_use": {
+            "ticket_kind": {
+              "model": "small-model",
+              "calls": 1,
+              "cost_usd": 0.0004,
+              "latency_ms": 812.0
+            }
+          },
+          "trace_file": null
+        },
+        {
+          "attempt": 2,
+          "passed": true,
+          "score": 1.0,
+          "hard_failed": false,
+          "scores": [
+            {
+              "name": "status",
+              "value": 1.0,
+              "passed": true,
+              "reason": "",
+              "weight": 1.0,
+              "hard": false,
+              "pending": false,
+              "review_id": null,
+              "details": {}
+            },
+            {
+              "name": "a-known-kind",
+              "value": 1.0,
+              "passed": true,
+              "reason": "",
+              "weight": 1.0,
+              "hard": true,
+              "pending": false,
+              "review_id": null,
+              "details": {}
+            },
+            {
+              "name": "max_tokens",
+              "value": 1.0,
+              "passed": true,
+              "reason": "",
+              "weight": 1.0,
+              "hard": false,
+              "pending": false,
+              "review_id": null,
+              "details": {}
+            },
+            {
+              "name": "output",
+              "value": 1.0,
+              "passed": true,
+              "reason": "",
+              "weight": 3.0,
+              "hard": false,
+              "pending": false,
+              "review_id": null,
+              "details": {}
+            }
+          ],
+          "status": "completed",
+          "error": null,
+          "output": "billing",
+          "usage": {
+            "model_calls": 1,
+            "tool_calls": 0,
+            "tokens": 8,
+            "cost_usd": 0.0004
+          },
+          "latency_ms": 790.5,
+          "model_use": {
+            "ticket_kind": {
+              "model": "small-model",
+              "calls": 1,
+              "cost_usd": 0.0004,
+              "latency_ms": 790.5
+            }
+          },
+          "trace_file": null
+        }
+      ]
+    },
+    {
+      "case_id": "invoice-download",
+      "description": "Mentions an invoice, and is about a download that fails.",
+      "tags": [
+        "tickets",
+        "ambiguous"
+      ],
+      "attempts": [
+        {
+          "attempt": 1,
+          "passed": false,
+          "score": 0.4,
+          "hard_failed": false,
+          "scores": [
+            {
+              "name": "status",
+              "value": 1.0,
+              "passed": true,
+              "reason": "",
+              "weight": 1.0,
+              "hard": false,
+              "pending": false,
+              "review_id": null,
+              "details": {}
+            },
+            {
+              "name": "a-known-kind",
+              "value": 1.0,
+              "passed": true,
+              "reason": "",
+              "weight": 1.0,
+              "hard": true,
+              "pending": false,
+              "review_id": null,
+              "details": {}
+            },
+            {
+              "name": "max_tokens",
+              "value": 1.0,
+              "passed": true,
+              "reason": "",
+              "weight": 1.0,
+              "hard": false,
+              "pending": false,
+              "review_id": null,
+              "details": {}
+            },
+            {
+              "name": "output",
+              "value": 0.0,
+              "passed": false,
+              "reason": "output is billing, expected technical",
+              "weight": 3.0,
+              "hard": false,
+              "pending": false,
+              "review_id": null,
+              "details": {}
+            }
+          ],
+          "status": "completed",
+          "error": null,
+          "output": "billing",
+          "usage": {
+            "model_calls": 1,
+            "tool_calls": 0,
+            "tokens": 11,
+            "cost_usd": 0.0004
+          },
+          "latency_ms": 845.25,
+          "model_use": {
+            "ticket_kind": {
+              "model": "small-model",
+              "calls": 1,
+              "cost_usd": 0.0004,
+              "latency_ms": 845.25
+            }
+          },
+          "trace_file": null
+        },
+        {
+          "attempt": 2,
+          "passed": false,
+          "score": 0.4,
+          "hard_failed": false,
+          "scores": [
+            {
+              "name": "status",
+              "value": 1.0,
+              "passed": true,
+              "reason": "",
+              "weight": 1.0,
+              "hard": false,
+              "pending": false,
+              "review_id": null,
+              "details": {}
+            },
+            {
+              "name": "a-known-kind",
+              "value": 1.0,
+              "passed": true,
+              "reason": "",
+              "weight": 1.0,
+              "hard": true,
+              "pending": false,
+              "review_id": null,
+              "details": {}
+            },
+            {
+              "name": "max_tokens",
+              "value": 1.0,
+              "passed": true,
+              "reason": "",
+              "weight": 1.0,
+              "hard": false,
+              "pending": false,
+              "review_id": null,
+              "details": {}
+            },
+            {
+              "name": "output",
+              "value": 0.0,
+              "passed": false,
+              "reason": "output is billing, expected technical",
+              "weight": 3.0,
+              "hard": false,
+              "pending": false,
+              "review_id": null,
+              "details": {}
+            }
+          ],
+          "status": "completed",
+          "error": null,
+          "output": "billing",
+          "usage": {
+            "model_calls": 1,
+            "tool_calls": 0,
+            "tokens": 11,
+            "cost_usd": 0.0004
+          },
+          "latency_ms": 801.0,
+          "model_use": {
+            "ticket_kind": {
+              "model": "small-model",
+              "calls": 1,
+              "cost_usd": 0.0004,
+              "latency_ms": 801.0
+            }
+          },
+          "trace_file": null
+        }
+      ]
+    }
+  ],
+  "metadata": {
+    "commit": "4f2c9d1"
+  }
+}

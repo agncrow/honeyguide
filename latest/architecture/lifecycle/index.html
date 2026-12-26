@@ -10,7 +10,7 @@
       
       
       
-        <link rel="canonical" href="https://agncrow.github.io/honeyguide/0.3/architecture/lifecycle/">
+        <link rel="canonical" href="https://agncrow.github.io/honeyguide/0.4/architecture/lifecycle/">
       
       
         <link rel="prev" href="../journal/">
@@ -1015,6 +1015,8 @@
       
         
       
+        
+      
     
     
     
@@ -1159,6 +1161,34 @@
     
   
     MCP servers and clients
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/langgraph/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    LangGraph and LangChain
   
 
     
@@ -1862,6 +1892,8 @@
       
         
       
+        
+      
     
     
     
@@ -2099,6 +2131,34 @@
     
   
     MCP
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/langgraph/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    LangGraph
   
 
     
@@ -3473,8 +3533,10 @@ journal where they completed:</p>
 </tbody>
 </table>
 <p>A call that kills its worker every time is failed for good after five restarts
-(<code>max_call_restarts</code>). <a href="../guarantees/">Reliability guarantees</a> lists what holds at each point, and
-how it is tested.</p>
+(<code>max_call_restarts</code>). A run that takes five workers in a row down with it, with nothing of
+it finished in between, fails too (<code>max_run_restarts</code>). From the second one on it goes back
+to the queue for a while before each new attempt. <a href="../guarantees/">Reliability guarantees</a>
+lists what holds at each point, and how it is tested.</p>
 <h2 id="the-end">The end<a class="headerlink" href="#the-end" title="Permanent link">&para;</a></h2>
 <p>A run ends in one of five statuses, each with its event:</p>
 <table>
@@ -3504,7 +3566,7 @@ how it is tested.</p>
 <tr>
 <td><code>failed</code></td>
 <td><code>run.failed</code></td>
-<td>A node raised an error that was not retried, or whose retries ran out.</td>
+<td>A node raised an error that was not retried, or whose retries ran out, or the run took five workers in a row down with it.</td>
 </tr>
 <tr>
 <td><code>cancelled</code></td>

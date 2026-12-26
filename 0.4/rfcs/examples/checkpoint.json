@@ -1,0 +1,118 @@
+{
+  "seq": 8,
+  "superstep": 1,
+  "state": {
+    "lead_id": "L1",
+    "notes": [
+      "qualified"
+    ],
+    "region": "emea",
+    "outcome": ""
+  },
+  "tasks": [
+    {
+      "visit": "1.0:assign",
+      "node": "assign",
+      "source": "qualify",
+      "handoff": {
+        "schema_name": "leads.handoffs.QualifiedLead",
+        "schema_version": "1",
+        "source": "qualify",
+        "target": "assign",
+        "payload": {
+          "context_refs": [],
+          "reason": "fits SMB",
+          "lead_id": "L1",
+          "segment": "smb"
+        },
+        "provenance": {
+          "labels": [
+            {
+              "source": "crm:Lead/L1#Description",
+              "trust": 0,
+              "constrained": false,
+              "flags": []
+            },
+            {
+              "source": "crm:Lead/L1#Region",
+              "trust": 2,
+              "constrained": false,
+              "flags": []
+            },
+            {
+              "source": "input",
+              "trust": 1,
+              "constrained": false,
+              "flags": []
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "joins": {},
+  "taint": {
+    "lead_id": {
+      "labels": [
+        {
+          "source": "input",
+          "trust": 1,
+          "constrained": false,
+          "flags": []
+        }
+      ]
+    },
+    "region": {
+      "labels": [
+        {
+          "source": "crm:Lead/L1#Description",
+          "trust": 0,
+          "constrained": false,
+          "flags": []
+        },
+        {
+          "source": "crm:Lead/L1#Region",
+          "trust": 2,
+          "constrained": false,
+          "flags": []
+        },
+        {
+          "source": "input",
+          "trust": 1,
+          "constrained": false,
+          "flags": []
+        }
+      ]
+    },
+    "notes": {
+      "labels": [
+        {
+          "source": "crm:Lead/L1#Description",
+          "trust": 0,
+          "constrained": false,
+          "flags": []
+        },
+        {
+          "source": "crm:Lead/L1#Region",
+          "trust": 2,
+          "constrained": false,
+          "flags": []
+        },
+        {
+          "source": "input",
+          "trust": 1,
+          "constrained": false,
+          "flags": []
+        }
+      ]
+    }
+  },
+  "usage": {
+    "iterations": 1,
+    "seconds": 0.0,
+    "tokens": 0,
+    "cost_usd": 0.0,
+    "tool_calls": 0,
+    "model_calls": 0
+  }
+}

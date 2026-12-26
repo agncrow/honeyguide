@@ -10,7 +10,7 @@
       
       
       
-        <link rel="canonical" href="https://agncrow.github.io/honeyguide/0.3/project/faq/">
+        <link rel="canonical" href="https://agncrow.github.io/honeyguide/0.4/project/faq/">
       
       
         <link rel="prev" href="../roadmap/">
@@ -1015,6 +1015,8 @@
       
         
       
+        
+      
     
     
     
@@ -1159,6 +1161,34 @@
     
   
     MCP servers and clients
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/langgraph/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    LangGraph and LangChain
   
 
     
@@ -1722,6 +1752,8 @@
       
         
       
+        
+      
     
     
     
@@ -1959,6 +1991,34 @@
     
   
     MCP
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/langgraph/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    LangGraph
   
 
     
@@ -3443,8 +3503,9 @@
 on either. Its graph API will look familiar to someone who knows LangGraph.</p>
 <p>Safe actions and evaluation can also be called from code outside a Honeyguide
 workflow, so an agent written with another framework can send its writes through the
-action plane. Ready-made adapters for LangGraph, Pydantic AI and the OpenAI Agents SDK are
-planned and are not in this release.</p>
+action plane. <code>SafeActions</code> does it for the tools of a LangGraph or LangChain agent, as
+<a href="../../guides/langgraph/">Use with LangGraph and LangChain</a> shows. Ready-made drop-ins for
+Pydantic AI and the OpenAI Agents SDK are planned.</p>
 <h2 id="where-does-honeyguide-sit">Where does Honeyguide sit?<a class="headerlink" href="#where-does-honeyguide-sit" title="Permanent link">&para;</a></h2>
 <p>It is the framework your agents and workflows are written in, together with what they
 need around them: a durable runtime, governed writes to systems of record, memory, model
@@ -3455,7 +3516,7 @@ record. All of it runs in your processes on your database.
 <p>It is a first release. Its tests check correctness on SQLite and Postgres, with killed
 workers, injected failures and planted instructions. It has been load-tested on one
 machine, as <a href="../../deployment/load-tests/">Load tests</a> describes, and it has not run in
-production yet. The <a href="../../status/">status page</a> lists what is in 0.3.0,
+production yet. The <a href="../../status/">status page</a> lists what is in 0.4.0,
 what is not, and the known limits, and the <a href="../roadmap/">roadmap</a> what comes next.</p>
 <h2 id="is-there-a-server-to-run">Is there a server to run?<a class="headerlink" href="#is-there-a-server-to-run" title="Permanent link">&para;</a></h2>
 <p>No. Honeyguide is a library that your application and your workers import. To start, it

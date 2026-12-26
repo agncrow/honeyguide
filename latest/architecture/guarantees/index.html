@@ -10,7 +10,7 @@
       
       
       
-        <link rel="canonical" href="https://agncrow.github.io/honeyguide/0.3/architecture/guarantees/">
+        <link rel="canonical" href="https://agncrow.github.io/honeyguide/0.4/architecture/guarantees/">
       
       
         <link rel="prev" href="../lifecycle/">
@@ -1015,6 +1015,8 @@
       
         
       
+        
+      
     
     
     
@@ -1159,6 +1161,34 @@
     
   
     MCP servers and clients
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/langgraph/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    LangGraph and LangChain
   
 
     
@@ -1840,6 +1870,8 @@
       
         
       
+        
+      
     
     
     
@@ -2077,6 +2109,34 @@
     
   
     MCP
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/langgraph/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    LangGraph
   
 
     
@@ -3281,12 +3341,12 @@
 
 
 <h1 id="reliability-guarantees">Reliability guarantees<a class="headerlink" href="#reliability-guarantees" title="Permanent link">&para;</a></h1>
-<p>This page says what Honeyguide 0.3.0 promises about a run, what it does not, and which
+<p>This page says what Honeyguide 0.4.0 promises about a run, what it does not, and which
 tests check each promise. The tests run in CI on every commit, on SQLite and on Postgres,
 on Python 3.11 and 3.13. Some of them kill real worker processes.</p>
 <div class="admonition note">
 <p class="admonition-title">Validated, not proven in production</p>
-<p>Each guarantee below is checked by the tests named next to it. 0.3.0 has been
+<p>Each guarantee below is checked by the tests named next to it. 0.4.0 has been
 load-tested on one machine only (<a href="../../deployment/load-tests/">Load tests</a>) and has not
 run in production yet. The <a href="../../status/#known-limits">status page</a> lists the known
 limits.</p>
@@ -3337,6 +3397,11 @@ limits.</p>
 <td><code>test_crash_in_processes.py</code>, <code>crash_and_resume.py</code></td>
 </tr>
 <tr>
+<td>A database that is away for a moment fails no run. The run is handed back, or its lease runs out, and it continues from the journal. Node code cannot catch the error and go on.</td>
+<td>Once the database is back.</td>
+<td><code>test_outages.py</code></td>
+</tr>
+<tr>
 <td>A run that waits holds no worker, and its wait survives restarts.</td>
 <td>Always.</td>
 <td><code>test_waits.py</code></td>
@@ -3355,6 +3420,11 @@ limits.</p>
 <td>A call that kills its worker every time is failed for good.</td>
 <td>After <code>max_call_restarts</code>, five by default.</td>
 <td><code>test_durability.py</code></td>
+</tr>
+<tr>
+<td>A run that kills its worker every time, or keeps it from renewing its lease, fails.</td>
+<td>After <code>max_run_restarts</code> workers in a row, five by default, with nothing of the run finished in between.</td>
+<td><code>test_crash_loops.py</code>, <code>test_crash_loops_in_processes.py</code></td>
 </tr>
 <tr>
 <td>The journal is never changed after it is written.</td>

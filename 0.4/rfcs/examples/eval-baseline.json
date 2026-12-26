@@ -1,0 +1,22 @@
+{
+  "schema_version": "honeyguide.eval-baseline/v1",
+  "suite": "ticket-kinds",
+  "created_at": 1797580860.0,
+  "cases": {
+    "double-charge": {
+      "passes": 2,
+      "runs": 2,
+      "mean_score": 1.0,
+      "mean_cost_usd": 0.0004
+    },
+    "invoice-download": {
+      "passes": 0,
+      "runs": 2,
+      "mean_score": 0.4,
+      "mean_cost_usd": 0.0004
+    }
+  },
+  "metadata": {
+    "commit": "4f2c9d1"
+  }
+}

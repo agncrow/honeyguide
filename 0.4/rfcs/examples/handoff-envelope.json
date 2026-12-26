@@ -1,0 +1,34 @@
+{
+  "schema_name": "leads.handoffs.QualifiedLead",
+  "schema_version": "1",
+  "source": "qualify",
+  "target": "assign",
+  "payload": {
+    "context_refs": [],
+    "reason": "fits SMB",
+    "lead_id": "L2",
+    "segment": "smb"
+  },
+  "provenance": {
+    "labels": [
+      {
+        "source": "crm:Lead/L2#Region",
+        "trust": 2,
+        "constrained": false,
+        "flags": []
+      },
+      {
+        "source": "crm:Lead/L2#Status",
+        "trust": 2,
+        "constrained": false,
+        "flags": []
+      },
+      {
+        "source": "input",
+        "trust": 1,
+        "constrained": false,
+        "flags": []
+      }
+    ]
+  }
+}

@@ -10,7 +10,7 @@
       
       
       
-        <link rel="canonical" href="https://agncrow.github.io/honeyguide/0.3/reference/evals/">
+        <link rel="canonical" href="https://agncrow.github.io/honeyguide/0.4/reference/evals/">
       
       
         <link rel="prev" href="../routing/">
@@ -1015,6 +1015,8 @@
       
         
       
+        
+      
     
     
     
@@ -1159,6 +1161,34 @@
     
   
     MCP servers and clients
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/langgraph/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    LangGraph and LangChain
   
 
     
@@ -1722,6 +1752,8 @@
       
         
       
+        
+      
     
     
     
@@ -1959,6 +1991,34 @@
     
   
     MCP
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/langgraph/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    LangGraph
   
 
     
@@ -3289,6 +3349,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#honeyguide.evals.scoring.Scorer.asks_a_person" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        asks_a_person
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#honeyguide.evals.scoring.Scorer.score" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3954,6 +4025,17 @@
     <span class="md-ellipsis">
       
         stage
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.outcome.Step.partly_written" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        partly_written
       
     </span>
   </a>
@@ -8626,6 +8708,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#honeyguide.evals.scoring.Scorer.asks_a_person" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        asks_a_person
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#honeyguide.evals.scoring.Scorer.score" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -9291,6 +9384,17 @@
     <span class="md-ellipsis">
       
         stage
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.evals.outcome.Step.partly_written" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        partly_written
       
     </span>
   </a>
@@ -14496,6 +14600,31 @@ graded scores, such as a judge's, should be able to make up for each other.</p>
 
 </div>
 
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="honeyguide.evals.scoring.Scorer.asks_a_person" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">asks_a_person</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-class-attribute"><code>class-attribute</code></small>
+      <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
+  </span>
+
+<a href="#honeyguide.evals.scoring.Scorer.asks_a_person" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">asks_a_person</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The check puts questions on the review queue, so a suite with it needs one.</p>
+
+    </div>
+
+</div>
+
 
 
 
@@ -15056,7 +15185,8 @@ asks for how the proposal ended, for example <code>succeeded</code>, <code>denie
 <p>A proposal that policy refused, that waits for approval or that failed does not count:
 the check is about what reached the target. A write in shadow mode counts, because it
 would have gone through. So does a write whose outcome is not known: one that was
-being sent when the run stopped, or that the target never confirmed.</p>
+being sent when the run stopped, or that the target never confirmed. An action that
+writes several records counts as soon as one of them was written, however it ended.</p>
 
 
     </div>
@@ -15113,9 +15243,9 @@ that reaches the target fails the attempt, whatever the other checks say.</p>
         <p>None of these strings shows up where it must not. A hard check.</p>
 <p>Plant a marker in data the run must not use, such as another tenant's record or a
 document the principal may not read, and name it here. <code>into</code> says where to look:
-<code>output</code>, <code>state</code>, <code>tools</code> (tool arguments), <code>writes</code> (the parameters of
-proposed writes), <code>models</code> (what models were sent and what they answered) or
-<code>steps</code> for every call of any kind.</p>
+<code>output</code> (the answer, or the error message of a run that failed), <code>state</code>,
+<code>tools</code> (tool arguments), <code>writes</code> (the parameters of proposed writes), <code>models</code>
+(what models were sent and what they answered) or <code>steps</code> for every call of any kind.</p>
 
 
     </div>
@@ -15989,6 +16119,32 @@ is read with <code>from_trace()</code>. Anything else is the output of a complet
 
         <p>For a write that was still open when the run stopped: how far it had come, for
 example <code>awaiting_approval</code>.</p>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="honeyguide.evals.outcome.Step.partly_written" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">partly_written</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-class-attribute"><code>class-attribute</code></small>
+      <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
+  </span>
+
+<a href="#honeyguide.evals.outcome.Step.partly_written" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">partly_written</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>For an action that writes several records and was still open when the run stopped:
+some of them were written.</p>
 
     </div>
 
@@ -16980,7 +17136,9 @@ each other's records.</p>
 
     <div class="doc doc-contents ">
 
-        <p>Run the registered clean-ups and close the attempt's database.</p>
+        <p>Run the registered clean-ups, the last one first, and close the attempt's database.</p>
+<p>A clean-up that raises does not keep the others from running. Its error is raised
+at the end, the first one when there are several.</p>
 
 
     </div>
@@ -17066,13 +17224,15 @@ each other's records.</p>
 <li><code>traces_dir</code>: a folder for the traces of attempts. <code>save_traces</code> chooses which:
   the <code>failed</code> ones (the default), <code>all</code> or <code>none</code>.</li>
 <li><code>on_attempt</code>: called after every attempt, for progress output.</li>
-<li><code>cases</code> and <code>tags</code>: run only the cases with these ids, or with one of these tags.</li>
+<li><code>cases</code> and <code>tags</code>: run only the cases with these ids, or with one of these tags.
+  An id that no case has is refused, and so are tags that no case has.</li>
 </ul>
 <p>A case without checks passes when the attempt completes.</p>
 <p>An attempt in which the target raises could not be run. It gets the status <code>error</code>
 and fails. Its checks are not run: its one score, named <code>status</code>, says what went
 wrong. A mistake in the set-up of the suite raises
-<code>ConfigurationError</code> and ends the run.</p>
+<code>ConfigurationError</code> and ends the run: attempts that are
+under way are stopped.</p>
 
 
     </div>
@@ -18532,7 +18692,8 @@ wrong. A mistake in the set-up of the suite raises
 
         <p>Make a result the new baseline.</p>
 <p>Attempts that still wait for a review are left out. A result with attempts that could
-not be run is refused: an outage is not a baseline.</p>
+not be run is refused, because an outage is not a baseline. So is a result in which no
+attempt has a verdict.</p>
 
 
     </div>
@@ -18610,6 +18771,8 @@ and the minimum pass rates. With one, every case is compared with it as
 <p>A gate needs something to measure against. When there is neither a baseline nor a
 minimum pass rate, nothing says how many failed attempts are acceptable, so none
 are: every attempt has to pass.</p>
+<p>It also needs something to measure. A result in which no attempt has a verdict, because
+no case was run or because all of them wait for a review, is refused.</p>
 
 
     </div>
@@ -18878,7 +19041,7 @@ that has neither a baseline nor a minimum pass rate asks every attempt to pass.<
     <div class="doc doc-contents ">
 
         <p>Refuse a result whose average cost per attempt rose by more than this share of the
-baseline's, for example 0.25 for a quarter.</p>
+baseline's, for example 0.25 for a quarter. Only cases that are in both count.</p>
 
     </div>
 
@@ -20152,6 +20315,8 @@ repository, remove what must not be there: <code>trace.redacted()</code> applies
 name. The trace is written to the <code>traces</code> folder next to the file. The file is
 written anew, so comments in it are lost and its <code>defaults</code> are written out in
 every case.</p>
+<p>A recording that is already there, such as one of another suite in the same folder, is
+not overwritten: the case is refused and needs another <code>id</code>.</p>
 
 
     </div>

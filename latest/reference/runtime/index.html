@@ -10,7 +10,7 @@
       
       
       
-        <link rel="canonical" href="https://agncrow.github.io/honeyguide/0.3/reference/runtime/">
+        <link rel="canonical" href="https://agncrow.github.io/honeyguide/0.4/reference/runtime/">
       
       
         <link rel="prev" href="../core/">
@@ -1015,6 +1015,8 @@
       
         
       
+        
+      
     
     
     
@@ -1159,6 +1161,34 @@
     
   
     MCP servers and clients
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/langgraph/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    LangGraph and LangChain
   
 
     
@@ -1722,6 +1752,8 @@
       
         
       
+        
+      
     
     
     
@@ -1959,6 +1991,34 @@
     
   
     MCP
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/langgraph/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    LangGraph
   
 
     
@@ -2866,6 +2926,17 @@
     <span class="md-ellipsis">
       
         max_call_restarts
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#honeyguide.runtime.context.RuntimeSettings.max_run_restarts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        max_run_restarts
       
     </span>
   </a>
@@ -4155,6 +4226,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#honeyguide.runtime.context.RuntimeSettings.max_run_restarts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        max_run_restarts
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#honeyguide.runtime.context.RuntimeSettings.pin_models" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5020,6 +5102,7 @@ the input was written outside the tenant (a web form, an inbound email).</p>
     <div class="doc doc-contents ">
 
         <p>Cancel a run. A run that is executing stops at its next call.</p>
+<p>A run whose worker died is cancelled at once, without waiting for another worker.</p>
 
 
     </div>
@@ -5052,7 +5135,8 @@ the input was written outside the tenant (a web form, an inbound email).</p>
 <p>The run continues from its last checkpoint. Calls that completed in the failed
 superstep are not repeated; the call that failed is. Pass
 <code>discard_in_flight=True</code> to forget the failed superstep's journal entries and
-execute it from scratch (needed after a determinism error).</p>
+execute it from scratch (needed after a determinism error). The signals that the
+superstep had received are then there for it to receive again.</p>
 
 
     </div>
@@ -5131,7 +5215,8 @@ own retention.</p>
         <p>Move a queued or parked run to another version of its workflow.</p>
 <p><code>transform</code> converts the checkpointed state to the new state model and
 <code>node_map</code> renames pending nodes. Work of the superstep in flight is discarded
-and executed again under the new version.</p>
+and executed again under the new version, and the signals it had received are there
+for it to receive again.</p>
 
 
     </div>
@@ -5188,6 +5273,8 @@ not due yet; call <code>drive</code> again once that has happened.</p>
     <div class="doc doc-contents ">
 
         <p>Start a run and execute it in this process. Takes the same options as <code>start()</code>.</p>
+<p>The run belongs to this process from the start, so that a worker on the same
+database does not take it first.</p>
 
 
     </div>
@@ -5332,6 +5419,8 @@ the runs get <code>default_scope()</code>.</p>
 
         <p>Create or replace a schedule: run <code>workflow</code> every <code>every</code> seconds or on a cron expression (UTC).</p>
 <p>The runs get the schedule's scope, which is <code>default_scope()</code> when none is given.</p>
+<p>An application can call this each time it starts. A schedule that is there already
+with the same timing keeps its next fire time, unless <code>start_at</code> names another.</p>
 
 
     </div>
@@ -5358,7 +5447,9 @@ the runs get <code>default_scope()</code>.</p>
         <p>Start a run for every schedule that is due. Workers call this periodically.</p>
 <p>Several workers may call it at the same time: each fire time is taken by exactly
 one of them. A schedule that was due several times while no worker was running
-fires once, not once per missed time.</p>
+fires once, not once per missed time. A schedule whose run cannot be started, for
+example because its input no longer fits the workflow, is logged and does not hold
+up the others.</p>
 
 
     </div>
@@ -5567,6 +5658,39 @@ routing policy (120 seconds times 3 by default). <code>None</code> sets no limit
 
         <p>How many times one call may be found in flight after a worker death before the
 call is failed for good. This stops a call that kills its worker from looping forever.</p>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="honeyguide.runtime.context.RuntimeSettings.max_run_restarts" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">max_run_restarts</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-class-attribute"><code>class-attribute</code></small>
+      <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
+  </span>
+
+<a href="#honeyguide.runtime.context.RuntimeSettings.max_run_restarts" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">max_run_restarts</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="mi">5</span><span class="p">,</span> <span class="n">ge</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>How many workers in a row may die with a run, with nothing of it finished in between,
+before the run fails. This stops a node whose own code kills its worker, by using up the
+memory for example, or keeps it from renewing its lease. A call in flight has the limit
+above instead.</p>
+<p>Nobody can tell which of the runs at work in a dead worker was to blame. From the second
+time on, a worker therefore lets the run wait before it tries it again, longer each time,
+and gives it its last try with hardly any others like it beside it. With a limit below 3
+there is no such try, and a run that was only at work beside the one to blame soon fails
+as well.</p>
 
     </div>
 

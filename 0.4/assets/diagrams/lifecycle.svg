@@ -1,0 +1,63 @@
+<svg class="hg-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 352" width="800" height="352" role="img" aria-labelledby="hg-lifecycle-title hg-lifecycle-desc">
+<title id="hg-lifecycle-title">The states of a run</title>
+<desc id="hg-lifecycle-desc">A run starts as queued. A worker claims it and it is running. A running run that has to wait for a timer, a signal or an approval becomes waiting and holds no worker, and it runs again when the wait is over. A worker that shuts down gives its runs back to the queue. A run ends as completed, stopped, escalated, failed or cancelled.</desc>
+<style>.hg-svg { max-width: 100%; height: auto; font-family: var(--md-text-font-family, system-ui, sans-serif); }
+.hg-box { fill: var(--md-code-bg-color, #f5f5f5); stroke: var(--md-default-fg-color--lighter, #9e9e9e);
+  stroke-width: 1.25; }
+.hg-box--accent { fill: var(--md-primary-fg-color, #ffc107); fill-opacity: 0.22;
+  stroke: var(--md-accent-fg-color, #ff6e40); stroke-width: 2; }
+.hg-box--outside { fill: none; stroke: var(--md-default-fg-color--light, #616161); stroke-dasharray: 5 4; }
+.hg-box--group { fill: none; stroke: var(--md-default-fg-color--lighter, #9e9e9e); stroke-dasharray: 2 4; }
+.hg-title { font-size: 14px; font-weight: 700; fill: var(--md-default-fg-color, #212121); }
+.hg-line { font-size: 12px; fill: var(--md-default-fg-color--light, #616161); }
+.hg-edge { font-size: 11.5px; fill: var(--md-default-fg-color--light, #616161); paint-order: stroke;
+  stroke: var(--md-default-bg-color, #ffffff); stroke-width: 5px; stroke-linejoin: round; }
+.hg-arrow { fill: none; stroke: var(--md-default-fg-color--light, #616161); stroke-width: 1.5; }
+.hg-arrow--dashed { stroke-dasharray: 5 4; }
+.hg-head { fill: var(--md-default-fg-color--light, #616161); }</style>
+<defs>
+<marker id="hg-lifecycle-head" viewBox="0 0 7 7" refX="7" refY="3.5" markerWidth="7" markerHeight="7" orient="auto"><path class="hg-head" d="M0,0 L7,3.5 L0,7 z"/></marker>
+<marker id="hg-lifecycle-tail" viewBox="0 0 7 7" refX="0" refY="3.5" markerWidth="7" markerHeight="7" orient="auto"><path class="hg-head" d="M7,0 L0,3.5 L7,7 z"/></marker>
+</defs>
+<path class="hg-arrow" d="M87,74 L87,150" marker-end="url(#hg-lifecycle-head)"/>
+<path class="hg-arrow" d="M162,164 L300,164" marker-end="url(#hg-lifecycle-head)"/>
+<path class="hg-arrow" d="M300,188 L162,188" marker-end="url(#hg-lifecycle-head)"/>
+<path class="hg-arrow" d="M345,202 L345,284" marker-end="url(#hg-lifecycle-head)"/>
+<path class="hg-arrow" d="M425,284 L425,202" marker-end="url(#hg-lifecycle-head)"/>
+<path class="hg-arrow" d="M470,160 L539,160 L539,36 L608,36" marker-end="url(#hg-lifecycle-head)"/>
+<path class="hg-arrow" d="M470,168 L539,168 L539,106 L608,106" marker-end="url(#hg-lifecycle-head)"/>
+<path class="hg-arrow" d="M470,176 L608,176" marker-end="url(#hg-lifecycle-head)"/>
+<path class="hg-arrow" d="M470,184 L539,184 L539,246 L608,246" marker-end="url(#hg-lifecycle-head)"/>
+<path class="hg-arrow" d="M470,192 L539,192 L539,316 L608,316" marker-end="url(#hg-lifecycle-head)"/>
+<rect class="hg-box hg-box--outside" x="12" y="22" width="150" height="52" rx="8"/>
+<text class="hg-title" x="87" y="44.5" text-anchor="middle">Your application</text>
+<text class="hg-line" x="87" y="61.5" text-anchor="middle">starts a run</text>
+<rect class="hg-box hg-box--plain" x="12" y="150" width="150" height="52" rx="8"/>
+<text class="hg-title" x="87" y="172.5" text-anchor="middle">queued</text>
+<text class="hg-line" x="87" y="189.5" text-anchor="middle">ready for a worker</text>
+<rect class="hg-box hg-box--accent" x="300" y="150" width="170" height="52" rx="8"/>
+<text class="hg-title" x="385" y="172.5" text-anchor="middle">running</text>
+<text class="hg-line" x="385" y="189.5" text-anchor="middle">leased by a worker</text>
+<rect class="hg-box hg-box--plain" x="300" y="284" width="170" height="52" rx="8"/>
+<text class="hg-title" x="385" y="306.5" text-anchor="middle">waiting</text>
+<text class="hg-line" x="385" y="323.5" text-anchor="middle">no worker is held</text>
+<rect class="hg-box hg-box--plain" x="608" y="12" width="180" height="48" rx="8"/>
+<text class="hg-title" x="698" y="32.5" text-anchor="middle">completed</text>
+<text class="hg-line" x="698" y="49.5" text-anchor="middle">the graph reached its end</text>
+<rect class="hg-box hg-box--plain" x="608" y="82" width="180" height="48" rx="8"/>
+<text class="hg-title" x="698" y="102.5" text-anchor="middle">stopped</text>
+<text class="hg-line" x="698" y="119.5" text-anchor="middle">ended early: a budget, Stop</text>
+<rect class="hg-box hg-box--plain" x="608" y="152" width="180" height="48" rx="8"/>
+<text class="hg-title" x="698" y="172.5" text-anchor="middle">escalated</text>
+<text class="hg-line" x="698" y="189.5" text-anchor="middle">handed to a person</text>
+<rect class="hg-box hg-box--plain" x="608" y="222" width="180" height="48" rx="8"/>
+<text class="hg-title" x="698" y="242.5" text-anchor="middle">failed</text>
+<text class="hg-line" x="698" y="259.5" text-anchor="middle">a node raised an error</text>
+<rect class="hg-box hg-box--plain" x="608" y="292" width="180" height="48" rx="8"/>
+<text class="hg-title" x="698" y="312.5" text-anchor="middle">cancelled</text>
+<text class="hg-line" x="698" y="329.5" text-anchor="middle">a caller cancelled it</text>
+<text class="hg-edge" x="231" y="156" text-anchor="middle">a worker claims it</text>
+<text class="hg-edge" x="231" y="204" text-anchor="middle">the worker shuts down</text>
+<text class="hg-edge" x="271" y="247" text-anchor="middle">timer, signal, approval</text>
+<text class="hg-edge" x="481" y="247" text-anchor="middle">due, or signalled</text>
+</svg>

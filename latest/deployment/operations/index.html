@@ -10,7 +10,7 @@
       
       
       
-        <link rel="canonical" href="https://agncrow.github.io/honeyguide/0.3/deployment/operations/">
+        <link rel="canonical" href="https://agncrow.github.io/honeyguide/0.4/deployment/operations/">
       
       
         <link rel="prev" href="../configuration/">
@@ -1015,6 +1015,8 @@
       
         
       
+        
+      
     
     
     
@@ -1159,6 +1161,34 @@
     
   
     MCP servers and clients
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/langgraph/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    LangGraph and LangChain
   
 
     
@@ -1722,6 +1752,8 @@
       
         
       
+        
+      
     
     
     
@@ -1959,6 +1991,34 @@
     
   
     MCP
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/langgraph/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    LangGraph
   
 
     
@@ -3340,6 +3400,11 @@ walks through each.</p>
 <td>Runs are taken over although their worker is alive</td>
 <td>The worker blocked its event loop for longer than the lease, so it could not renew it.</td>
 <td>Move slow synchronous code to a thread, or raise <code>lease_seconds</code>.</td>
+</tr>
+<tr>
+<td>Runs fail with <code>WorkerCrashLoop</code></td>
+<td>Five workers in a row stopped while they executed the run or one of its calls. The process ran out of memory, or the code ended it or blocked the event loop.</td>
+<td>Look at how the workers ended at those times, and at the node that the error names. If the workers died of something else, such as a node of the cluster that went away, <code>honeyguide runs retry</code> puts the run back.</td>
 </tr>
 <tr>
 <td>Memory does not use vector search</td>
