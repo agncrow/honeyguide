@@ -1,19 +1,19 @@
 # Status
 
-This page describes Honeyguide 0.3.0, an early release: what is in it, what is not,
+This page describes Honeyguide 0.4.0, an early release: what is in it, what is not,
 and the limits to know before you build on it. The rest of the documentation describes
 only what is listed here as available.
 
 ## Capabilities at a glance
 
-All five areas are in 0.3.0, in these packages: orchestration and durable execution in
+All five areas are in 0.4.0, in these packages: orchestration and durable execution in
 `honeyguide-core` and `honeyguide-runtime`, safe actions in `honeyguide-actions`,
 memory and retrieval in `honeyguide-context`, model routing in `honeyguide-routing`, and
 evaluation and trace debugging in `honeyguide-evals`. The HTTP API, webhooks, the
 approvals page and the governed MCP proxy are in `honeyguide.server`, part of the
 `honeyguide` package.
 
-| Area | Capability | In 0.3.0 | Tested against |
+| Area | Capability | In 0.4.0 | Tested against |
 |---|---|---|---|
 | Workflows | Graphs, typed state, steps, parallel branches, subgraphs | Yes | SQLite and Postgres |
 | Workflows | Plain functions as nodes and steps | Yes | SQLite and Postgres, with crashes and time limits |
@@ -27,6 +27,7 @@ approvals page and the governed MCP proxy are in `honeyguide.server`, part of th
 | Agents | Tools from MCP servers, with the write tools as actions | Yes | MCP servers in process and as subprocesses over stdio |
 | Agents | A governed MCP proxy for any MCP client | Yes | The MCP SDK's client, in process, over streamable HTTP and over stdio |
 | Agents | Workflows as tools of the MCP proxy | Yes | The MCP SDK's client, in process, over streamable HTTP and over stdio |
+| Agents | The tools of a LangGraph or LangChain agent, and plain functions, behind the action plane | Yes | LangChain's `create_agent` on LangGraph with a scripted chat model, with crashes, on SQLite and Postgres |
 | Agents | Answer checks that send a failed answer back to the model | Yes | Scripted models, with crashes |
 | Agents | Hooks around model calls, and redaction of personal data | Yes | Scripted models, with crashes and retries |
 | Safe actions | Actions, policy, approval, guards, a ledger | Yes | The simulated CRM, with injected failures and crashes on both sides of a write |
@@ -125,6 +126,11 @@ call, and comparing two traces.
 actions. The governed MCP proxy serves the tools of MCP servers to any MCP client, over
 stdio or streamable HTTP: reads pass through, writes are decided by policy, approved by a
 person when policy asks, and sent once even when the client sends them again.
+
+**Tools of other frameworks.** `SafeActions` puts plain functions and LangChain tools
+behind the action plane, for an agent on LangGraph, LangChain or no framework at all. A
+LangGraph graph can pause while a call waits for a person, and the same tool call run
+again after an interrupt or a crash gets its first answer.
 
 **Actions.** Typed actions with a field allowlist, a risk class and business rules,
 proposed from a node, from an agent or from code outside a workflow. Every proposal is
@@ -236,7 +242,9 @@ walks through it.
 data depend on: actions, handoffs, workflow state, the trace and the evaluation records.
 Each has example files that the tests check against the code.
 
-## On `main`, for the next release
+## New in 0.4.0
+
+These came in 0.4.0, on 26 December 2026.
 
 **Safe tools for the agent you have.** `SafeActions` puts plain Python functions and
 LangChain tools behind the action plane, for an agent that runs on LangGraph, LangChain or
@@ -326,9 +334,9 @@ There is no web screen for either.
 
 **Adapters for other agent frameworks.** Safe actions and evaluation can be called
 from code outside a Honeyguide workflow, and an agent that calls tools over MCP can go
-through the governed proxy. On `main`, for the next release, `SafeActions` puts LangChain
-and LangGraph tools behind the action plane. Ready-made drop-ins for Pydantic AI and the
-OpenAI Agents SDK are planned and are not in this release.
+through the governed proxy, and `SafeActions` puts LangChain and LangGraph tools behind
+the action plane. Ready-made drop-ins for Pydantic AI and the OpenAI Agents SDK are
+planned and are not in this release.
 
 **Other stores for the journal.** The journal lives in Postgres or SQLite. There is no
 backend on another durable execution engine such as Temporal or DBOS.
@@ -348,7 +356,7 @@ The worker does not prune on its own, so run the command from a scheduler.
 
 ## Known limits
 
-0.3.0 is an early release. Its tests check correctness on SQLite and Postgres, with killed
+0.4.0 is an early release. Its tests check correctness on SQLite and Postgres, with killed
 workers, injected failures and planted instructions. It has been load-tested on one
 machine, as [Load tests](deployment/load-tests.md) describes, and it has not run in
 production yet. Each guide ends with the limits of its area. The ones that matter most:

@@ -11,11 +11,6 @@ It needs LangChain: `pip install "honeyguide[langchain]"`. `create_agent` comes 
 `langchain` package and interrupts from `langgraph`; install them too if your project does
 not have them yet.
 
-!!! note "New on main"
-
-    `SafeActions` and the LangChain drop-in are on the `main` branch and come with the next
-    release. Until then, run them from a clone of the repository.
-
 The examples on this page are files in `examples/langgraph`. Their output is recorded and
 checked by the test suite. Their model is scripted, so they run offline; any LangChain chat
 model can take its place.

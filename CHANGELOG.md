@@ -4,13 +4,16 @@ All notable changes to Honeyguide are recorded here. The project follows
 [semantic versioning](https://semver.org/); before 1.0, minor versions may change public
 interfaces.
 
-## Unreleased
+## 0.4.0 - 2026-12-26
 
-Fixes from a review of the whole code base, package by package, and from testing it harder
-than before: worker processes killed, frozen and cut off from the database at random moments,
-the HTTP service stopped the way systemd and Docker stop it, hundreds of thousands of odd
-requests, and the test suite run with the oldest supported versions of every dependency and
-on Python 3.14. Each fix has a test that fails without it.
+Safe tools for the agent you have: `SafeActions` puts plain functions and LangChain tools
+behind the action plane, so an agent on LangGraph, LangChain or no framework at all gets
+policy, approval of the exact call, calls made once and the ledger. And fixes from a review
+of the whole code base, package by package, and from testing it harder than before: worker
+processes killed, frozen and cut off from the database at random moments, the HTTP service
+stopped the way systemd and Docker stop it, hundreds of thousands of odd requests, and the
+test suite run with the oldest supported versions of every dependency and on Python 3.14.
+Each fix has a test that fails without it.
 
 Run `honeyguide db migrate` after upgrading. On Postgres it adds a column to the memory
 tables. `await memory.reindex(scope=scope)`, once for each tenant, then makes the email

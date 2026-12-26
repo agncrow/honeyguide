@@ -8,9 +8,8 @@ on either. Its graph API will look familiar to someone who knows LangGraph.
 Safe actions and evaluation can also be called from code outside a Honeyguide
 workflow, so an agent written with another framework can send its writes through the
 action plane. `SafeActions` does it for the tools of a LangGraph or LangChain agent, as
-[Use with LangGraph and LangChain](../guides/langgraph.md) shows; it is on `main` and comes
-with the next release. Ready-made drop-ins for Pydantic AI and the OpenAI Agents SDK are
-planned.
+[Use with LangGraph and LangChain](../guides/langgraph.md) shows. Ready-made drop-ins for
+Pydantic AI and the OpenAI Agents SDK are planned.
 
 ## Where does Honeyguide sit?
 
@@ -25,7 +24,7 @@ record. All of it runs in your processes on your database.
 It is a first release. Its tests check correctness on SQLite and Postgres, with killed
 workers, injected failures and planted instructions. It has been load-tested on one
 machine, as [Load tests](../deployment/load-tests.md) describes, and it has not run in
-production yet. The [status page](../status.md) lists what is in 0.3.0,
+production yet. The [status page](../status.md) lists what is in 0.4.0,
 what is not, and the known limits, and the [roadmap](roadmap.md) what comes next.
 
 ## Is there a server to run?

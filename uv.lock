@@ -868,7 +868,7 @@ wheels = [
 
 [[package]]
 name = "honeyguide"
-version = "0.3.0"
+version = "0.4.0"
 source = { editable = "packages/honeyguide" }
 dependencies = [
     { name = "click" },
@@ -935,7 +935,7 @@ provides-extras = ["postgres", "cedar", "anthropic", "bedrock", "vertex", "mcp",
 
 [[package]]
 name = "honeyguide-actions"
-version = "0.3.0"
+version = "0.4.0"
 source = { editable = "packages/honeyguide-actions" }
 dependencies = [
     { name = "honeyguide-core" },
@@ -969,7 +969,7 @@ provides-extras = ["postgres", "cedar", "mcp", "langchain"]
 
 [[package]]
 name = "honeyguide-context"
-version = "0.3.0"
+version = "0.4.0"
 source = { editable = "packages/honeyguide-context" }
 dependencies = [
     { name = "honeyguide-core" },
@@ -989,7 +989,7 @@ provides-extras = ["postgres"]
 
 [[package]]
 name = "honeyguide-core"
-version = "0.3.0"
+version = "0.4.0"
 source = { editable = "packages/honeyguide-core" }
 dependencies = [
     { name = "pydantic" },
@@ -1009,7 +1009,7 @@ provides-extras = ["postgres"]
 
 [[package]]
 name = "honeyguide-evals"
-version = "0.3.0"
+version = "0.4.0"
 source = { editable = "packages/honeyguide-evals" }
 dependencies = [
     { name = "honeyguide-core" },
@@ -1044,7 +1044,7 @@ requires-dist = [{ name = "honeyguide", editable = "packages/honeyguide" }]
 
 [[package]]
 name = "honeyguide-routing"
-version = "0.3.0"
+version = "0.4.0"
 source = { editable = "packages/honeyguide-routing" }
 dependencies = [
     { name = "honeyguide-core" },
@@ -1082,7 +1082,7 @@ provides-extras = ["postgres", "anthropic", "bedrock", "vertex", "yaml"]
 
 [[package]]
 name = "honeyguide-runtime"
-version = "0.3.0"
+version = "0.4.0"
 source = { editable = "packages/honeyguide-runtime" }
 dependencies = [
     { name = "honeyguide-core" },
@@ -1102,7 +1102,7 @@ provides-extras = ["postgres"]
 
 [[package]]
 name = "honeyguide-workspace"
-version = "0.3.0"
+version = "0.4.0"
 source = { virtual = "." }
 
 [package.dev-dependencies]

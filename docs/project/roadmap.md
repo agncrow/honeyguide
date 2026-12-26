@@ -29,7 +29,7 @@ Planned for the coming releases. The status page lists both as not available yet
 
 **Adapters for other agent frameworks.** Safe actions and evaluation can be called from
 code outside a Honeyguide workflow today, and an agent on any framework that speaks MCP
-can send its tool calls through the [governed proxy](../guides/mcp.md). On `main`,
+can send its tool calls through the [governed proxy](../guides/mcp.md). Since 0.4.0,
 `SafeActions` puts the tools of a LangGraph or LangChain agent behind the action plane
 ([Use with LangGraph and LangChain](../guides/langgraph.md)). Drop-ins for Pydantic AI and
 the OpenAI Agents SDK would do the same for their tools, and send their runs into an eval
@@ -61,9 +61,10 @@ it for.
 
 ## Done recently
 
-- **On `main`, for the next release**: fixes from a review of the whole code base and from
-  stress tests with killed workers and cut connections. The
-  [status page](../status.md#on-main-for-the-next-release) names the most important ones.
+- **0.4.0** (26 December 2026): `SafeActions` puts the tools of the agent you have behind
+  the action plane, with a drop-in for [LangChain and LangGraph](../guides/langgraph.md)
+  tools, and fixes from a review of the whole code base and from stress tests with killed
+  workers and cut connections. The [status page](../status.md#new-in-040) lists them.
 - **0.3.0** (20 December 2026): nodes and steps as
   [plain functions](../guides/workflows.md#plain-functions), project templates with
   `honeyguide new`, answer checks for agents, hooks around model calls that keep personal

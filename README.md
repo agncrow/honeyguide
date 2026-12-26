@@ -17,7 +17,7 @@ systems. Put the tools of the agent you have behind it, in LangGraph or in plain
 or build the whole agent on it: durable workflows, safe actions, memory, evaluation and
 model routing, on one journal.
 
-Version 0.3.0 is an early release. The
+Version 0.4.0 is an early release. The
 [status page](https://agncrow.github.io/honeyguide/status/) says what is available, what
 is not, and the known limits.
 
@@ -57,9 +57,6 @@ Honeyguide needs Python 3.11 or newer. Extras add LangChain and LangGraph tools
 shows how to run the examples from a clone.
 
 ## Put a tool behind Honeyguide
-
-`SafeActions` is new on `main` and comes with the next release; until then, try it from a
-clone, as [Try it](#try-it) shows.
 
 Wrap the function that changes things. Each call becomes an action: policy decides
 whether a person has to approve it, the person approves that exact call, the call is
