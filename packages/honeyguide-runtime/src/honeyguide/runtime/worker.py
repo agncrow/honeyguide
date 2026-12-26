@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING, Any
 from honeyguide.core.ids import new_id
 
 from .context import RunControl
-from .engine import RunOutcome
+from .engine import RunOutcome, Suspects
 from .store import Lease
 
 if TYPE_CHECKING:
@@ -87,6 +87,7 @@ class Worker:
         self._expired_due = float("-inf")
         self._more_expired = False
         self._active: dict[str, _Active] = {}
+        self._suspects = Suspects()
         self._stop = asyncio.Event()
         self.executed = 0
         """Number of run executions this worker has finished."""
@@ -192,7 +193,9 @@ class Worker:
 
     async def _execute(self, lease: Lease, control: RunControl) -> RunOutcome:
         try:
-            outcome = await self.runtime.engine.execute(lease, control=control, worker=self.owner)
+            outcome = await self.runtime.engine.execute(
+                lease, control=control, worker=self.owner, suspects=self._suspects
+            )
         except asyncio.CancelledError:
             # The heartbeat stops a run whose lease is gone, and shutdown stops the runs that
             # are still active. Hand the run back in case this worker still holds it, so it

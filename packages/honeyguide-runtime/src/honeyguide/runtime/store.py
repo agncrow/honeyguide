@@ -76,6 +76,8 @@ class Lease:
     run_id: str
     owner: str
     token: int
+    taken_over: bool = False
+    """Whether the run was at work somewhere else, and the lease there had run out."""
 
 
 @dataclass(frozen=True)
@@ -588,7 +590,7 @@ class RunStore:
         # counted, once each: without limits a look at the queue reads no running run.
         select = f"""
             WITH cand AS (
-                SELECT r.run_id, r.tenant_id, r.priority, r.created_at,
+                SELECT r.run_id, r.status, r.tenant_id, r.priority, r.created_at,
                        ROW_NUMBER() OVER (
                            PARTITION BY r.tenant_id
                            ORDER BY r.priority DESC, COALESCE(r.wake_at, 0), r.created_at, r.run_id
@@ -611,12 +613,25 @@ class RunStore:
                           AND x.lease_expires_at >= :now) AS c
                 FROM capped
             )
-            SELECT cand.run_id FROM cand
+            SELECT cand.run_id, cand.status FROM cand
             LEFT JOIN running ON running.tenant_id = cand.tenant_id
             WHERE cand.rn + COALESCE(running.c, 0) <= cand.cap
             ORDER BY (cand.rn / cand.weight), cand.priority DESC, cand.created_at, cand.run_id
             LIMIT :limit
         """  # noqa: S608
+        return await self._claim_selected(owner, select, params, lease_seconds, now)
+
+    async def claim_run(self, run_id: str, owner: str, *, lease_seconds: float) -> Lease | None:
+        """Claim one specific run if it is runnable. Used to drive a run in-process."""
+        now = self.clock.now()
+        select = f"SELECT r.run_id, r.status FROM hg_runs r WHERE r.run_id = :run_id AND {_RUNNABLE}"  # noqa: S608
+        leases = await self._claim_selected(owner, select, {"run_id": run_id, "now": now}, lease_seconds, now)
+        return leases[0] if leases else None
+
+    async def _claim_selected(
+        self, owner: str, select: str, params: dict[str, Any], lease_seconds: float, now: float
+    ) -> list[Lease]:
+        """Claim the runs that ``select`` names, with the status they have, if they can still be claimed."""
         if self.db.dialect == "postgres":
             # No transaction: under READ COMMITTED each statement sees its own snapshot anyway,
             # and the update checks again that every candidate is runnable and skips the rows
@@ -649,27 +664,16 @@ class RunStore:
         )
         order = {row["run_id"]: index for index, row in enumerate(candidates)}
         claimed.sort(key=lambda row: order.get(row["run_id"], 0))
-        return [Lease(run_id=row["run_id"], owner=owner, token=int(row["lease_token"])) for row in claimed]
-
-    async def claim_run(self, run_id: str, owner: str, *, lease_seconds: float) -> Lease | None:
-        """Claim one specific run if it is runnable. Used to drive a run in-process."""
-        now = self.clock.now()
-        rows = await self.db.fetch_all(
-            f"""
-            UPDATE hg_runs
-            SET status = 'running', lease_owner = :owner, lease_token = lease_token + 1,
-                lease_expires_at = :expires, attempts = attempts + 1, signal_pending = 0,
-                started_at = COALESCE(started_at, :now), updated_at = :now
-            WHERE run_id IN (
-                SELECT r.run_id FROM hg_runs r WHERE r.run_id = :run_id AND {_RUNNABLE} {{SKIP_LOCKED}}
+        died = {row["run_id"] for row in candidates if row["status"] == RunStatus.RUNNING.value}
+        return [
+            Lease(
+                run_id=row["run_id"],
+                owner=owner,
+                token=int(row["lease_token"]),
+                taken_over=row["run_id"] in died,
             )
-            RETURNING run_id, lease_token
-            """,  # noqa: S608
-            {"run_id": run_id, "owner": owner, "expires": now + lease_seconds, "now": now},
-        )
-        if not rows:
-            return None
-        return Lease(run_id=run_id, owner=owner, token=int(rows[0]["lease_token"]))
+            for row in claimed
+        ]
 
     async def heartbeat(
         self, owner: str, *, lease_seconds: float, run_ids: Collection[str] | None = None
@@ -1005,7 +1009,11 @@ class RunStore:
             )
 
     async def release(self, lease: Lease, *, delay: float = 0.0) -> None:
-        """Give a run back to the queue without finishing it (shutdown, or version not available here)."""
+        """Give a run back to the queue without finishing it, to be claimed again after ``delay`` seconds.
+
+        At a shutdown, for a version that is not available here, or before a new try of a run
+        whose workers keep dying.
+        """
         await self.db.execute(
             """
             UPDATE hg_runs

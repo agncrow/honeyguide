@@ -111,6 +111,17 @@ class RuntimeSettings(BaseModel):
     max_call_restarts: int = Field(default=5, ge=1)
     """How many times one call may be found in flight after a worker death before the
     call is failed for good. This stops a call that kills its worker from looping forever."""
+    max_run_restarts: int = Field(default=5, ge=1)
+    """How many workers in a row may die with a run, with nothing of it finished in between,
+    before the run fails. This stops a node whose own code kills its worker, by using up the
+    memory for example, or keeps it from renewing its lease. A call in flight has the limit
+    above instead.
+
+    Nobody can tell which of the runs at work in a dead worker was to blame. From the second
+    time on, a worker therefore lets the run wait before it tries it again, longer each time,
+    and gives it its last try with hardly any others like it beside it. With a limit below 3
+    there is no such try, and a run that was only at work beside the one to blame soon fails
+    as well."""
     pin_models: bool = True
     """Keep each task type on the model the run first used for it, across resumes."""
     journal_inputs: bool = True
@@ -170,6 +181,15 @@ class ParkRequest(BaseException):
 
 _WAITING_KINDS = frozenset({CallKind.TIMER.value, CallKind.SIGNAL.value, CallKind.ACTION.value})
 _STARTED_KEYS = frozenset({"call", "kind", "name", "input_hash", "input", "attempt", "resumed", "replayed"})
+_BEGINNINGS = frozenset(
+    {EventType.RUN_STARTED.value, EventType.SUPERSTEP_STARTED.value, EventType.NODE_STARTED.value}
+)
+"""Events that every execution of a superstep writes again, however far the last one got."""
+
+
+def _is_progress(kind: str, payload: Mapping[str, Any]) -> bool:
+    """Whether an event says that the run got further than any execution before."""
+    return kind not in _BEGINNINGS and not (kind == EventType.CALL_STARTED and payload.get("resumed"))
 
 
 @dataclass
@@ -251,6 +271,12 @@ class Memo:
 
     def __init__(self) -> None:
         self.visits: dict[str, VisitMemo] = {}
+        self.takeovers = 0
+        """How many workers in a row had died with the run at the last start in the journal,
+        with nothing of the run finished in between."""
+        self.last_attempt = 0
+        """The number of the last start in the journal, or 0 when the run was only sent back to
+        the queue then, to wait."""
 
     def visit(self, visit_id: str) -> VisitMemo:
         memo = self.visits.get(visit_id)
@@ -261,12 +287,26 @@ class Memo:
     def __bool__(self) -> bool:
         return bool(self.visits)
 
+    def calls_in_flight(self) -> list[MemoCall]:
+        """The calls that were in flight when the last execution ended, without those that wait."""
+        return [
+            call
+            for visit in self.visits.values()
+            for call in visit.calls.values()
+            if call.status == "started" and call.open and call.kind not in _WAITING_KINDS
+        ]
+
     @classmethod
     def build(cls, events: Sequence[JournalEvent]) -> Memo:
         memo = cls()
         for event in events:
             kind = event.type
             payload = event.payload
+            if kind == EventType.RUN_STARTED:
+                memo.takeovers = int(payload.get("takeovers", memo.takeovers))
+                memo.last_attempt = 0 if payload.get("delay") else int(payload.get("attempt", 0))
+            elif _is_progress(kind, payload):
+                memo.takeovers = 0
             if kind == EventType.RUN_RETRIED:
                 if payload.get("discard_in_flight"):
                     memo.visits.clear()
@@ -372,6 +412,8 @@ class RunEnv:
         """The database error that ended this execution. What a call did may be missing from
         the journal, so nothing more is run or written here: whoever executes the run hands it
         back, and the run goes on from its journal once the database answers again."""
+        self.on_progress: Callable[[], None] | None = None
+        """Called when an event is written that says that the run got further."""
         self._pin_lock = asyncio.Lock()
         self._deferred: list[NewEvent] = []
         self.write_order = asyncio.Lock()
@@ -400,14 +442,18 @@ class RunEnv:
         event = NewEvent(name, visit, payload)
         with self.noting_outages():
             if not self._deferred and not self.write_order.locked():
-                return await self.store.append(self.lease, event)
-            async with self.write_order:
-                deferred = self.take_deferred()
-                try:
-                    return (await self.store.append_many(self.lease, [*deferred, event]))[-1]
-                except Exception:
-                    self._put_back(deferred)
-                    raise
+                written = await self.store.append(self.lease, event)
+            else:
+                async with self.write_order:
+                    deferred = self.take_deferred()
+                    try:
+                        written = (await self.store.append_many(self.lease, [*deferred, event]))[-1]
+                    except Exception:
+                        self._put_back(deferred)
+                        raise
+        if self.on_progress is not None and _is_progress(name, payload):
+            self.on_progress()
+        return written
 
     @contextlib.contextmanager
     def noting_outages(self, *, connections: bool = True) -> Iterator[None]:

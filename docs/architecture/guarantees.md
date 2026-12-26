@@ -26,6 +26,7 @@ on Python 3.11 and 3.13. Some of them kill real worker processes.
 | A signal sent before the run waits for it is kept, and one with the same `dedupe_key` is delivered once. | Always. | `test_waits.py` |
 | A node whose code changed under a run in flight is detected. The runtime raises `NonDeterminismError` and names the call. It does not guess. | The changed code makes other calls, or calls in another order. | `test_durability.py`, `test_versioning.py` |
 | A call that kills its worker every time is failed for good. | After `max_call_restarts`, five by default. | `test_durability.py` |
+| A run that kills its worker every time, or keeps it from renewing its lease, fails. | After `max_run_restarts` workers in a row, five by default, with nothing of the run finished in between. | `test_crash_loops.py`, `test_crash_loops_in_processes.py` |
 | The journal is never changed after it is written. | A database trigger refuses updates, on Postgres and on SQLite. | `test_durability.py` |
 
 ## Ownership, commits and execution
