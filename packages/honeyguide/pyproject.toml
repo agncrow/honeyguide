@@ -52,8 +52,9 @@ anthropic = ["honeyguide-routing[anthropic]==0.3.0"]
 bedrock = ["honeyguide-routing[bedrock]==0.3.0"]
 vertex = ["honeyguide-routing[vertex]==0.3.0"]
 mcp = ["honeyguide-actions[mcp]==0.3.0"]
+langchain = ["honeyguide-actions[langchain]==0.3.0"]
 server = ["uvicorn>=0.32"]
-all = ["honeyguide[postgres,cedar,anthropic,mcp,server]"]
+all = ["honeyguide[postgres,cedar,anthropic,mcp,langchain,server]"]
 
 [project.scripts]
 honeyguide = "honeyguide.cli.main:main"

@@ -289,6 +289,10 @@ class ActionRegistry:
             raise ConfigurationError(f"action {spec.name!r} is already registered")
         self._specs[spec.name] = spec
 
+    def remove(self, name: str) -> ActionSpec | None:
+        """Take an action out of the registry and return it, or ``None`` if there is none."""
+        return self._specs.pop(name, None)
+
     def include(self, other: ActionRegistry) -> None:
         """Add every action of another registry, for example one a library ships."""
         for spec in other:

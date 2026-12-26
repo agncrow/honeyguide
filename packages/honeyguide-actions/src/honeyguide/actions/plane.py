@@ -398,6 +398,8 @@ class ActionPlane:
         evidence: Sequence[ContextRef] = (),
         mode: Literal["live", "shadow", "eval", "replay"] = "live",
         workflow: str | None = None,
+        node: str | None = None,
+        visit: str | None = None,
     ) -> ActionResult:
         """Propose a write from outside a Honeyguide run.
 
@@ -405,6 +407,9 @@ class ActionPlane:
         example an agent built on another framework. ``idempotency_key`` identifies the
         intent: calling again with the same key continues the same action. Pass the
         ``provenance`` of the data that influenced the proposal so that policy can use it.
+        ``workflow``, ``node`` and ``visit`` say where the proposal came from, and the
+        ledger keeps them with the action: for an agent framework, the agent, the tool and
+        the id of the tool call.
         """
         body = params.model_dump(mode="json") if isinstance(params, BaseModel) else dict(params)
         proposal = ActionProposal(
@@ -419,7 +424,7 @@ class ActionPlane:
             proposal,
             scope=scope,
             action_id=stable_id("act", scope.tenant_id, idempotency_key),
-            origin=ActionOrigin(workflow=workflow, mode=mode),
+            origin=ActionOrigin(workflow=workflow, node=node, visit=visit, mode=mode),
         )
 
     async def submit(

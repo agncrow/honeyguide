@@ -4,6 +4,9 @@ An agent proposes a typed action. The :class:`ActionPlane` validates it, preview
 exact field-level diff, asks policy, obtains a person's approval of that diff when policy
 requires one, reserves an idempotent ledger entry, sends a conditional write, reads it
 back and reconciles anything whose outcome is unknown.
+
+:class:`SafeActions` puts the same checks in front of code that does not run on
+Honeyguide: a plain function, or a tool of LangGraph and LangChain agents.
 """
 
 from .approvals import (
@@ -37,6 +40,7 @@ from .policy import (
     default_policy,
 )
 from .registry import ActionRegistry, ActionSpec, Check, Invariant, Write
+from .safe import SafeActions, SafeFunction
 from .salesforce import SalesforceClientCredentials, SalesforceConnector, SalesforceOrg
 from .schema import ACTION_MIGRATIONS
 from .simcrm import DEFAULT_OBJECTS, SIMCRM_MIGRATIONS, Fault, FaultKind, SimulatedCrm, SimWrite
@@ -85,6 +89,8 @@ __all__ = [
     "Rule",
     "RulePolicy",
     "RunSignaller",
+    "SafeActions",
+    "SafeFunction",
     "SalesforceClientCredentials",
     "SalesforceConnector",
     "SalesforceOrg",

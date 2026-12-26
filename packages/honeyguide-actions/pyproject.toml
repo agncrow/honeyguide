@@ -18,6 +18,8 @@ keywords = [
     "policy",
     "guardrails",
     "crm",
+    "langgraph",
+    "langchain",
 ]
 classifiers = [
     "Development Status :: 3 - Alpha",
@@ -43,6 +45,7 @@ dependencies = [
 postgres = ["honeyguide-core[postgres]==0.3.0"]
 cedar = ["cedarpy>=4.8.5"]
 mcp = ["mcp>=2.4,<3"]
+langchain = ["langchain-core>=1.0,<2"]
 
 [project.urls]
 Homepage = "https://agncrow.github.io/honeyguide/"

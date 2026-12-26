@@ -251,6 +251,11 @@ class ActionResult(BaseModel):
         return self.status in (ActionStatus.SUCCEEDED, ActionStatus.NOOP, ActionStatus.SHADOWED)
 
     @property
+    def output(self) -> Any:
+        """What the target answered to a call, as JSON. ``None`` until a call was made, and for record writes."""
+        return self.receipt.output if self.receipt is not None else None
+
+    @property
     def terminal(self) -> bool:
         return self.status.terminal
 
