@@ -81,7 +81,7 @@ Events of the run:
 | Type | Payload |
 |---|---|
 | `run.created` | `workflow`, `workflow_version`, `code_hash`, `input`, `mode`, `tags`, `budget`, `parent_run_id` |
-| `run.started` | `worker`, `attempt`. Written each time a worker takes the run up. |
+| `run.started` | `worker`, `attempt`. Written each time a worker takes the run up. When the worker before it died: `takeovers`, how many in a row have, with nothing of the run finished in between, and `delay`, the seconds that the run then waits in the queue first. |
 | `run.parked` | `wake_at`, `signals`, `reason` |
 | `run.completed` | `result` |
 | `run.failed` | `error` |

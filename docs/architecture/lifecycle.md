@@ -79,8 +79,10 @@ journal where they completed:
 | Between the end of a node and the commit of its cycle | Does not execute the node again. |
 
 A call that kills its worker every time is failed for good after five restarts
-(`max_call_restarts`). [Reliability guarantees](guarantees.md) lists what holds at each point, and
-how it is tested.
+(`max_call_restarts`). A run that takes five workers in a row down with it, with nothing of
+it finished in between, fails too (`max_run_restarts`). From the second one on it goes back
+to the queue for a while before each new attempt. [Reliability guarantees](guarantees.md)
+lists what holds at each point, and how it is tested.
 
 ## The end
 
@@ -91,7 +93,7 @@ A run ends in one of five statuses, each with its event:
 | `completed` | `run.completed` | The graph reached `END`. The result is the final state. |
 | `stopped` | `run.stopped` | A budget or `max_supersteps` was reached, or a node returned `Stop`. |
 | `escalated` | `run.escalated` | A node returned `Escalate`, or an outcome could not be found out and needs an operator. |
-| `failed` | `run.failed` | A node raised an error that was not retried, or whose retries ran out. |
+| `failed` | `run.failed` | A node raised an error that was not retried, or whose retries ran out, or the run took five workers in a row down with it. |
 | `cancelled` | `run.cancelled` | Somebody cancelled the run. |
 
 `runtime.cancel(run_id)` cancels a queued or waiting run at once. A running run stops at

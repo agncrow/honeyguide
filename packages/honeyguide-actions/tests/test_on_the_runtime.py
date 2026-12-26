@@ -121,14 +121,18 @@ def make_stack(
     """A runtime, an action plane and the simulated CRM on one database, wired together."""
 
     async def make(
-        *, model: Any = None, capabilities: ConnectorCapabilities | None = None, **plane_options: Any
+        *,
+        model: Any = None,
+        capabilities: ConnectorCapabilities | None = None,
+        max_run_restarts: int = 5,
+        **plane_options: Any,
     ) -> Stack:
         crm = world if capabilities is None else SimulatedCrm(db, clock=fake_clock, capabilities=capabilities)
         plane = ActionPlane(db, registry=registry, connectors={"crm": crm}, clock=fake_clock, **plane_options)
         runtime = Runtime(
             db,
             clock=fake_clock,
-            settings=RuntimeSettings(on_code_change="allow"),
+            settings=RuntimeSettings(on_code_change="allow", max_run_restarts=max_run_restarts),
             model=model,
             actions=plane,
             connectors={"crm": crm},
@@ -519,6 +523,48 @@ async def test_a_worker_that_keeps_dying_still_writes_once(stack: Stack) -> None
     assert final.status is RunStatus.COMPLETED
     assert final.result is not None and final.result["outcome"] == "succeeded"
     assert len(await stack.crm.writes("tenant-a", "Lead", "L1")) == 1
+
+
+@pytest.mark.crash
+async def test_a_write_that_keeps_killing_its_worker_runs_out_of_attempts(make_stack: StackFactory) -> None:
+    """A write has its own limit, and the node hears of it. The limit of the run is not reached."""
+    stack = await make_stack(max_run_restarts=2)
+    record = await stack.runtime.start("rate", {"lead_id": "L1"}, scope=A)
+
+    for _ in range(stack.plane.settings.max_attempts):
+        crash_at("actions.before_write")
+        with pytest.raises(SimulatedCrash):
+            await resume_after_crash_armed(stack.runtime, record.run_id)
+    final = await resume_after_crash(stack.runtime, record.run_id)
+
+    assert final.status is RunStatus.COMPLETED
+    assert final.result is not None and final.result["outcome"] == "failed"
+    assert final.result["reasons"] == ["the write did not go through in 4 attempts"]
+    assert await stack.crm.writes("tenant-a", "Lead", "L1") == []
+
+
+@pytest.mark.crash
+async def test_a_policy_that_keeps_killing_its_worker_fails_the_run(stack: Stack) -> None:
+    class DeadlyPolicy:
+        name = "deadly"
+        asked = 0
+
+        async def decide(self, request: Any) -> Any:
+            self.asked += 1
+            raise SimulatedCrash("in the policy")
+
+    policy = stack.plane.policy = DeadlyPolicy()  # type: ignore[assignment]
+    record = await stack.runtime.start("rate", {"lead_id": "L1"}, scope=A)
+
+    for _ in range(stack.runtime.settings.max_run_restarts):
+        with pytest.raises(SimulatedCrash):
+            await resume_after_crash(stack.runtime, record.run_id)
+    final = await resume_after_crash(stack.runtime, record.run_id)
+
+    assert final.status is RunStatus.FAILED
+    assert final.error is not None and final.error["type"] == "WorkerCrashLoop"
+    assert policy.asked == 5
+    assert await stack.crm.writes("tenant-a", "Lead", "L1") == []
 
 
 async def resume_after_crash_armed(runtime: Runtime, run_id: str) -> Any:

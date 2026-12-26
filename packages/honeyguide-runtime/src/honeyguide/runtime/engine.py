@@ -14,12 +14,14 @@ point where it stopped.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import contextvars
 import functools
 import inspect
 import logging
+import random
 import threading
-from collections.abc import Awaitable, Mapping, MutableMapping, Sequence
+from collections.abc import Awaitable, Iterator, Mapping, MutableMapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Any, Literal, cast
@@ -98,6 +100,80 @@ def _plain_nodes() -> ThreadPoolExecutor:
 
 
 log = logging.getLogger("honeyguide.runtime")
+
+
+def hold_back_seconds(takeovers: int, lease_seconds: float) -> float:
+    """How long a run waits before its next try when ``takeovers`` workers in a row died with it.
+
+    About half a lease after the second one and four times as long after each further one, up
+    to twenty leases: 15 seconds, a minute and four minutes with the default lease of 30.
+
+    When a worker dies, all the runs it was executing are taken over together, and nobody
+    can tell which of them was to blame. The waits differ by up to half either way, so those
+    runs do not start together again: the others get on with their work, or finish it, while
+    the one to blame waits.
+    """
+    mean = min(lease_seconds * 0.5 * 4.0 ** min(takeovers - 2, 10), lease_seconds * 20)
+    return mean * random.uniform(0.5, 1.5)
+
+
+class Suspects:
+    """The runs at work in one process that may be what kills their workers.
+
+    The first of them is at work without the others, so that it takes none of them with it if
+    it is the one to blame. Each one that gets further makes room for one more at a time. So
+    when the workers died of something else, and many runs with them, these are all back at
+    work soon, and do not wait for one another.
+
+    A run in its last try fails if this worker dies as well, so it has fewer of the others
+    beside it: none at first, and one more for each eight that got further.
+    """
+
+    def __init__(self) -> None:
+        self._at_work: dict[Lease, bool] = {}
+        """Each with whether it is in its last try."""
+        self._cleared = 0
+        """How many got further here, one soon after the other."""
+        self._empty_since = 0.0
+
+    def __len__(self) -> int:
+        return len(self._at_work)
+
+    def have_room(self, *, last_try: bool) -> bool:
+        """Whether one more may be executed now."""
+        careful = last_try or any(self._at_work.values())
+        return len(self._at_work) <= self._cleared // (8 if careful else 1)
+
+    @contextlib.contextmanager
+    def one_more(self, env: RunEnv, *, last_try: bool) -> Iterator[None]:
+        """Around the execution of such a run.
+
+        It counts until it gets further. A run that hangs counts for two leases: one that
+        keeps the event loop busy has lost its lease by then.
+        """
+        loop = asyncio.get_running_loop()
+        lease, lease_seconds = env.lease, env.settings.lease_seconds
+        if not self._at_work and loop.time() - self._empty_since > lease_seconds:
+            self._cleared = 0  # Those before have nothing to do with this one.
+        self._at_work[lease] = last_try
+
+        def gone(cleared: int) -> None:
+            if lease in self._at_work:
+                del self._at_work[lease]
+                self._empty_since = loop.time()
+                self._cleared = cleared
+
+        def got_further() -> None:
+            gone(self._cleared + 1)
+
+        env.on_progress = got_further
+        timer = loop.call_later(2 * lease_seconds, got_further)
+        try:
+            yield
+            got_further()
+        finally:
+            timer.cancel()
+            gone(0)  # If it is still among them: the lease is lost, for example.
 
 
 @dataclass
@@ -264,9 +340,20 @@ class Engine:
     # -- entry point ------------------------------------------------------------------------
 
     async def execute(
-        self, lease: Lease, *, control: RunControl | None = None, worker: str = "local"
+        self,
+        lease: Lease,
+        *,
+        control: RunControl | None = None,
+        worker: str = "local",
+        suspects: Suspects | None = None,
     ) -> RunOutcome:
-        """Drive a claimed run until it finishes, parks, or the lease is lost."""
+        """Drive a claimed run until it finishes, parks, or the lease is lost.
+
+        ``suspects`` is for a process that executes several runs at a time. With it, a run that
+        may be what kills its workers waits in the queue before each new try
+        (:func:`hold_back_seconds`), and while there is no room for it among the
+        :class:`Suspects`.
+        """
         store = self.services.store
         settings = self.services.settings
         stored = await store.get_run(lease.run_id)
@@ -293,14 +380,123 @@ class Engine:
             replay=self.replays.get(lease.run_id),
             control=control,
         )
+        started = {"worker": worker, "attempt": record.attempts}
         try:
-            env.defer(EventType.RUN_STARTED, None, {"worker": worker, "attempt": record.attempts})
-            return await self._drive(env, graph, checkpoint, memo)
+            if lease.taken_over:
+                outcome = await self._take_over(
+                    env, checkpoint, memo, started, hold_back=suspects is not None
+                )
+                if outcome is not None:
+                    return outcome
+            if memo.takeovers < 2 or control.cancel_requested:
+                if not lease.taken_over:
+                    env.defer(EventType.RUN_STARTED, None, started)
+                return await self._drive(env, graph, checkpoint, memo)
+            # The run may be what kills its workers.
+            last_try = self._is_last_try(memo)
+            if suspects is not None and not suspects.have_room(last_try=last_try):
+                await store.release(lease, delay=hold_back_seconds(2, settings.lease_seconds))
+                return RunOutcome(lease.run_id, "released", "other runs like this one are at work here")
+            with (
+                suspects.one_more(env, last_try=last_try)
+                if suspects is not None
+                else contextlib.nullcontext()
+            ):
+                if not lease.taken_over:
+                    # Not deferred, so that the next worker knows that the run was executed here.
+                    await env.append(EventType.RUN_STARTED, None, started)
+                return await self._drive(env, graph, checkpoint, memo)
         except LeaseLostError:
             log.warning("run %s: lease lost, another worker owns it now", lease.run_id)
             return RunOutcome(lease.run_id, "lost")
         finally:
             env.close()
+
+    async def _take_over(
+        self,
+        env: RunEnv,
+        checkpoint: Checkpoint,
+        memo: Memo,
+        started: dict[str, Any],
+        *,
+        hold_back: bool,
+    ) -> RunOutcome | None:
+        """Take a run over from a worker that died with it, or stopped renewing its lease.
+
+        A run that several workers in a row have died with, while nothing of it was finished,
+        is probably what kills them. It fails after ``max_run_restarts`` of them. Before that
+        it goes back to the queue for a while each time, with ``hold_back``. Returns the
+        outcome in these two cases, and ``None`` when the run goes on now.
+        """
+        settings = env.settings
+        # From the second death on, each start is in the journal before the run is executed. A
+        # worker that died without one had claimed the run, and had not come to execute it.
+        executed = memo.takeovers < 2 or memo.last_attempt == env.record.attempts - 1
+        takeovers = started["takeovers"] = memo.takeovers = memo.takeovers + executed
+        going_on = bool(checkpoint.tasks) and not env.control.cancel_requested
+        limit, call_ends = self._restart_limit(memo)
+        delay = 0.0
+        if going_on and hold_back and 1 < takeovers < limit and not call_ends:
+            delay = started["delay"] = round(hold_back_seconds(takeovers, settings.lease_seconds), 3)
+        # Written now, and not with the next event: should this worker die as well, the next
+        # one counts on from here.
+        await env.append(EventType.RUN_STARTED, None, started)
+        if not going_on or (takeovers < limit and not delay):
+            return None
+
+        unfinished = [
+            task
+            for task in checkpoint.tasks
+            if (visit := memo.visits.get(task.visit)) is None or visit.completed is None
+        ]
+        names = ", ".join(dict.fromkeys(repr(task.node) for task in unfinished or checkpoint.tasks))
+        where = f"while they executed {names}" if unfinished else f"after {names} had finished"
+        what = f"{takeovers} workers in a row stopped {where}"
+        run_id = env.record.run_id
+        if delay:
+            log.warning("run %s: %s; the next try is in %.0f seconds", run_id, what, delay)
+            await env.store.release(env.lease, delay=delay)
+            return RunOutcome(run_id, "released", what)
+        error: dict[str, Any] = {
+            "type": "WorkerCrashLoop",
+            "message": (
+                f"{what}, and nothing of the run was finished in between. Code outside the calls may "
+                "use up the memory, end the process, or keep the event loop busy for longer than a "
+                f"lease ({settings.lease_seconds:g} s)"
+            ),
+            "details": {"takeovers": takeovers, "visits": [task.visit for task in unfinished]},
+        }
+        if len(unfinished) == 1:
+            error |= {"visit": unfinished[0].visit, "node": unfinished[0].node}
+        log.error("run %s failed: %s", run_id, error["message"])
+        return await self._finish(
+            env,
+            RunStatus.FAILED,
+            [NewEvent(EventType.RUN_FAILED.value, payload={"error": error})],
+            usage=env.record.usage,
+            error=error,
+        )
+
+    def _restart_limit(self, memo: Memo) -> tuple[int, bool]:
+        """How many workers in a row may die with the run, and whether a call of it ends now.
+
+        A call in flight has a limit of its own. It fails there, in the execution that
+        follows, and the node decides what then. The run goes on for as long as that takes.
+        """
+        settings = self.services.settings
+        calls = memo.calls_in_flight()
+        if not calls:
+            return settings.max_run_restarts, False
+        call_ends = any(call.crashes + 1 >= settings.max_call_restarts for call in calls)
+        return max(settings.max_run_restarts, settings.max_call_restarts + 1 + call_ends), call_ends
+
+    def _is_last_try(self, memo: Memo) -> bool:
+        """Whether the run, or a call of it, fails for good if this worker dies as well."""
+        limit, call_ends = self._restart_limit(memo)
+        if memo.takeovers + 1 >= limit:
+            return True
+        most = self.services.settings.max_call_restarts
+        return not call_ends and any(call.crashes + 2 >= most for call in memo.calls_in_flight())
 
     async def _drive(
         self, env: RunEnv, graph: CompiledGraph[Any], checkpoint: Checkpoint, memo: Memo

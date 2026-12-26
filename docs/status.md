@@ -251,9 +251,10 @@ Fixes from a review of the whole code base and from harder tests: worker process
 frozen and cut off from the database at random moments, the HTTP service stopped the way
 systemd and Docker stop it, and the test suite run with the oldest supported versions of
 every dependency. The ones that matter most: a run no longer hangs when the connection to
-the database breaks at the wrong moment, a Salesforce write is not sent again when only the
-read after it fails, webhooks are not lost or held up by a receiver that is down, and the
-evaluation gate no longer passes a result in which nothing was tested. The
+the database breaks at the wrong moment, a run that kills every worker that takes it up
+fails after five of them, a Salesforce write is not sent again when only the read after it
+fails, webhooks are not lost or held up by a receiver that is down, and the evaluation gate
+no longer passes a result in which nothing was tested. The
 [changelog](project/changelog.md) lists them all, and what to look at before you upgrade.
 
 ## New in 0.3.0

@@ -90,6 +90,12 @@ A worker that blocks its event loop for longer than the lease, for example with 
 synchronous code in a node, cannot renew its leases either, and its runs are taken over.
 Run such code in a thread, or raise `lease_seconds`.
 
+A run that takes five workers in a row down with it fails, so one that uses up the memory
+does not stop your workers for good. The workers log a warning, `2 workers in a row stopped
+while they executed ...`, each time they let such a run wait before its next try, and an
+error when it fails. See
+[What happens after a crash](../guides/workflows.md#what-happens-after-a-crash).
+
 ## Deploying new code
 
 A run finishes on the version of the workflow it started with. When you deploy a new

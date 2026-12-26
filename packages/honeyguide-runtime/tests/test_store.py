@@ -132,6 +132,40 @@ async def test_a_worker_that_lost_its_lease_cannot_write(rt: Runtime, fake_clock
     assert (await rt.get(record.run_id)).status is RunStatus.COMPLETED
 
 
+async def test_a_lease_says_whether_the_run_was_at_work_somewhere_else(
+    rt: Runtime, fake_clock: FakeClock
+) -> None:
+    new, handed_back, parked, died = [
+        (await rt.start("noop", {}, scope=Scope.system("t"))).run_id for _ in range(4)
+    ]
+    leases = {}
+    for run_id in (handed_back, parked, died):
+        lease = await rt.store.claim_run(run_id, "w1", lease_seconds=30)
+        assert lease is not None and not lease.taken_over
+        leases[run_id] = lease
+    await rt.store.release(leases[handed_back])
+    await rt.store.park(
+        leases[parked],
+        wake_at=fake_clock.now() + 5,
+        waiting_on=[],
+        usage=BudgetUsage(),
+        reason="a timer",
+    )
+    fake_clock.advance(31)
+
+    async def claimed_by(owner: str) -> dict[str, bool]:
+        claimed = await rt.store.claim(owner, limit=10, lease_seconds=30)
+        return {lease.run_id: lease.taken_over for lease in claimed}
+
+    assert await claimed_by("w2") == {new: False, handed_back: False, parked: False, died: True}
+    assert await claimed_by("w3") == {}
+    fake_clock.advance(31)
+    again = await rt.store.claim_run(died, "w3", lease_seconds=30)
+    assert again is not None and again.taken_over
+    assert await rt.store.claim_run(died, "w4", lease_seconds=30) is None
+    assert await claimed_by("w4") == dict.fromkeys((new, handed_back, parked), True)
+
+
 async def test_delayed_start_is_not_claimed_early(rt: Runtime, fake_clock: FakeClock) -> None:
     record = await rt.start("noop", {}, scope=Scope.system("t"), start_at=fake_clock.now() + 60)
 

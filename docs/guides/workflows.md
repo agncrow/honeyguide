@@ -273,6 +273,18 @@ process.
 A call that kills its worker every time is not retried forever. After five restarts
 (`RuntimeSettings.max_call_restarts`) the call is failed for good.
 
+The same goes for a node whose own code kills its worker, by using up the memory for
+example, or keeps the event loop busy for longer than a lease. Once five workers in a row
+(`RuntimeSettings.max_run_restarts`) have stopped with a run, and nothing of it was
+finished in between, the run fails with a `WorkerCrashLoop` error that names the node.
+[`honeyguide runs retry`](commands.md#runs) gives it another five.
+
+Nobody can tell which of the runs at work in a dead worker was to blame. So from the second
+time on, such a run waits in the queue before it is tried again: about 15 seconds, then a
+minute, then four minutes with the default lease. A worker tries these runs one at a time
+at first, and more of them side by side as they get further. So the others seldom fail along
+with the one to blame, and after a power failure all of them are soon back at work.
+
 A database that is away for a moment is not a failure of the run. The worker stops
 executing it, whatever the node's code does with the error, and the run goes on from its
 journal once the database is back.
@@ -661,6 +673,7 @@ runtime = await Runtime.open(url, settings=RuntimeSettings(lease_seconds=60, hea
 | `heartbeat_seconds` | 10 | How often a worker renews its leases. |
 | `inline_wait_seconds` | 2 | Waits up to this long are waited out in the worker. Longer waits pause the run. |
 | `max_call_restarts` | 5 | How often one call may be found in flight after a worker death before it is failed. |
+| `max_run_restarts` | 5 | How many workers in a row may die with a run, with nothing of it finished in between, before it is failed. Below 3, a run that was only at work beside the one to blame fails soon as well. |
 | `journal_inputs` | `True` | Store call inputs in the journal. Turn off to keep only their hashes. |
 | `default_budget` | none | The run budget when neither the run nor the graph sets one. |
 | `on_code_change` | `"warn"` | What to do when a registered version has different code than the database remembers while runs of that version have not finished. With every run finished, as while you edit a workflow and run it again, the new code is recorded and nothing is said. |
@@ -677,10 +690,6 @@ runtime = await Runtime.open(url, settings=RuntimeSettings(lease_seconds=60, hea
 - **Side by side means single calls.** A chain of calls beside another call in one node
   is refused when the node is executed again. Give each chain a node of its own. See
   [Calls side by side](#calls-side-by-side).
-- **Only calls have a limit on restarts.** A call that kills its worker is given up after
-  five times. When the code of a node outside its calls does so, by using up the memory for
-  example, the next worker executes the node again, and dies as well. Cancel such a run, and
-  put the work into a step.
 - **A renamed node starts over.** [Moving a run](#versions) to a version that renames the
   node it waits in executes that node from its first call.
 - **The journal is kept until you prune it.** It is append-only, and only
