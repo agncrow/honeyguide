@@ -50,6 +50,33 @@ def test_loading_a_directory(tmp_path: Path) -> None:
     assert [playbook.name for playbook in playbooks] == ["emea/holidays", "routing"]
 
 
+@pytest.mark.parametrize(
+    "tenants",
+    ['["acme", "globex"]', "['acme', 'globex']", '"acme", "globex"', '"acme, globex"', "acme,globex"],
+)
+def test_the_values_of_a_list_may_be_quoted(tmp_path: Path, tenants: str) -> None:
+    write(tmp_path / "a.md", f"---\ntenants: {tenants}\n---\nMax discount is 20%.")
+    playbook = Playbooks.from_directory(tmp_path).get("a", tenant_id="globex")
+    assert playbook.tenants == ("acme", "globex")
+
+
+def test_a_file_that_starts_with_a_byte_order_mark_keeps_its_header(tmp_path: Path) -> None:
+    """Some editors on Windows put the mark first. The header went into the text, and with it the tenants."""
+    text = "---\ntitle: Discounts\ntenants: acme\n---\nMax discount is 20%."
+    (tmp_path / "a.md").write_text(text, encoding="utf-8-sig", newline="\r\n")
+    playbooks = Playbooks.from_directory(tmp_path)
+    playbook = playbooks.get("a", tenant_id="acme")
+    assert (playbook.title, playbook.text) == ("Discounts", "Max discount is 20%.")
+    with pytest.raises(NotFoundError):
+        playbooks.get("a", tenant_id="initech")
+
+
+def test_a_file_in_another_encoding_is_named(tmp_path: Path) -> None:
+    (tmp_path / "prices.md").write_bytes("Preis: 20 €".encode("cp1252"))
+    with pytest.raises(ConfigurationError, match="playbook 'prices' is not UTF-8 text"):
+        Playbooks.from_directory(tmp_path)
+
+
 def test_the_header_can_rename_and_restrict_a_playbook(tmp_path: Path) -> None:
     write(
         tmp_path / "a.md",

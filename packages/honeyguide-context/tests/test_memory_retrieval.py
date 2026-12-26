@@ -123,6 +123,43 @@ async def test_a_text_search_configuration_with_stemming_finds_other_word_forms(
         assert found.citations() == []
 
 
+IDENTIFIERS = {
+    "email": (
+        "Questions about invoices go to jane.doe@billing.acme.example.",
+        "jane.doe@billing.acme.example",
+    ),
+    "host": ("Incidents are listed at https://status.acme.example/open.", "status.acme.example"),
+    "path": ("The status page is https://status.acme.example/incidents/open.", "incidents open"),
+    "number": ("Invoice INV-1042 was paid twice.", "1042"),
+    "release": ("The export fails since v2.31.7 of the connector.", "v2.31.7"),
+    "file": ("The template is in templates/quote_letter.docx.", "quote letter"),
+    "accent": ("Das Büro in Zürich ist am Montag geschlossen.", "BÜRO ZÜRICH"),
+}
+
+
+@pytest.mark.parametrize("name", list(IDENTIFIERS))
+async def test_the_keyword_search_finds_addresses_numbers_and_their_parts(
+    db: Database, fake_clock: FakeClock, acme: Scope, name: str
+) -> None:
+    """Exact identifiers are what a keyword search is for. Postgres kept each of them as one word."""
+    memory = Memory(db, clock=fake_clock, settings=MemorySettings(vector_weight=0.0))
+    await memory.migrate()
+    document, query = IDENTIFIERS[name]
+    await memory.ingest(document, scope=acme, trust="tenant_verified")
+    await memory.ingest("Parental leave is 20 weeks at full pay.", scope=acme, trust="tenant_verified")
+    found = await memory.assemble(ContextQuery(text=query), scope=acme)
+    assert [item.content for item in found.items] == [document]
+
+
+async def test_the_title_is_searched_by_keyword_as_well(
+    db: Database, fake_clock: FakeClock, acme: Scope
+) -> None:
+    memory = Memory(db, clock=fake_clock, settings=MemorySettings(vector_weight=0.0))
+    await memory.migrate()
+    await memory.ingest("Paid twice.", scope=acme, trust="tenant_verified", title="Re: INV-1042/b")
+    assert titles(await memory.assemble(ContextQuery(text="invoice 1042"), scope=acme)) == ["Re: INV-1042/b"]
+
+
 def test_a_text_search_configuration_must_be_a_plain_name(db: Database, fake_clock: FakeClock) -> None:
     with pytest.raises(ConfigurationError, match="invalid text search configuration"):
         Memory(db, clock=fake_clock, settings=MemorySettings(fts_config="english'; DROP TABLE x; --"))
@@ -330,6 +367,31 @@ async def test_filter_by_subject_trust_metadata_key_and_source(memory: Memory, a
     assert await found(filters={"region": "latam"}) == set()
     assert await found(filters={"key": "pref:kim"}) == {"kim"}
     assert await found(filters={"source": "crm:Contact/003D"}) == {"dana"}
+
+
+async def test_a_filter_on_a_flag_or_a_number_works_alike_on_both_databases(
+    memory: Memory, acme: Scope
+) -> None:
+    for name, metadata in {
+        "vip": {"vip": True, "tier": 1},
+        "other": {"vip": False, "tier": 2},
+        "text": {"vip": "true", "tier": "1"},
+        "none": {"vip": None},
+        "one": {"vip": 1, "tier": 1.5},
+    }.items():
+        await memory.ingest(
+            f"Notes on {name}.", scope=acme, trust="tenant_verified", title=name, metadata=metadata
+        )
+
+    async def found(**filters: str) -> set[str]:
+        return set(titles(await memory.assemble(ContextQuery(filters=filters), scope=acme)))
+
+    assert await found(vip="true") == {"vip", "text"}
+    assert await found(vip="false") == {"other"}
+    assert await found(vip="1") == {"one"}
+    assert await found(tier="1") == {"vip", "text"}
+    assert await found(tier="1.5") == {"one"}
+    assert await found(missing="true") == set()
 
 
 async def test_filter_names_are_validated(memory: Memory, acme: Scope) -> None:
@@ -620,6 +682,42 @@ async def test_changing_the_embedder_hides_old_vectors_until_reindex(
     assert titles(await new.assemble(ContextQuery(text="reassign account"), scope=acme)) == ["Accounts"]
     # The old embedder's space is now empty for this tenant.
     assert (await old.assemble(ContextQuery(text="reassign account"), scope=acme)).items == []
+
+
+async def test_reindex_indexes_the_words_of_older_items_again(
+    db: Database, fake_clock: FakeClock, acme: Scope
+) -> None:
+    settings = MemorySettings(vector_weight=0.0)
+    memory = Memory(db, clock=fake_clock, settings=settings)
+    await memory.migrate()
+    await memory.ingest("Paid twice.", scope=acme, trust="tenant_verified", title="Invoice INV-1042")
+    await memory.ingest("Refunds take 14 days.", scope=acme, trust="tenant_verified", title="Refunds")
+    if db.dialect == "postgres":  # what release 0.3.0 stored
+        await db.execute(
+            "UPDATE hg_memory_chunks c SET word_index = '', tsv = to_tsvector('simple', i.title || ' ' || c.content) "
+            "FROM hg_memory_items i WHERE i.id = c.item_id"
+        )
+        assert titles(await memory.assemble(ContextQuery(text="1042"), scope=acme)) == []
+
+    embedded: list[str] = []
+
+    class Counting(HashingEmbedder):
+        async def embed(self, texts: Sequence[str], *, scope: Scope) -> list[list[float]]:
+            embedded.extend(texts)
+            return await super().embed(texts, scope=scope)
+
+    memory = Memory(db, clock=fake_clock, settings=settings, embedder=Counting())
+    changed = 2 if db.dialect == "postgres" else 0
+    assert await memory.reindex(scope=acme, batch_size=1) == changed
+    assert await memory.reindex(scope=acme) == 0
+    assert embedded == [], "the vectors were up to date, and embedding costs money"
+    assert titles(await memory.assemble(ContextQuery(text="1042"), scope=acme)) == ["Invoice INV-1042"]
+
+    # The same after a change of the text search configuration.
+    english = Memory(db, clock=fake_clock, settings=settings.model_copy(update={"fts_config": "english"}))
+    assert await english.reindex(scope=acme) == changed
+    if db.dialect == "postgres":
+        assert titles(await english.assemble(ContextQuery(text="refunding"), scope=acme)) == ["Refunds"]
 
 
 # -- detection on read ------------------------------------------------------------------------------

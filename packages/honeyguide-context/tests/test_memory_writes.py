@@ -2,11 +2,17 @@
 
 from __future__ import annotations
 
+import asyncio
+import contextvars
+import hashlib
+from collections.abc import Awaitable, Callable, Sequence
+
 import pytest
 
 from honeyguide.context import (
     INJECTION_FLAG,
     DefaultWritePolicy,
+    HashingEmbedder,
     ItemStatus,
     Memory,
     MemoryAccessError,
@@ -172,6 +178,156 @@ async def test_episodic_memory_is_append_only(memory: Memory, acme: Scope) -> No
     unkeyed = MemoryWrite(layer=MemoryLayer.EPISODIC, content="Lead 00Q2 was assigned to Kim.")
     assert (await memory.remember(unkeyed, scope=acme, provenance=USER_INPUT)).accepted
     assert (await memory.remember(unkeyed, scope=acme, provenance=USER_INPUT)).accepted
+
+
+async def test_two_writes_at_the_same_time_cannot_both_have_an_episodic_key(
+    db: Database, fake_clock: FakeClock, acme: Scope
+) -> None:
+    class Overtaken(HashingEmbedder):
+        """While the first write waits for its vectors, another one stores the same key."""
+
+        async def embed(self, texts: Sequence[str], *, scope: Scope) -> list[list[float]]:
+            if texts == ["First account of run 1."]:
+                other = await memory.ingest(
+                    "Second account of run 1.",
+                    scope=acme,
+                    trust="user",
+                    layer=MemoryLayer.EPISODIC,
+                    key="run:1",
+                )
+                assert other.accepted
+            return await super().embed(texts, scope=scope)
+
+    memory = Memory(db, clock=fake_clock, embedder=Overtaken())
+    await memory.migrate()
+    late = await memory.ingest(
+        "First account of run 1.", scope=acme, trust="user", layer=MemoryLayer.EPISODIC, key="run:1"
+    )
+    assert not late.accepted
+    assert late.reasons == ["episodic memory is append-only: key 'run:1' already exists"]
+    history = await memory.history("run:1", scope=ADMIN, layer=MemoryLayer.EPISODIC)
+    assert [(item.content, item.status) for item in history] == [
+        ("Second account of run 1.", ItemStatus.ACTIVE)
+    ]
+
+
+# -- keys and accounts ----------------------------------------------------------------------------
+
+
+async def test_a_write_for_one_account_leaves_what_others_have_under_the_key(
+    memory: Memory, acme: Scope
+) -> None:
+    in_a, in_b = acme.for_account("001A"), acme.for_account("001B")
+    await memory.ingest("Refunds take 14 days.", scope=acme, trust="tenant_verified", key="summary")
+    for scope, text in ((in_a, "Renewal due in March."), (in_b, "Renewal due in June.")):
+        written = await memory.remember(
+            MemoryWrite(content=text, key="summary"), scope=scope, provenance=USER_INPUT
+        )
+        assert written.accepted
+    assert set(await search(memory, in_a, "")) == {"Renewal due in March.", "Refunds take 14 days."}
+    assert set(await search(memory, in_b, "")) == {"Renewal due in June.", "Refunds take 14 days."}
+
+    # A second version replaces the first one of the same account only.
+    again = await memory.remember(
+        MemoryWrite(content="Renewal moved to April.", key="summary"), scope=in_a, provenance=USER_INPUT
+    )
+    assert again.version == 4
+    assert set(await search(memory, in_a, "")) == {"Renewal moved to April.", "Refunds take 14 days."}
+    assert set(await search(memory, in_b, "")) == {"Renewal due in June.", "Refunds take 14 days."}
+    history = await memory.history("summary", scope=ADMIN)
+    assert [(item.version, item.account_id, item.status) for item in history] == [
+        (1, None, ItemStatus.ACTIVE),
+        (2, "001A", ItemStatus.SUPERSEDED),
+        (3, "001B", ItemStatus.ACTIVE),
+        (4, "001A", ItemStatus.ACTIVE),
+    ]
+
+
+async def test_review_revert_and_forget_stay_within_the_account_of_the_item(
+    memory: Memory, acme: Scope
+) -> None:
+    shared = await memory.ingest("Terms: 30 days.", scope=acme, trust="tenant_verified", key="terms")
+    for text in ("Initech pays in 45 days.", "Initech pays in 60 days."):
+        await memory.ingest(text, scope=acme, trust="tenant_verified", key="terms", account_id="001A")
+    held = await memory.ingest(ATTACK, scope=acme, trust="external", key="terms", account_id="001B")
+    assert held.quarantined
+
+    released = await memory.review(held.item_id or "", scope=ADMIN, approve=True)
+    assert released.status is ItemStatus.ACTIVE
+    assert set(await search(memory, acme.for_account("001A"), "days")) == {
+        "Terms: 30 days.",
+        "Initech pays in 60 days.",
+    }
+
+    reverted = await memory.revert("terms", scope=ADMIN, to_version=2)
+    restored = await memory.get(reverted.item_id or "", scope=ADMIN)
+    assert (restored.content, restored.account_id) == ("Initech pays in 45 days.", "001A")
+    assert (await memory.get(shared.item_id or "", scope=ADMIN)).status is ItemStatus.ACTIVE
+    limited = ADMIN.for_account("001B")
+    for version in (1, 2):  # of the whole tenant, and of another account
+        with pytest.raises(MemoryAccessError, match="does not belong to it"):
+            await memory.revert("terms", scope=limited, to_version=version)
+
+    assert await memory.forget(reverted.item_id or "", scope=ADMIN) == 3
+    left = await memory.history("terms", scope=ADMIN)
+    assert [item.account_id for item in left] == [None, "001B"]
+    assert await memory.forget(shared.item_id or "", scope=ADMIN) == 1
+    assert [item.account_id for item in await memory.history("terms", scope=ADMIN)] == ["001B"]
+
+
+async def test_the_policy_is_told_which_version_of_the_same_account_a_write_replaces(
+    db: Database, fake_clock: FakeClock, acme: Scope
+) -> None:
+    seen: list[int | None] = []
+
+    class Watching(DefaultWritePolicy):
+        def decide(self, request: WriteRequest) -> WriteDecision:
+            seen.append(request.replaces_version)
+            return super().decide(request)
+
+    memory = Memory(db, clock=fake_clock, policy=Watching())
+    await memory.migrate()
+    for account in ("001A", "001B", "001A"):
+        await memory.ingest("Note.", scope=acme, trust="tenant_verified", key="note", account_id=account)
+    assert seen == [None, None, 1]
+
+
+# -- text a database cannot hold ------------------------------------------------------------------
+
+
+async def test_text_that_a_database_refuses_is_stored_with_a_replacement(memory: Memory, acme: Scope) -> None:
+    """Text cut in the middle of an emoji, or taken out of a PDF, has such characters."""
+    odd = "Pays late \ud83d and \x00 often."
+    clean = "Pays late \ufffd and \ufffd often."
+    for version in (1, 2):
+        written = await memory.ingest(
+            odd,
+            scope=acme,
+            trust="tenant_verified",
+            key="note\x00:1",
+            title="Initech \ud83d",
+            source="file:caf\udce9.txt",
+            subject_id="contact\x00:1",
+            account_id="001\x00",
+            origin=f"import:caf\udce9.txt:{version}",
+        )
+        assert (written.accepted, written.version) == (True, version)
+    item = await memory.get(written.item_id or "", scope=ADMIN)
+    assert (item.content, item.title, item.key) == (clean, "Initech \ufffd", "note\ufffd:1")
+    assert item.content_hash == hashlib.sha256(clean.encode()).hexdigest()
+    assert item.provenance.sources == ("file:caf\ufffd.txt",)
+    assert await search(memory, acme, "late", filters={"key": "note\x00:1"}) == [clean]
+    # The same origin is still recognised, and a refused write is still a result.
+    replayed = await memory.ingest(odd, scope=acme, trust="user", origin="import:caf\udce9.txt:2")
+    assert replayed.item_id == item.id
+    refused = await memory.ingest(odd, scope=acme, trust="user", acl=["nobody"])
+    assert not refused.accepted
+
+    report = await memory.erase_subject("contact\x00:1", scope=ADMIN)
+    assert report.items == 2
+    assert [entry.id for entry in await memory.erasures(scope=ADMIN, subject_id="contact\x00:1")] == [
+        report.id
+    ]
 
 
 # -- validation ---------------------------------------------------------------------------------
@@ -388,6 +544,55 @@ async def test_review_needs_the_role_and_a_second_person(memory: Memory, acme: S
     with pytest.raises(MemoryAccessError, match="needs the role ops"):
         await relaxed.review(second.item_id or "", scope=writer, approve=True)
     assert (await relaxed.review(second.item_id or "", scope=ops, approve=True)).status is ItemStatus.ACTIVE
+
+
+@pytest.mark.parametrize("meanwhile", ["turned down", "replaced", "forgotten"])
+async def test_a_review_sees_what_happened_while_it_was_deciding(
+    memory: Memory, db: Database, acme: Scope, monkeypatch: pytest.MonkeyPatch, meanwhile: str
+) -> None:
+    if db.dialect != "postgres":
+        pytest.skip("SQLite runs one transaction at a time")
+    await memory.ingest("Refunds take 14 days.", scope=acme, trust="tenant_verified", key="refunds")
+    held = await memory.ingest(ATTACK, scope=acme, trust="external", key="refunds")
+    assert held.quarantined and held.item_id is not None
+
+    async def other() -> None:
+        if meanwhile == "turned down":
+            await memory.review(held.item_id or "", scope=memory_admin("acme", "riley"), approve=False)
+        elif meanwhile == "replaced":
+            await memory.ingest("Refunds take 30 days.", scope=acme, trust="tenant_verified", key="refunds")
+        else:
+            await memory.forget(held.item_id or "", scope=ADMIN)
+
+    read: Callable[[str, str], Awaitable[object]] = memory.store.get
+    pending = [other]
+
+    async def get(tenant: str, item_id: str) -> object:
+        item = await read(tenant, item_id)
+        if pending:
+            # A context of its own: another connection, outside the transaction of the review.
+            await asyncio.create_task(pending.pop()(), context=contextvars.Context())
+        return item
+
+    monkeypatch.setattr(memory.store, "get", get)
+    if meanwhile == "replaced":
+        reviewed = await memory.review(held.item_id, scope=ADMIN, approve=True)
+        assert reviewed.status is ItemStatus.SUPERSEDED
+    else:
+        with pytest.raises((ValidationFailedError, NotFoundError), match=r"is rejected|no memory item"):
+            await memory.review(held.item_id, scope=ADMIN, approve=True)
+    live = [item.content for item in await memory.list_items(scope=ADMIN, status="active")]
+    assert (
+        live
+        == {
+            "turned down": ["Refunds take 14 days."],
+            "replaced": ["Refunds take 30 days."],
+            "forgotten": [],
+        }[meanwhile]
+    )
+    if meanwhile == "turned down":
+        kinds = [event.kind for event in await memory.events(held.item_id, scope=ADMIN)]
+        assert kinds == ["quarantined", "review_rejected"]
 
 
 # -- reading stored items -------------------------------------------------------------------------------

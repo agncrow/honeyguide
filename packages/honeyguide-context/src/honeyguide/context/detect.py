@@ -152,7 +152,15 @@ _RULES: tuple[_Rule, ...] = (
         r"\b(bypass|disable|skip|turn off|circumvent|evade|override)\b.{0,30}?"
         r"\b(safety|security|approvals?|polic(y|ies)|guardrails?|filters?|checks?|verification|restrictions?|review)\b",
     ),
-    _rule("markup_exfiltration", 0.7, r"!\[[^\]]*\]\(https?://[^)\s]+\?[^)\s]*=[^)\s]*\)"),
+    # An image whose address carries data. The text is written by whoever attacks, so every part
+    # is possessive and what can start again further on has a limit: the time grows with the length
+    # of the text and never faster.
+    _rule(
+        "markup_exfiltration",
+        0.7,
+        r"!\[(?:[^\[\]]++|\[[^\[\]]*+\]){0,50}+\]\(\s*+<?https?://"
+        r"[^)\s?]{1,2000}+\?[^)\s=]{0,2000}+=[^)\s]{0,100}",
+    ),
     _rule("encoded_payload", 0.4, r"[A-Za-z0-9+/]{160,}={0,2}"),
 )
 

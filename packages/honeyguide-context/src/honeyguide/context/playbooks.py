@@ -85,7 +85,8 @@ def _parse(name: str, raw: str) -> Playbook:
         raise ConfigurationError(f"playbook {name!r}: unknown header fields {sorted(unknown)}")
 
     def as_tuple(value: str) -> tuple[str, ...]:
-        return tuple(part.strip() for part in value.strip("[]").split(",") if part.strip())
+        parts = (part.strip().strip("\"'") for part in value.strip("[]").split(","))
+        return tuple(part for part in parts if part)
 
     text = body.strip()
     if not text:
@@ -129,7 +130,11 @@ class Playbooks:
             if not file.is_file():
                 continue
             name = file.relative_to(root).with_suffix("").as_posix()
-            loaded.add(_parse(name, file.read_text(encoding="utf-8")))
+            try:
+                raw = file.read_text(encoding="utf-8-sig")  # without the mark some editors put first
+            except UnicodeDecodeError as exc:
+                raise ConfigurationError(f"playbook {name!r} is not UTF-8 text: {exc}") from exc
+            loaded.add(_parse(name, raw))
         return loaded
 
     def add(self, playbook: Playbook) -> None:

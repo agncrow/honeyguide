@@ -140,5 +140,10 @@ CONTEXT_MIGRATIONS = MigrationSet(
                 *(statement for table in TENANT_TABLES for statement in _row_level_security(table)),
             ),
         ),
+        Migration(
+            version=2,
+            name="word_index",
+            statements=("ALTER TABLE hg_memory_chunks ADD COLUMN word_index TEXT NOT NULL DEFAULT ''",),
+        ),
     ),
 )

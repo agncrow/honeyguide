@@ -53,6 +53,8 @@ KeywordBackend = Literal["postgres-fts", "bm25"]
 
 _CONFIG_NAME = re.compile(r"^[a-z_][a-z0-9_]*$")
 _MAX_QUERY_TERMS = 32
+_WORD_INDEX = 2
+"""The way words are put into the full-text index. It changes when :func:`_words` does."""
 
 _ITEM_COLUMNS = (
     "id",
@@ -165,6 +167,17 @@ class Chunk:
 
 
 @dataclass(frozen=True)
+class OutdatedChunk:
+    """A chunk whose indexes do not match the current settings, and what it needs."""
+
+    chunk: Chunk
+    title: str
+    """The title of the chunk's item. The full-text index covers it too."""
+    needs_words: bool
+    needs_vector: bool
+
+
+@dataclass(frozen=True)
 class ScoredChunk:
     chunk_id: str
     score: float
@@ -194,6 +207,16 @@ def chunk_id(item_id: str, seq: int) -> str:
 def item_id_of(reference: str) -> str:
     """The item id inside an item id or a chunk id."""
     return reference.split("#", 1)[0]
+
+
+def _words(title: str, content: str) -> str:
+    """The text that goes into the full-text index: the words that a query is split into.
+
+    Left to itself, Postgres keeps an email address, a host, a path or ``v2.3.1`` as one
+    word and reads the number in ``INV-1042`` as a negative one, so a query for a part of
+    them, or for all of them, finds nothing.
+    """
+    return " ".join(tokenize(f"{title}\n{content}" if title else content))
 
 
 def _vector_literal(vector: Sequence[float]) -> str:
@@ -278,6 +301,11 @@ class MemoryStore:
     @property
     def keyword_backend(self) -> KeywordBackend:
         return "postgres-fts" if self.db.dialect == "postgres" else "bm25"
+
+    @property
+    def word_index(self) -> str:
+        """What the full-text index of a new chunk is made with, stored next to it. Empty on SQLite, which has none."""
+        return f"{self._fts_config}/{_WORD_INDEX}" if self.db.dialect == "postgres" else ""
 
     async def pgvector_version(self) -> tuple[int, ...]:
         await self.vector_backend()
@@ -413,8 +441,8 @@ class MemoryStore:
             columns.append("embedding_json")
             values.append(":embedding")
         if self.db.dialect == "postgres":
-            columns.append("tsv")
-            values.append(f"to_tsvector('{self._fts_config}', :search_text)")
+            columns.extend(("tsv", "word_index"))
+            values.extend((f"to_tsvector('{self._fts_config}', :words)", ":word_index"))
         sql = f"INSERT INTO hg_memory_chunks ({', '.join(columns)}) VALUES ({', '.join(values)})"
         for chunk in chunks:
             params: dict[str, Any] = {
@@ -430,7 +458,8 @@ class MemoryStore:
                 "embedding": None if chunk.embedding is None else _vector_literal(chunk.embedding),
             }
             if self.db.dialect == "postgres":
-                params["search_text"] = f"{item.title}\n{chunk.content}" if item.title else chunk.content
+                params["words"] = _words(item.title, chunk.content)
+                params["word_index"] = self.word_index
             await self.db.execute(sql, params)
 
     async def set_embedding(
@@ -455,32 +484,54 @@ class MemoryStore:
             },
         )
 
-    async def chunks_to_embed(self, tenant_id: str, embed_model: str, *, limit: int = 500) -> list[Chunk]:
-        """Chunks of live items whose embedding is missing or belongs to another embedder."""
+    async def set_words(self, tenant_id: str, chunk: str, *, title: str, content: str) -> None:
+        """Rebuild the full-text index of one chunk (Postgres only)."""
+        await self.db.execute(
+            f"UPDATE hg_memory_chunks SET tsv = to_tsvector('{self._fts_config}', :words), "
+            "word_index = :word_index WHERE tenant_id = :tenant AND id = :id",
+            {
+                "words": _words(title, content),
+                "word_index": self.word_index,
+                "tenant": tenant_id,
+                "id": chunk,
+            },
+        )
+
+    async def outdated_chunks(
+        self, tenant_id: str, embed_model: str, *, limit: int = 500
+    ) -> list[OutdatedChunk]:
+        """Chunks of live items without a vector of this embedder, or with a full-text index made another way."""
         backend = await self.vector_backend()
         missing = "c.embedding IS NULL" if backend == "pgvector" else "c.embedding_json IS NULL"
         rows = await self.db.fetch_all(
             f"""
             SELECT c.id AS id, c.item_id AS item_id, c.seq AS seq, c.content AS content,
-                   c.content_hash AS content_hash, c.tokens AS tokens
+                   c.content_hash AS content_hash, c.tokens AS tokens, i.title AS title,
+                   CASE WHEN c.word_index <> :word_index THEN 1 ELSE 0 END AS needs_words,
+                   CASE WHEN c.embed_model <> :model OR {missing} THEN 1 ELSE 0 END AS needs_vector
             FROM hg_memory_chunks c
             JOIN hg_memory_items i ON i.id = c.item_id
             WHERE c.tenant_id = :tenant AND i.tenant_id = :tenant
               AND i.status IN ('active', 'quarantined')
-              AND (c.embed_model <> :model OR {missing})
+              AND (c.word_index <> :word_index OR c.embed_model <> :model OR {missing})
             ORDER BY c.id
             LIMIT :limit
             """,
-            {"tenant": tenant_id, "model": embed_model, "limit": limit},
+            {"tenant": tenant_id, "model": embed_model, "word_index": self.word_index, "limit": limit},
         )
         return [
-            Chunk(
-                id=row["id"],
-                item_id=row["item_id"],
-                seq=int(row["seq"]),
-                content=row["content"],
-                content_hash=row["content_hash"],
-                tokens=int(row["tokens"]),
+            OutdatedChunk(
+                chunk=Chunk(
+                    id=row["id"],
+                    item_id=row["item_id"],
+                    seq=int(row["seq"]),
+                    content=row["content"],
+                    content_hash=row["content_hash"],
+                    tokens=int(row["tokens"]),
+                ),
+                title=row["title"],
+                needs_words=bool(row["needs_words"]),
+                needs_vector=bool(row["needs_vector"]),
             )
             for row in rows
         ]
@@ -729,9 +780,12 @@ class MemoryStore:
                 params[f"meta_name_{index}"] = name
                 clauses.append(f"(i.metadata ->> CAST(:meta_name_{index} AS TEXT)) = :meta_value_{index}")
             else:
+                # SQLite gives 1 and 0 for true and false. Postgres gives the words.
+                path = f"i.metadata, :meta_name_{index}"
                 params[f"meta_name_{index}"] = "$." + json.dumps(name)
                 clauses.append(
-                    f"CAST(json_extract(i.metadata, :meta_name_{index}) AS TEXT) = :meta_value_{index}"
+                    f"(CASE json_type({path}) WHEN 'true' THEN 'true' WHEN 'false' THEN 'false' "
+                    f"ELSE CAST(json_extract({path}) AS TEXT) END) = :meta_value_{index}"
                 )
         return " AND ".join(clauses), params
 

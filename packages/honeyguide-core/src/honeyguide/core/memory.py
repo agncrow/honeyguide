@@ -161,7 +161,11 @@ class MemoryWrite(BaseModel):
     layer: Literal[MemoryLayer.EPISODIC, MemoryLayer.SEMANTIC, MemoryLayer.PRECOMPUTED] = MemoryLayer.SEMANTIC
     content: str = Field(min_length=1)
     key: str | None = None
-    """Stable key. Writing the same key again creates a new version of the item."""
+    """Stable key. Writing the same key again creates a new version of the item.
+
+    Every account has items of its own: a write for one account does not replace what
+    another account, or the whole tenant, has under the same key.
+    """
     title: str = ""
     source: str = ""
     """The citation shown with the item, for example ``kb:refunds`` or ``crm:Lead/L1``."""

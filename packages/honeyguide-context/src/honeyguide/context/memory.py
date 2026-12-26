@@ -32,7 +32,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from honeyguide.core.canonical import to_json
+from honeyguide.core.canonical import clean_text, to_json
 from honeyguide.core.clock import Clock, SystemClock
 from honeyguide.core.connectors import Connector, Record
 from honeyguide.core.db import Database
@@ -82,7 +82,7 @@ __all__ = ["ErasureReport", "Memory", "MemoryAccessError", "MemorySettings"]
 
 REVIEWED_FLAG = "reviewed"
 _STORED_LAYERS = (MemoryLayer.EPISODIC, MemoryLayer.SEMANTIC, MemoryLayer.PRECOMPUTED)
-_IDENTITY = re.compile(r"^(user|role|group):\S+$")
+_IDENTITY = re.compile(r"(user|role|group):\S+")
 _FILTER_NAME = re.compile(r"^[A-Za-z0-9_.\-]{1,64}$")
 _RESERVED_FILTERS = ("key", "source")
 
@@ -153,9 +153,37 @@ class ErasureReport(BaseModel):
     erased_at: float
 
 
+def _sha256(text: str) -> str:
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
 def subject_hash(tenant_id: str, subject_id: str) -> str:
     """The value the erasure log stores in place of the subject's identifier."""
-    return hashlib.sha256(f"{tenant_id}\x1f{subject_id}".encode()).hexdigest()
+    return _sha256(f"{tenant_id}\x1f{clean_text(subject_id)}")
+
+
+def _optional(text: str | None) -> str | None:
+    return None if text is None else clean_text(text)
+
+
+def _as_stored(write: MemoryWrite) -> MemoryWrite:
+    """``write`` with the text that the database will hold, so hashes and comparisons are about that text."""
+    return write.model_copy(
+        update={
+            "content": clean_text(write.content),
+            "key": _optional(write.key),
+            "title": clean_text(write.title),
+            "source": clean_text(write.source),
+            "account_id": _optional(write.account_id),
+            "subject_id": _optional(write.subject_id),
+            "acl": tuple(clean_text(identity) for identity in write.acl),
+        }
+    )
+
+
+def _of_account(versions: Sequence[MemoryItem], account_id: str | None) -> list[MemoryItem]:
+    """The versions that one account has under a key. Each account has its own, and so does the whole tenant."""
+    return [item for item in versions if item.account_id == account_id]
 
 
 def _render_value(value: Any) -> str:
@@ -232,6 +260,20 @@ class Memory:
                 f"this scope is limited to account {scope.account_id!r}; it cannot use account {requested!r}"
             )
         return requested if requested is not None else scope.account_id
+
+    async def _lock(self, tenant: str, layer: MemoryLayer, name: str) -> None:
+        """Keep others from changing the versions of one item until the transaction ends."""
+        await self.db.advisory_lock(f"honeyguide.memory.key:{tenant}:{layer.value}:{name}")
+
+    async def _get_locked(self, tenant: str, item_id: str) -> MemoryItem:
+        """An item to change. What a write, a review or a deletion did meanwhile has been read."""
+        item = await self.store.get(tenant, item_id_of(item_id))
+        if item is not None:
+            await self._lock(tenant, item.layer, item.key or item.id)
+            item = await self.store.get(tenant, item.id)
+        if item is None:
+            raise NotFoundError(f"no memory item {item_id!r}")
+        return item
 
     # -- reading --------------------------------------------------------------------------------
 
@@ -593,15 +635,16 @@ class Memory:
             raise ConfigurationError(
                 "ingested documents can be at most tenant_verified; system trust is reserved for playbooks"
             )
+        # A document from outside may hold half of a surrogate pair, which a model refuses.
         write = MemoryWrite(
             layer=layer,
-            content=content,
-            key=key,
-            title=title,
-            source=source,
-            account_id=account_id,
-            subject_id=subject_id,
-            acl=tuple(acl),
+            content=clean_text(content),
+            key=_optional(key),
+            title=clean_text(title),
+            source=clean_text(source),
+            account_id=_optional(account_id),
+            subject_id=_optional(subject_id),
+            acl=tuple(clean_text(identity) for identity in acl),
             ttl_seconds=ttl_seconds,
             metadata=dict(metadata or {}),
         )
@@ -620,7 +663,7 @@ class Memory:
         if write.key is not None and (not write.key.strip() or len(write.key) > 300 or "\n" in write.key):
             problems.append("key must be a non-empty single line of at most 300 characters")
         for identity in write.acl:
-            if not _IDENTITY.match(identity):
+            if not _IDENTITY.fullmatch(identity):
                 problems.append(f"access list entry {identity!r} is not user:…, role:… or group:…")
         if write.ttl_seconds is not None and write.ttl_seconds <= 0:
             problems.append("ttl_seconds must be positive")
@@ -664,7 +707,7 @@ class Memory:
                     "layer": write.layer.value,
                     "key": write.key,
                     "origin": origin,
-                    "content_hash": hashlib.sha256(write.content.encode()).hexdigest(),
+                    "content_hash": _sha256(write.content),
                     "reasons": list(reasons),
                 },
             )
@@ -683,9 +726,12 @@ class Memory:
         event_data: Mapping[str, Any] | None = None,
     ) -> MemoryWriteResult:
         tenant = scope.tenant_id
+        write, origin = _as_stored(write), clean_text(origin)
         problems = self._validate(write, scope)
         if problems:
             return await self._reject(write, scope, origin, problems)
+        account_id = self._account(scope, write.account_id)
+        taken = f"episodic memory is append-only: key {write.key!r} already exists"
 
         async with self.db.transaction(tenant=tenant):
             if origin:
@@ -693,10 +739,9 @@ class Memory:
                 if existing is not None:
                     return self._replayed(existing)
             versions = await self.store.versions(tenant, write.layer, write.key) if write.key else []
-        if write.layer is MemoryLayer.EPISODIC and versions and not skip_policy:
-            return await self._reject(
-                write, scope, origin, [f"episodic memory is append-only: key {write.key!r} already exists"]
-            )
+        versions = _of_account(versions, account_id)
+        if write.layer is MemoryLayer.EPISODIC and versions:
+            return await self._reject(write, scope, origin, [taken])
 
         detection = Detection()
         reasons: list[str] = []
@@ -738,7 +783,7 @@ class Memory:
                 item_id=item_id,
                 seq=seq,
                 content=piece,
-                content_hash=hashlib.sha256(piece.encode()).hexdigest(),
+                content_hash=_sha256(piece),
                 tokens=self._count(piece),
                 embedding=vector,
             )
@@ -753,10 +798,15 @@ class Memory:
                 existing = await self.store.find_by_origin(tenant, origin)
                 if existing is not None:
                     return self._replayed(existing)
+            version = 1
             if write.key:
-                await self.db.advisory_lock(f"honeyguide.memory.key:{tenant}:{write.layer.value}:{write.key}")
-                versions = await self.store.versions(tenant, write.layer, write.key)
-            version = versions[-1].version + 1 if versions else 1
+                await self._lock(tenant, write.layer, write.key)
+                # The numbers go on across accounts, so (key, version) always names one item.
+                stored = await self.store.versions(tenant, write.layer, write.key)
+                version = stored[-1].version + 1 if stored else 1
+                versions = _of_account(stored, account_id)
+                if write.layer is MemoryLayer.EPISODIC and versions:
+                    return await self._reject(write, scope, origin, [taken])  # stored meanwhile
             item = MemoryItem(
                 id=item_id,
                 tenant_id=tenant,
@@ -764,12 +814,12 @@ class Memory:
                 key=write.key,
                 version=version,
                 status=status,
-                account_id=self._account(scope, write.account_id),
+                account_id=account_id,
                 subject_id=write.subject_id,
                 title=write.title,
                 source=write.source,
                 content=write.content,
-                content_hash=hashlib.sha256(write.content.encode()).hexdigest(),
+                content_hash=_sha256(write.content),
                 tokens=self._count(write.content),
                 trust=provenance.min_trust,
                 acl=tuple(dict.fromkeys(write.acl)),
@@ -902,7 +952,11 @@ class Memory:
     async def history(
         self, key: str, *, scope: Scope, layer: MemoryLayer = MemoryLayer.SEMANTIC
     ) -> list[MemoryItem]:
-        """Every stored version of a keyed item, oldest first (administrators only)."""
+        """Every stored version of a keyed item, oldest first (administrators only).
+
+        When several accounts have an item under this key, their versions are all listed:
+        ``account_id`` tells them apart.
+        """
         self._require_admin(scope, "reading the history of a memory item")
         async with self.db.transaction(tenant=scope.tenant_id):
             return await self.store.versions(scope.tenant_id, layer, key)
@@ -937,9 +991,7 @@ class Memory:
         if level is not None and level > TrustLevel.TENANT_VERIFIED:
             raise ConfigurationError("a review can raise an item to tenant_verified at most")
         async with self.db.transaction(tenant=tenant):
-            item = await self.store.get(tenant, item_id_of(item_id))
-            if item is None:
-                raise NotFoundError(f"no memory item {item_id!r}")
+            item = await self._get_locked(tenant, item_id)
             if item.status is not ItemStatus.QUARANTINED:
                 raise ValidationFailedError(
                     f"only a quarantined item can be reviewed; {item.id} is {item.status.value}"
@@ -967,11 +1019,13 @@ class Memory:
                         labels=tuple(
                             label.model_copy(
                                 update={
-                                    "flags": tuple(
-                                        {
-                                            *(flag for flag in label.flags if flag != INJECTION_FLAG),
-                                            REVIEWED_FLAG,
-                                        }
+                                    "flags": (
+                                        *(
+                                            flag
+                                            for flag in label.flags
+                                            if flag not in (INJECTION_FLAG, REVIEWED_FLAG)
+                                        ),
+                                        REVIEWED_FLAG,
                                     )
                                 }
                             )
@@ -979,6 +1033,7 @@ class Memory:
                         )
                     )
                 versions = await self.store.versions(tenant, item.layer, item.key) if item.key else []
+                versions = _of_account(versions, item.account_id)
                 newer_live = any(
                     other.version > item.version and other.status is ItemStatus.ACTIVE for other in versions
                 )
@@ -1029,8 +1084,8 @@ class Memory:
     ) -> MemoryWriteResult:
         """Make an earlier version of a keyed item current again, as a new version.
 
-        Nothing is rewritten: the history gains one more version whose content, labels and
-        access list equal those of ``to_version``.
+        Nothing is rewritten: the history gains one more version whose content, labels,
+        account and access list equal those of ``to_version``.
         """
         self._require_admin(scope, "reverting a memory item")
         tenant = scope.tenant_id
@@ -1042,6 +1097,11 @@ class Memory:
         if target.status not in (ItemStatus.ACTIVE, ItemStatus.SUPERSEDED):
             raise ValidationFailedError(
                 f"version {to_version} of {key!r} is {target.status.value} and cannot be made current"
+            )
+        if scope.account_id is not None and target.account_id != scope.account_id:
+            raise MemoryAccessError(
+                f"this scope is limited to account {scope.account_id!r}; version {to_version} of {key!r} "
+                "does not belong to it"
             )
         latest = versions[-1].version
         write = MemoryWrite(
@@ -1076,17 +1136,21 @@ class Memory:
         )
 
     async def forget(self, item_id: str, *, scope: Scope, reason: str = "") -> int:
-        """Delete an item with every version, chunk, embedding and audit entry. Returns the number of versions removed."""
+        """Delete an item with every version, chunk, embedding and audit entry. Returns the number of versions removed.
+
+        An item that another account has under the same key stays.
+        """
         self._require_admin(scope, "forgetting a memory item")
         tenant = scope.tenant_id
         async with self.db.transaction(tenant=tenant):
-            item = await self.store.get(tenant, item_id_of(item_id))
-            if item is None:
-                raise NotFoundError(f"no memory item {item_id!r}")
+            item = await self._get_locked(tenant, item_id)
             if item.key is not None:
-                items, chunks = await self.store.delete_matching(
-                    tenant, "layer = :layer AND item_key = :key", {"layer": item.layer.value, "key": item.key}
-                )
+                condition = "layer = :layer AND item_key = :key AND account_id IS NULL"
+                params = {"layer": item.layer.value, "key": item.key}
+                if item.account_id is not None:
+                    condition = "layer = :layer AND item_key = :key AND account_id = :account"
+                    params["account"] = item.account_id
+                items, chunks = await self.store.delete_matching(tenant, condition, params)
             else:
                 items, chunks = await self.store.delete_matching(tenant, "id = :id", {"id": item.id})
             await self.store.add_event(
@@ -1189,21 +1253,26 @@ class Memory:
         return items
 
     async def reindex(self, *, scope: Scope, batch_size: int = 200) -> int:
-        """Embed this tenant's chunks that have no vector from the current embedder. Returns how many.
+        """Bring this tenant's search indexes up to date. Returns how many chunks it changed.
 
-        Run it after changing the embedder, or after installing pgvector on a database that
-        was used without it.
+        A chunk without a vector from the current embedder is embedded. On Postgres, a chunk
+        whose words were indexed by an earlier release, or under another ``fts_config``, is
+        indexed again. Run it after changing one of them, after installing pgvector on a
+        database that was used without it, and after an upgrade whose notes ask for it.
         """
         tenant = scope.tenant_id
         total = 0
         while True:
             async with self.db.transaction(tenant=tenant):
-                pending = await self.store.chunks_to_embed(tenant, self.embedder.name, limit=batch_size)
+                pending = await self.store.outdated_chunks(tenant, self.embedder.name, limit=batch_size)
             if not pending:
                 return total
-            vectors = await self.embedder.embed([chunk.content for chunk in pending], scope=scope)
+            bare = [entry.chunk for entry in pending if entry.needs_vector]
+            vectors = (
+                await self.embedder.embed([chunk.content for chunk in bare], scope=scope) if bare else []
+            )
             async with self.db.transaction(tenant=tenant):
-                for chunk, vector in zip(pending, vectors, strict=True):
+                for chunk, vector in zip(bare, vectors, strict=True):
                     await self.store.set_embedding(
                         tenant,
                         chunk.id,
@@ -1211,4 +1280,9 @@ class Memory:
                         embed_model=self.embedder.name,
                         dims=self.embedder.dimensions,
                     )
+                for entry in pending:
+                    if entry.needs_words:
+                        await self.store.set_words(
+                            tenant, entry.chunk.id, title=entry.title, content=entry.chunk.content
+                        )
             total += len(pending)

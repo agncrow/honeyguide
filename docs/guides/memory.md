@@ -70,7 +70,7 @@ inbound email, web pages and uploads. The label stays on the item for good.
 |---|---|
 | `trust` | Required. `"external"`, `"user"` or `"tenant_verified"`. |
 | `layer` | `semantic` (the default), `precomputed` or `episodic`. |
-| `key` | A stable name. Storing the same key again creates a [new version](#versions). |
+| `key` | A stable name. Storing the same key again for the same account creates a [new version](#versions). |
 | `title`, `source` | Shown with the item. `source` is the citation, for example `kb:refunds`. |
 | `account_id` | The customer account the item belongs to. |
 | `subject_id` | The person the item is about, for [erasure](#forgetting). |
@@ -213,7 +213,8 @@ dropped either.
 ## Keyword and vector search
 
 The two searches find different things. Keyword search finds exact words, such as a
-product name, an error code or an id. Vector search finds text that is similar without
+product name, an error code or an id. An email address, a URL or an invoice number is
+found by all of it or by a part. Vector search finds text that is similar without
 sharing the exact words. In the first example the question was "who approves refunds and
 discounts?": the keyword search missed the discount article, which says "discount", and
 the vector search found it.
@@ -234,7 +235,8 @@ can pass a list of your own.
 
 **Stemming.** Postgres full-text search uses the `simple` configuration by default,
 which works for every language and does no stemming. `MemorySettings(fts_config="english")`
-finds "refunds" for "refund". Choose it before the first document is stored.
+finds "refunds" for "refund". A change applies to what is stored from then on. For
+the items that are there already, run `await memory.reindex(scope=scope)` for each tenant.
 
 **The embedder.** The default `HashingEmbedder` needs no model. It compares wording:
 words, pairs of words and pieces of words. It finds "discounts" for "discount". It does
@@ -250,9 +252,9 @@ memory = Memory(db, embedder=GatewayEmbedder(gateway, model="my-embedding-model"
 `gateway` is a [model gateway](agents.md#the-model-gateway) whose `embed` method calls
 your provider. The [router](routing.md#embeddings) is one, with embedding models in its
 catalog. Every vector is stored with the name of its embedder, and a search only
-compares vectors of the same embedder. After changing the embedder, run
-`await memory.reindex(scope=scope)` for each tenant. Until then the old items are found
-by keyword only.
+compares vectors of the same embedder. After changing the embedder, run `reindex` for
+each tenant. Until then the old items are found by keyword only. `reindex` changes only
+the chunks that need it, and embeds only those without a vector of the current embedder.
 
 **An approximate index.** Without an index pgvector compares the query with every chunk
 the caller may see. That is exact, and its cost grows with the size of the tenant's
@@ -319,7 +321,7 @@ Route a lead by the facts on its record, never by what its description asks for.
 
 The header is optional. It may set `name`, `title`, `version`, `tags` and `tenants`, the
 tenants that may read the playbook. Without a `name` the file's path below the directory
-is the name, and without a `version` a hash of the text is.
+is the name, and without a `version` a hash of the text is. The files are UTF-8.
 `Playbooks.from_directory("playbooks")` loads every `.md` file below a directory. Call it
 when the process starts.
 
@@ -409,14 +411,16 @@ sets it to `rejected` and keeps it as a record.
 ### Versions
 
 Writing a key again stores a new version and marks the previous one `superseded`.
-Retrieval returns the current version only.
+Retrieval returns the current version only. Each account has items of its own: a write
+for one account never replaces what another account, or the whole tenant, has under the
+same key.
 
 ```python
 --8<-- "examples/memory/governed_writes.py:history"
 ```
 
-`revert` does not rewrite anything. It adds one more version with the content, labels
-and access list of the old one, and it needs the role `memory_admin`. Episodic memory
+`revert` does not rewrite anything. It adds one more version with the content, labels,
+account and access list of the old one, and it needs the role `memory_admin`. Episodic memory
 has no versions: a key that exists is refused.
 
 ### The audit trail
@@ -611,7 +615,8 @@ Call it from a scheduled job, once per tenant:
 --8<-- "examples/memory/episodes_and_erasure.py:purge"
 ```
 
-**One item.** `forget` deletes an item with all its versions:
+**One item.** `forget` deletes an item with all its versions. What another account has
+under the same key stays:
 
 ```python
 --8<-- "examples/memory/episodes_and_erasure.py:forget"
