@@ -190,6 +190,32 @@ async def test_a_note_is_linked_too(make_plane: PlaneFactory, scope: Scope, db: 
     assert all(report.ok for report in await plane.ledger.verify())
 
 
+async def test_text_a_database_cannot_hold_is_hashed_as_it_is_stored(
+    make_plane: PlaneFactory, scope: Scope
+) -> None:
+    plane = await make_plane(ledger_chain=LedgerChain(KEY))
+    odd = "a\x00b \ud83d end"  # a NUL, and half of an emoji
+    params = {"lead_id": "L1", "status": "qualified", "score": 1, "reason": odd}
+    asked = await plane.propose(
+        "lead.move_region",
+        {"lead_id": "L2", "region": "emea"},
+        scope=scope,
+        idempotency_key="move",
+        rationale=odd,
+    )
+    done = await plane.propose("lead.qualify", params, scope=scope, idempotency_key="qualify", rationale=odd)
+    await plane.approvals.reject(asked.approval_id or "", scope=approver(), comment=odd)
+    rejected = await plane.resume(asked.action_id)
+
+    assert (done.status, rejected.status) == (ActionStatus.SUCCEEDED, ActionStatus.REJECTED)
+    assert done.diff is not None and done.diff.after_values()["RoutingReason"] == "a\ufffdb \ufffd end"
+    assert rejected.reasons == ["rejected by dana: a\ufffdb \ufffd end"]
+    assert problems(await plane.ledger.verify()) == []
+    # The same request again is the same action, not another one under its id.
+    again = await plane.propose("lead.qualify", params, scope=scope, idempotency_key="qualify")
+    assert again.action_id == done.action_id
+
+
 async def test_concurrent_writes_of_one_tenant_make_one_unbroken_chain(
     make_plane: PlaneFactory, scope: Scope, db: Database
 ) -> None:

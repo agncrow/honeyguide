@@ -279,6 +279,24 @@ async def test_the_inbox_shows_pending_requests_the_caller_may_decide_oldest_fir
     assert [r.approval_id for r in await store.inbox(approver("tenant-b"))] == ["apr_b"]
 
 
+async def test_requests_for_other_people_do_not_fill_the_inbox(store: ApprovalStore) -> None:
+    for number in range(205):
+        await ask(store, f"apr_finance_{number:03}", approvers=["role:finance"], batch_key="moves")
+    for number in range(205):
+        await ask(store, f"apr_own_{number:03}", requested_by="user:dana", batch_key="moves")
+    await ask(store, "apr_x", batch_key="moves")
+    await ask(store, "apr_y", approvers=["user:erin", "user:dana"], batch_key="moves")
+
+    assert [r.approval_id for r in await store.inbox(DANA)] == ["apr_x", "apr_y"]
+    assert [r.approval_id for r in await store.inbox(DANA, limit=1)] == ["apr_x"]
+    assert len(await store.inbox(ERIN, limit=300)) == 207
+    assert await store.inbox(approver("tenant-a", "nobody", "sales"), limit=0) == []
+
+    decided = await store.decide_batch("moves", scope=ERIN, approve=True)
+    assert len(decided) == 207 and all(r.status is ApprovalStatus.APPROVED for r in decided)
+    assert await store.inbox(DANA) == []
+
+
 # -- delegation ----------------------------------------------------------------------------------------------
 
 

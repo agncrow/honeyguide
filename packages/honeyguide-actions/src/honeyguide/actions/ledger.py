@@ -11,7 +11,7 @@ step that was taken and why.
 from __future__ import annotations
 
 import enum
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -112,7 +112,7 @@ _TERMINAL = frozenset(
 )
 
 # States that count against the blast-radius caps: a write was made, is being made, or may have been made.
-_COUNTED = (
+COUNTED = (
     ActionState.RESERVED,
     ActionState.EXECUTING,
     ActionState.WRITTEN,
@@ -166,7 +166,8 @@ class ActionRecord(BaseModel):
     record_id: str | None = None
     operation: str = "update"
     writes: int = 1
-    """How many records the action changes: more than one for an action that writes several."""
+    """How many records the action changes: more than one for an action that writes several,
+    and for one that stopped halfway, those it changed."""
     state: ActionState
     proposal: ActionProposal
     proposal_hash: str
@@ -405,17 +406,33 @@ class Ledger:
         *,
         in_a_run: bool | None = None,
         updated_before: float | None = None,
+        actions: Collection[str] | None = None,
+        due: float | None = None,
         after: tuple[float, str] | None = None,
         limit: int = 200,
     ) -> list[ActionRecord]:
         """Actions in any of ``states``, oldest update first. Used by sweepers.
 
-        ``in_a_run`` keeps only actions that belong to a run (``True``) or to none (``False``).
+        ``in_a_run`` keeps only actions that belong to a run (``True``) or to none (``False``),
+        and ``actions`` only those with one of these names. ``due`` is a moment: actions that
+        wait until later are left out, and so are writes that a worker holds a claim on then.
         ``after`` continues a scan: pass ``(updated_at, action_id)`` of the last record of the
         previous page.
         """
+        if actions is not None and not actions:
+            return []
         clause, params = expand_in("s", [state.value for state in states])
         conditions = [f"state IN ({clause})"]
+        if actions is not None:
+            names, name_params = expand_in("action", sorted(actions))
+            conditions.append(f"action IN ({names})")
+            params = {**params, **name_params}
+        if due is not None:
+            conditions.append("(retry_after IS NULL OR retry_after <= :due)")
+            conditions.append(
+                "(state <> 'executing' OR claim_expires_at IS NULL OR claim_expires_at <= :due)"
+            )
+            params = {**params, "due": float(due)}
         if in_a_run is not None:
             conditions.append("run_id IS NOT NULL" if in_a_run else "run_id IS NULL")
         if updated_before is not None:
@@ -433,17 +450,24 @@ class Ledger:
         )
         return [self._record(row) for row in rows]
 
-    async def decided_while_waiting(self, *, limit: int = 200) -> list[ActionRecord]:
-        """Actions still marked as awaiting approval whose request has been decided, voided or expired."""
+    async def decided_while_waiting(
+        self, *, after: tuple[float, str] | None = None, limit: int = 200
+    ) -> list[ActionRecord]:
+        """Actions still marked as awaiting approval whose request has been decided, voided or expired.
+
+        Oldest update first. ``after`` continues a scan, as in :meth:`in_states`.
+        """
+        since, since_id = after if after is not None else (-1.0, "")
         rows = await self.db.fetch_all(
             """
             SELECT a.* FROM hg_actions a
             JOIN hg_approvals p ON p.approval_id = a.approval_id
             WHERE a.state = 'awaiting_approval' AND p.status <> 'pending'
+              AND (a.updated_at > :after_ts OR (a.updated_at = :after_ts AND a.action_id > :after_id))
             ORDER BY a.updated_at, a.action_id
             LIMIT :limit
             """,
-            {"limit": int(limit)},
+            {"after_ts": float(since), "after_id": since_id, "limit": int(limit)},
         )
         return [self._record(row) for row in rows]
 
@@ -874,15 +898,19 @@ class Ledger:
 
         ``tenant_last_hour`` and ``workflow_last_hour`` count the records of reservations
         within the window; ``run`` counts the records of every reservation of the run. An
-        action that writes several records counts once for each of them.
+        action that writes several records counts once for each of them. One that stopped
+        halfway, or waits to go on, counts for the records it has changed.
         """
-        clause, params = expand_in("s", [state.value for state in _COUNTED])
+        states, params = expand_in("s", [state.value for state in COUNTED])
+        # Outside those states only an action that writes several records has a receipt:
+        # of the writes it made before it stopped. ``writes`` is then the number of these.
+        counted = f"(state IN ({states}) OR receipt IS NOT NULL)"
         cutoff = self.clock.now() - window_seconds
         counts = {"tenant_last_hour": 0, "workflow_last_hour": 0, "run": 0}
         counts["tenant_last_hour"] = int(
             await self.db.fetch_val(
                 f"SELECT COALESCE(SUM(writes), 0) FROM hg_actions WHERE tenant_id = :tenant_id "  # noqa: S608
-                f"AND reserved_at >= :cutoff AND state IN ({clause})",
+                f"AND reserved_at >= :cutoff AND {counted}",
                 {**params, "tenant_id": tenant_id, "cutoff": cutoff},
             )
             or 0
@@ -891,7 +919,7 @@ class Ledger:
             counts["workflow_last_hour"] = int(
                 await self.db.fetch_val(
                     f"SELECT COALESCE(SUM(writes), 0) FROM hg_actions WHERE tenant_id = :tenant_id AND workflow = :workflow "  # noqa: S608
-                    f"AND reserved_at >= :cutoff AND state IN ({clause})",
+                    f"AND reserved_at >= :cutoff AND {counted}",
                     {**params, "tenant_id": tenant_id, "workflow": workflow, "cutoff": cutoff},
                 )
                 or 0
@@ -900,7 +928,7 @@ class Ledger:
             counts["run"] = int(
                 await self.db.fetch_val(
                     f"SELECT COALESCE(SUM(writes), 0) FROM hg_actions WHERE tenant_id = :tenant_id AND run_id = :run_id "  # noqa: S608
-                    f"AND reserved_at IS NOT NULL AND state IN ({clause})",
+                    f"AND reserved_at IS NOT NULL AND {counted}",
                     {**params, "tenant_id": tenant_id, "run_id": run_id},
                 )
                 or 0

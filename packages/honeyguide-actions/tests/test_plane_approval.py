@@ -474,6 +474,51 @@ async def test_binding_to_fields_asks_for_approval_when_policy_became_stricter(
     assert await world.write_count() == 0
 
 
+@pytest.mark.parametrize(
+    ("for_hot_leads", "stands"),
+    [
+        ({"approvers": ["role:approver"]}, True),
+        ({"approvers": ["user:dana", "role:finance"]}, True),
+        ({"approvers": ["role:finance"]}, False),
+        ({"approvers": ["role:approver"], "required_approvals": 2}, False),
+    ],
+    ids=["same-people", "named-otherwise", "other-people", "more-people"],
+)
+async def test_binding_to_fields_asks_again_when_policy_wants_other_or_more_approvals(
+    make_plane: PlaneFactory,
+    world: SimulatedCrm,
+    scope: Scope,
+    for_hot_leads: dict[str, Any],
+    stands: bool,
+) -> None:
+    policy = RulePolicy()
+    policy.require_approval(
+        "moves", when=lambda r: r.record.get("Rating") != "hot", reason="a move", approvers=["role:approver"]
+    )
+    policy.require_approval(
+        "hot-moves", when=lambda r: r.record.get("Rating") == "hot", reason="a hot lead", **for_hot_leads
+    )
+    plane = await make_plane(policy=policy, settings=PlaneSettings(approval_binding="fields"))
+    waiting = await waiting_move(plane, scope)
+    await plane.approvals.approve(waiting.approval_id, scope=approver())
+    await world.human_edit("tenant-a", "Lead", "L1", {"Rating": "hot"})
+
+    result = await plane.resume(waiting.action_id)
+
+    if stands:
+        assert result.status is ActionStatus.SUCCEEDED and result.approval_id == waiting.approval_id
+        return
+    assert result.status is ActionStatus.AWAITING_APPROVAL and result.approval_id != waiting.approval_id
+    assert result.reasons == ["a hot lead"] and await world.write_count() == 0
+    for person in ("erin", "finn"):
+        inbox = await plane.approvals.inbox(approver("tenant-a", person, "approver", "finance"))
+        for request in inbox:
+            await plane.approvals.approve(
+                request.approval_id, scope=approver("tenant-a", person, "approver", "finance")
+            )
+    assert (await plane.resume(waiting.action_id)).status is ActionStatus.SUCCEEDED
+
+
 # -- timeouts and escalation ----------------------------------------------------------------------------------
 
 

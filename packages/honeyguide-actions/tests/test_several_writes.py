@@ -12,6 +12,7 @@ from honeyguide.actions import (
     ActionPlane,
     ActionRegistry,
     ActionState,
+    BlastRadius,
     Check,
     PlaneSettings,
     RulePolicy,
@@ -20,7 +21,15 @@ from honeyguide.actions import (
 )
 from honeyguide.actions.policy import PolicyInput, default_policy
 from honeyguide.actions.testing import approver
-from honeyguide.core import ActionStatus, ConnectorCapabilities, Scope
+from honeyguide.core import (
+    ActionOrigin,
+    ActionProposal,
+    ActionResult,
+    ActionStatus,
+    ConnectorCapabilities,
+    RunStatus,
+    Scope,
+)
 from honeyguide.core.clock import FakeClock
 from honeyguide.core.connectors import DeleteConnector
 from honeyguide.core.db import Database
@@ -30,6 +39,8 @@ from honeyguide.core.testing import SimulatedCrash, crash_at
 PlaneFactory = Callable[..., Awaitable[ActionPlane]]
 CLAIM = 30.0
 MERGE = {"keep": "L1", "drop": "L2", "task_id": "T1"}
+FIRST_TWO = "1. update Lead/L1 (Rating: 'cold' -> 'hot'); 2. update Task/T1 (WhoId: 'L2' -> 'L1')"
+STAY_IN_PLACE = f"2 of 3 writes were made before the action stopped, and stay in place: {FIRST_TWO}"
 
 
 class Drop(BaseModel):
@@ -529,9 +540,33 @@ async def test_what_the_plane_refuses_to_plan(make: PlaneFactory, scope: Scope) 
     assert none.reasons == ["the action asks for several writes and gives none"]
 
 
-async def test_the_blast_radius_counts_each_record(make: PlaneFactory, scope: Scope) -> None:
-    from honeyguide.actions import BlastRadius
+async def test_a_record_is_written_once_by_one_action(
+    make: PlaneFactory, crm_world: SimulatedCrm, scope: Scope
+) -> None:
+    registry = ActionRegistry()
 
+    @registry.action("lead.untidy", connector="crm", object_type="Lead", fields=["Rating", "Task.Subject"])
+    def untidy(p: Merge) -> Write:
+        """Rate a lead and delete it."""
+        return Write.several(
+            Write.update(p.keep, {"Rating": "hot"}),
+            Write.update(p.keep, {"Subject": "a task with the id of a lead"}, object_type="Task"),
+            Write.create({"Subject": "one"}, object_type="Task"),
+            Write.create({"Subject": "two"}, object_type="Task"),
+            Write.delete(p.keep, object_type="Lead"),
+        )
+
+    plane = await make(registry=registry)
+    result = await plane.propose("lead.untidy", MERGE, scope=scope, idempotency_key="u")
+
+    assert result.status is ActionStatus.INVALID
+    assert result.reasons == [
+        "write 5 is for Lead/L1, as write 1 is: an action writes a record once, so put its changes into one write"
+    ]
+    assert await crm_world.write_count() == 0
+
+
+async def test_the_blast_radius_counts_each_record(make: PlaneFactory, scope: Scope) -> None:
     plane = await make(settings=PlaneSettings(blast_radius=BlastRadius(tenant_per_hour=2)))
     result = await plane.propose("lead.merge", MERGE, scope=scope, idempotency_key="m")
 
@@ -539,3 +574,295 @@ async def test_the_blast_radius_counts_each_record(make: PlaneFactory, scope: Sc
     assert result.reasons == [
         "blast-radius cap: the tenant made 0 writes in the last hour, and this action writes 3 records (limit 2)"
     ]
+
+
+# -- a record that changes halfway -------------------------------------------------------------------------
+
+
+@pytest.fixture
+def edited_halfway(crm_world: SimulatedCrm, monkeypatch: pytest.MonkeyPatch) -> SimulatedCrm:
+    """Someone edits the lead that is to be deleted, right after the first two writes were made."""
+    update = crm_world.update
+
+    async def update_and_edit(scope: Scope, object_type: str, *args: Any, **options: Any) -> Any:
+        receipt = await update(scope, object_type, *args, **options)
+        if object_type == "Task" and crm_world.update is update_and_edit:
+            monkeypatch.setattr(crm_world, "update", update)
+            await crm_world.human_edit("tenant-a", "Lead", "L2", {"Company": "Globex Corporation"})
+        return receipt
+
+    monkeypatch.setattr(crm_world, "update", update_and_edit)
+    return crm_world
+
+
+async def merge_halfway(plane: ActionPlane, scope: Scope) -> ActionResult:
+    """A merge that waits for a second approval, after two of its three writes."""
+    asked = await plane.propose("lead.merge", MERGE, scope=scope, idempotency_key="m")
+    await plane.approvals.approve(asked.approval_id or "", scope=approver())
+    asked_again = await plane.resume(asked.action_id)
+    assert asked_again.status is ActionStatus.AWAITING_APPROVAL
+    assert asked_again.approval_id != asked.approval_id
+    return asked_again
+
+
+async def api_writes(world: SimulatedCrm) -> list[tuple[str | None, str]]:
+    writes = sorted(await world.writes("tenant-a", include_replays=True), key=lambda write: write.id)
+    return [(w.record_id, w.operation) for w in writes if w.actor.startswith("api:")]
+
+
+async def test_the_rest_of_a_half_done_action_is_approved_again(
+    make: PlaneFactory, edited_halfway: SimulatedCrm, scope: Scope
+) -> None:
+    plane = await make(policy=default_policy())
+    waiting = await merge_halfway(plane, scope)
+
+    request = await plane.approvals.get(waiting.approval_id or "")
+    # The approver sees the whole change, and which part of it is made already.
+    assert [part.describe() for part in request.diff.parts] == [
+        "update Lead/L1 (Rating: 'cold' -> 'hot')",
+        "update Task/T1 (WhoId: 'L2' -> 'L1')",
+        "delete Lead/L2",
+    ]
+    assert request.reasons[-1] == f"2 of 3 writes are made already, and this is about the rest: {FIRST_TWO}"
+    assert waiting.reasons == request.reasons
+    gone = {change.field: change.before for change in request.diff.parts[2].changes}
+    assert gone["Company"] == "Globex Corporation"
+
+    await plane.approvals.approve(request.approval_id, scope=approver())
+    done = await plane.resume(waiting.action_id)
+
+    assert done.status is ActionStatus.SUCCEEDED, done.reasons
+    assert await api_writes(edited_halfway) == [("L1", "update"), ("T1", "update"), ("L2", "delete")]
+
+
+async def test_a_half_done_action_that_is_rejected_says_what_it_wrote_and_can_be_compensated(
+    make: PlaneFactory, edited_halfway: SimulatedCrm, scope: Scope
+) -> None:
+    plane = await make(policy=default_policy())
+    waiting = await merge_halfway(plane, scope)
+    with pytest.raises(ValidationFailedError, match="awaiting_approval; it can be compensated once it has"):
+        await plane.compensate(waiting.action_id, scope=scope)
+
+    await plane.approvals.reject(waiting.approval_id or "", scope=approver(), comment="keep Globex")
+    rejected = await plane.resume(waiting.action_id)
+
+    assert rejected.status is ActionStatus.REJECTED
+    assert rejected.reasons == ["rejected by dana: keep Globex", STAY_IN_PLACE]
+    undone = await plane.compensate(waiting.action_id, scope=scope)
+    assert undone.status is ActionStatus.SUCCEEDED, undone.reasons
+    assert (await fields(edited_halfway, "Lead", "L1") or {})["Rating"] == "cold"
+    assert (await fields(edited_halfway, "Task", "T1") or {})["WhoId"] == "L2"
+
+
+async def test_business_rules_are_not_asked_about_a_half_done_action(
+    make: PlaneFactory, edited_halfway: SimulatedCrm, scope: Scope
+) -> None:
+    registry = build_registry()
+
+    def not_hot_yet(check: Check[Merge]) -> str | None:
+        kept = check.records[0]
+        assert kept is not None
+        return "the lead is hot already" if kept.get("Rating") == "hot" else None
+
+    registry.get("lead.merge").invariants.append(not_hot_yet)
+    plane = await make(registry=registry)
+    result = await plane.propose("lead.merge", MERGE, scope=scope, idempotency_key="m")
+
+    assert result.status is ActionStatus.SUCCEEDED, result.reasons
+    assert (await stages(plane, result.action_id)).count("diff_changed") == 1
+
+
+@pytest.mark.parametrize("noticed", ["when it is sent", "after a conflict"])
+async def test_what_someone_else_deleted_halfway_is_not_a_write_of_the_action(
+    make: PlaneFactory,
+    crm_world: SimulatedCrm,
+    scope: Scope,
+    monkeypatch: pytest.MonkeyPatch,
+    noticed: str,
+) -> None:
+    update = crm_world.update
+
+    async def update_and_delete(scope: Scope, object_type: str, *args: Any, **options: Any) -> Any:
+        receipt = await update(scope, object_type, *args, **options)
+        if object_type == "Task":
+            monkeypatch.setattr(crm_world, "update", update)
+            await crm_world.delete(Scope.system("tenant-a"), "Lead", "L2")
+            if noticed == "after a conflict":
+                await crm_world.inject("version_conflict", operation="delete")
+        return receipt
+
+    monkeypatch.setattr(crm_world, "update", update_and_delete)
+    plane = await make()
+    result = await plane.propose("lead.merge", MERGE, scope=scope, idempotency_key="m")
+
+    assert result.status is ActionStatus.SUCCEEDED, result.reasons
+    record = await plane.get(result.action_id)
+    assert record.diff is not None and record.writes == 2 and record.diff_hash == record.diff.hash
+    assert record.diff.parts[2].describe() == "delete Lead/L2 (already gone)"
+    assert record.receipt is not None and [part.id for part in record.receipt.parts] == ["L1", "T1", "L2"]
+    undone = await plane.compensate(result.action_id, scope=scope)  # both of its own writes are updates
+    assert undone.status is ActionStatus.SUCCEEDED, undone.reasons
+
+
+async def test_an_action_whose_code_changed_halfway_stops(
+    make: PlaneFactory, edited_halfway: SimulatedCrm, scope: Scope
+) -> None:
+    old = await make(policy=default_policy())
+    waiting = await merge_halfway(old, scope)
+    await old.approvals.approve(waiting.approval_id or "", scope=approver())
+
+    registry = ActionRegistry()
+
+    @registry.action("lead.merge", connector="crm", object_type="Lead", fields=["Rating", "Task.WhoId"])
+    def merge(p: Merge) -> Write:
+        """The next release, which moves the task first."""
+        return Write.several(
+            Write.update(p.task_id, {"WhoId": p.keep}, object_type="Task"),
+            Write.update(p.keep, {"Rating": "hot"}),
+            Write.delete(p.drop),
+        )
+
+    new = await make(registry=registry, policy=default_policy())
+    result = await new.resume(waiting.action_id)
+
+    assert result.status is ActionStatus.FAILED
+    assert result.reasons == [
+        "the action's code changed halfway: it no longer starts with the writes it has already made",
+        STAY_IN_PLACE,
+    ]
+    assert await fields(edited_halfway, "Lead", "L2") is not None
+
+
+# -- half-done actions under the caps ----------------------------------------------------------------------
+
+
+async def test_the_writes_of_an_action_that_failed_halfway_count_against_the_caps(
+    make: PlaneFactory, crm_world: SimulatedCrm, scope: Scope
+) -> None:
+    plane = await make(settings=PlaneSettings(blast_radius=BlastRadius(tenant_per_hour=3)))
+    await crm_world.inject("permanent_error", operation="delete")
+    failed = await plane.propose("lead.merge", MERGE, scope=scope, idempotency_key="m")
+    assert failed.status is ActionStatus.FAILED and (await plane.get(failed.action_id)).writes == 2
+
+    two = await plane.propose(
+        "lead.rate_and_task", {"keep": "L3", "drop": "-", "task_id": "T2"}, scope=scope, idempotency_key="2"
+    )
+    one = await plane.propose("lead.delete", {"lead_id": "L3"}, scope=scope, idempotency_key="1")
+
+    assert two.status is ActionStatus.BLOCKED
+    assert two.reasons == [
+        "blast-radius cap: the tenant made 2 writes in the last hour, and this action writes 2 records (limit 3)"
+    ]
+    assert one.status is ActionStatus.SUCCEEDED
+
+
+async def test_an_action_that_goes_on_halfway_does_not_count_its_first_writes_twice(
+    make: PlaneFactory, edited_halfway: SimulatedCrm, scope: Scope
+) -> None:
+    plane = await make(
+        policy=default_policy(), settings=PlaneSettings(blast_radius=BlastRadius(tenant_per_hour=3))
+    )
+    waiting = await merge_halfway(plane, scope)
+    radius = await plane.ledger.blast_radius(tenant_id="tenant-a", workflow=None, run_id=None)
+    assert radius["tenant_last_hour"] == 2
+
+    await plane.approvals.approve(waiting.approval_id or "", scope=approver())
+    done = await plane.resume(waiting.action_id)
+
+    assert done.status is ActionStatus.SUCCEEDED, done.reasons
+    radius = await plane.ledger.blast_radius(tenant_id="tenant-a", workflow=None, run_id=None)
+    assert radius["tenant_last_hour"] == 3
+
+
+async def test_a_cap_that_stops_the_rest_says_what_was_written(
+    make: PlaneFactory, edited_halfway: SimulatedCrm, scope: Scope
+) -> None:
+    plane = await make(
+        policy=default_policy(), settings=PlaneSettings(blast_radius=BlastRadius(tenant_per_hour=3))
+    )
+    waiting = await merge_halfway(plane, scope)
+    other = ActionRegistry()
+
+    @other.action("lead.rate", connector="crm", object_type="Lead", fields=["Rating"], risk="low")
+    def rate(p: Drop) -> Write:
+        """Rate a lead hot."""
+        return Write.update(p.lead_id, {"Rating": "hot"})
+
+    meanwhile = await make(registry=other)
+    rated = await meanwhile.propose("lead.rate", {"lead_id": "L3"}, scope=scope, idempotency_key="r")
+    assert rated.status is ActionStatus.SUCCEEDED
+
+    await plane.approvals.approve(waiting.approval_id or "", scope=approver())
+    result = await plane.resume(waiting.action_id)
+
+    assert result.status is ActionStatus.BLOCKED
+    assert result.reasons == [
+        "blast-radius cap: the tenant made 3 writes in the last hour (limit 3)",
+        STAY_IN_PLACE,
+    ]
+
+
+# -- a run that ends halfway -------------------------------------------------------------------------------
+
+
+class Runs:
+    """A runtime whose only run ends when a test says so."""
+
+    def __init__(self) -> None:
+        self.status = RunStatus.RUNNING
+
+    async def signal(self, *args: Any, **options: Any) -> bool:
+        return False
+
+    async def get(self, run_id: str) -> Any:
+        return type("Run", (), {"status": self.status})
+
+
+async def cancelled_halfway(plane: ActionPlane, clock: FakeClock, scope: Scope) -> tuple[Any, ...]:
+    """A merge whose run dies before the third write and does not come back."""
+    runs = Runs()
+    plane.connect(runs)
+    proposal = ActionProposal(action="lead.merge", params=MERGE)
+    submit = {"scope": scope, "action_id": "act_1", "origin": ActionOrigin(run_id="run-1")}
+    crash_at("actions.before_write", on_hit=3)
+    with pytest.raises(SimulatedCrash):
+        await plane.submit(proposal, **submit)  # type: ignore[arg-type]
+    runs.status = RunStatus.FAILED
+    for _ in range(2):  # the first round finds out about the third write, the second cancels the action
+        clock.advance(301)
+        await plane.tick()
+    return proposal, submit
+
+
+async def test_an_action_cancelled_halfway_says_what_it_wrote_and_goes_on_with_its_run(
+    make: PlaneFactory, crm_world: SimulatedCrm, fake_clock: FakeClock, scope: Scope
+) -> None:
+    plane = await make()
+    proposal, submit = await cancelled_halfway(plane, fake_clock, scope)
+
+    record = await plane.get("act_1")
+    assert record.state is ActionState.CANCELLED
+    assert record.reasons == ["the run that proposed this action ended (failed)", STAY_IN_PLACE]
+    assert (await plane.history("act_1"))[-1].data["reasons"] == record.reasons
+    radius = await plane.ledger.blast_radius(tenant_id="tenant-a", workflow=None, run_id="run-1")
+    assert radius["run"] == 2
+
+    done = await plane.submit(proposal, **submit)  # the run was retried
+    assert done.status is ActionStatus.SUCCEEDED, done.reasons
+    assert await api_writes(crm_world) == [("L1", "update"), ("T1", "update"), ("L2", "delete")]
+    assert done.diff is not None and done.diff.writes == 3
+
+
+async def test_an_action_that_was_compensated_is_not_reopened(
+    make: PlaneFactory, crm_world: SimulatedCrm, fake_clock: FakeClock, scope: Scope
+) -> None:
+    plane = await make()
+    proposal, submit = await cancelled_halfway(plane, fake_clock, scope)
+    undone = await plane.compensate("act_1", scope=scope)
+    assert undone.status is ActionStatus.SUCCEEDED, undone.reasons
+    before = await crm_world.write_count()
+
+    again = await plane.submit(proposal, **submit)
+
+    assert again.status is ActionStatus.CANCELLED
+    assert await crm_world.write_count() == before

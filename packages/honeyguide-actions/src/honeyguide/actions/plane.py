@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import asyncio
 import datetime as dt
+import functools
 import hashlib
 import logging
 from collections.abc import Awaitable, Callable, Mapping, Sequence
@@ -78,7 +79,15 @@ from honeyguide.core.step import RetryPolicy
 
 from .approvals import ApprovalRequest, ApprovalStatus, ApprovalStore
 from .chain import LedgerChain
-from .ledger import ActionEvent, ActionPruneReport, ActionRecord, ActionState, Ledger, proposal_fingerprint
+from .ledger import (
+    COUNTED,
+    ActionEvent,
+    ActionPruneReport,
+    ActionRecord,
+    ActionState,
+    Ledger,
+    proposal_fingerprint,
+)
 from .policy import PolicyEngine, PolicyInput, default_policy
 from .registry import MAX_WRITES, ActionRegistry, ActionSpec, Check, Write
 from .schema import ACTION_MIGRATIONS
@@ -89,12 +98,17 @@ log = logging.getLogger("honeyguide.actions")
 
 _MAX_TRANSITIONS = 64
 _SCAN_PAGE = 200
+_ROUND_SECONDS = 30.0
+"""How long one round of the housekeeping goes on continuing actions before it leaves the rest to the next."""
 
 # Why an action ends in ``noop``, by operation (an update says it in its own words).
 _NOTHING_TO_DO = {
     "delete": "the record does not exist",
     "several": "nothing to write: every record is already as this action would leave it",
 }
+
+# Why an action that has made some of its writes cannot go on after its code was changed.
+_OTHER_WRITES = "the action's code changed halfway: it no longer starts with the writes it has already made"
 
 # States in which an action waits and no write is in flight.
 _WAITING = (
@@ -132,7 +146,8 @@ class PlaneSettings(BaseModel):
     """Backoff between attempts after a transient failure."""
     read_retry: RetryPolicy = RetryPolicy(max_attempts=3, initial_delay=0.2, max_delay=2.0)
     pending_deadline_seconds: float = Field(default=900.0, gt=0)
-    """How long an action may wait on throttles, an open circuit breaker or failing reads."""
+    """How long an action may wait on throttles, an open circuit breaker or failing reads, and how
+    long :meth:`ActionPlane.tick` goes on trying one that only raises errors."""
     orphan_seconds: float = Field(default=300.0, gt=0)
     """How long a write in flight may sit untouched before :meth:`ActionPlane.tick` finds out
     what happened to it, even though it belongs to a run. Covers runs that died or were cancelled."""
@@ -230,8 +245,36 @@ def _partly_written(diff: ActionDiff | None, receipt: WriteReceipt | None) -> st
     made = _made(diff, receipt)
     if not made or diff is None:
         return None
-    listed = "; ".join(f"{index + 1}. {part.describe()}" for index, part in made)
-    return f"{len(made)} of {len(diff.parts)} writes were made before the action stopped, and stay in place: {listed}"
+    return (
+        f"{len(made)} of {len(diff.parts)} writes were made before the action stopped, "
+        f"and stay in place: {_listed(made)}"
+    )
+
+
+def _listed(made: Sequence[tuple[int, ActionDiff]]) -> str:
+    return "; ".join(f"{index + 1}. {part.describe()}" for index, part in made)
+
+
+def _account_for_writes(record: ActionRecord, to: ActionState, changes: dict[str, Any]) -> None:
+    """Keep the ledger's count of writes right when an action moves to the state ``to``.
+
+    An action that has made some of its writes goes on counting against the blast-radius
+    caps for those, from when it reserved its place, while it waits to go on and after it
+    has ended early. In that case its reasons name them as well.
+    """
+    diff = changes.get("diff") or record.diff
+    receipt = changes.get("receipt") or record.receipt
+    if changes.get("diff") is not None:
+        changes["writes"] = changes["diff"].writes
+    made = _made(diff, receipt)
+    if not made:
+        return
+    if to not in COUNTED:
+        changes["writes"] = len(made)
+        if "reserved_at" in changes and changes["reserved_at"] is None:
+            del changes["reserved_at"]
+    if to.terminal and to is not ActionState.SUCCEEDED:
+        changes["reasons"] = [*(changes.get("reasons") or []), _partly_written(diff, receipt)]
 
 
 @dataclass
@@ -253,6 +296,17 @@ class _Submission:
     plan: _Plan | None = None
     fresh_preview: bool = False
     conflict_counted: bool = False
+
+
+def _from_ledger(record: ActionRecord, emit: StageEmitter | None = None) -> _Submission:
+    """The submission of an action, from what the ledger holds about it."""
+    return _Submission(
+        proposal=record.proposal,
+        scope=record.scope,
+        origin=record.origin,
+        emit=emit,
+        claim=new_id("claim"),
+    )
 
 
 def _jitter(action_id: str, attempt: int) -> float:
@@ -298,7 +352,7 @@ class ActionPlane:
         self.breakers = BreakerRegistry(self.settings.breaker, self.clock)
         self._buckets: dict[str, TokenBucket] = {}
         self._signaller: RunSignaller | None = None
-        self._scan_after: tuple[float, str] | None = None
+        self._scans: dict[str, tuple[float, str] | None] = {}  # where each scan of tick() goes on
         self.approvals.subscribe(self._on_approval_event)
         self._handlers: dict[
             ActionState, Callable[[ActionRecord, _Submission], Awaitable[ActionRecord | ActionResult]]
@@ -390,10 +444,10 @@ class ActionPlane:
                     f"action id {action_id} was already used for a different proposal; "
                     "an action id must identify one intent"
                 )
-            if record.state is ActionState.CANCELLED:
+            if record.state is ActionState.CANCELLED and record.compensated_by is None:
                 # The run ended, the action was set aside, and now the run is back (it was
-                # retried). Nothing was written, so the action starts over from the record
-                # as it is today.
+                # retried). The action starts over from the record as it is today. An action
+                # that writes several records keeps the writes it has made.
                 record = await self._move(
                     record,
                     ActionState.PROPOSED,
@@ -411,14 +465,7 @@ class ActionPlane:
     async def resume(self, action_id: str, *, emit: StageEmitter | None = None) -> ActionResult:
         """Continue an action from the ledger alone, using the proposal and scope stored there."""
         record = await self.ledger.get(action_id)
-        sub = _Submission(
-            proposal=record.proposal,
-            scope=record.scope,
-            origin=record.origin,
-            emit=emit,
-            claim=new_id("claim"),
-        )
-        return await self._advance(record, sub)
+        return await self._advance(record, _from_ledger(record, emit))
 
     async def _advance(
         self, record: ActionRecord, sub: _Submission, *, only: frozenset[ActionState] | None = None
@@ -503,13 +550,7 @@ class ActionPlane:
         recorded with the move or not at all, so two workers racing through the same stage
         leave one set of entries.
         """
-        diff = changes.get("diff", record.diff)
-        if changes.get("diff") is not None:
-            changes["writes"] = changes["diff"].writes
-        if to.terminal and to is not ActionState.SUCCEEDED:
-            partly = _partly_written(diff, changes.get("receipt", record.receipt))
-            if partly is not None:
-                changes["reasons"] = [*(changes.get("reasons") or []), partly]
+        _account_for_writes(record, to, changes)
         payload = dict(data or {})
         if changes.get("reasons"):
             payload["reasons"] = list(changes["reasons"])
@@ -677,12 +718,24 @@ class ActionPlane:
         if len(write.parts) > MAX_WRITES:
             return [f"the action asks for {len(write.parts)} writes; one action makes at most {MAX_WRITES}"]
         problems: list[str] = []
+        first: dict[tuple[str, str], int] = {}
         for number, part in enumerate(write.parts, 1):
             if part.operation == "several":
                 problems.append(
                     f"write {number} is several writes itself: list them all in one Write.several(...)"
                 )
                 continue
+            if part.record_id is not None:
+                # The diffs are made, and approved, before anything is written. The second
+                # write would be for the record as it was before the first one.
+                kind = part.object_type or object_type
+                before = first.setdefault((kind, part.record_id), number)
+                if before != number:
+                    problems.append(
+                        f"write {number} is for {kind}/{part.record_id}, as write {before} is: "
+                        "an action writes a record once, so put its changes into one write"
+                    )
+                    continue
             problems.extend(
                 f"write {number}: {problem}"
                 for problem in self._check_one(spec, connector, connector_name, object_type, part)
@@ -788,6 +841,23 @@ class ActionPlane:
             parts=tuple(parts),
         )
         return diff, None, records
+
+    @staticmethod
+    def _writes_made(record: ActionRecord, plan: _Plan) -> tuple[ActionDiff, ...] | None:
+        """The diffs of the writes that an action that writes several records has made so far.
+
+        ``None`` when the action's code has changed since, and no longer starts with those writes.
+        """
+        if record.diff is None or record.receipt is None:
+            return ()
+        made = record.diff.parts[: len(record.receipt.parts)]
+        planned = [
+            (write.operation, write.object_type or plan.object_type, write.record_id)
+            for write in plan.write.parts[: len(made)]
+        ]
+        if planned != [(part.operation, part.object_type, part.record_id) for part in made]:
+            return None
+        return made
 
     async def _preview_one(
         self, connector: Connector, scope: Scope, own_type: str, write: Write
@@ -917,15 +987,41 @@ class ActionPlane:
                 engine=getattr(self.policy, "name", "policy"),
             )
 
-    async def _request_approval(
-        self, record: ActionRecord, plan: _Plan, sub: _Submission, diff: ActionDiff, decision: PolicyDecision
-    ) -> ApprovalRequest:
-        spec = plan.spec
-        approvers = (
+    def _approvers(self, decision: PolicyDecision, spec: ActionSpec | None) -> list[str]:
+        """Who may approve: whom policy names, else whom the action names, else the default."""
+        return (
             list(decision.approvers)
             or (list(spec.approvers) if spec is not None else [])
             or list(self.settings.default_approvers)
         )
+
+    async def _still_approved(self, record: ActionRecord, decision: PolicyDecision) -> bool:
+        """Whether the people who approved the action are the ones, and as many, as policy asks for now."""
+        approval = await self.approvals.find(record.approval_id) if record.approval_id else None
+        if approval is None:
+            return False
+        allowed = set(self._approvers(decision, self.registry.find(record.action)))
+        if approval.escalated:
+            allowed.update(approval.escalate_to)
+        approved_by = {
+            vote.approver
+            for vote in approval.decisions
+            if vote.decision == "approve"
+            and allowed.intersection({vote.identity, vote.on_behalf_of, f"user:{vote.approver}"})
+        }
+        return len(approved_by) >= decision.required_approvals
+
+    async def _request_approval(
+        self,
+        record: ActionRecord,
+        plan: _Plan,
+        sub: _Submission,
+        diff: ActionDiff,
+        decision: PolicyDecision,
+        reasons: Sequence[str],
+    ) -> ApprovalRequest:
+        spec = plan.spec
+        approvers = self._approvers(decision, spec)
         timeout = self.settings.approval_timeout
         if spec is not None and spec.approval_timeout is not None:
             timeout = spec.approval_timeout
@@ -954,7 +1050,7 @@ class ActionPlane:
             summary=diff.describe(),
             rationale=record.proposal.rationale,
             risk=record.risk,
-            reasons=decision.reasons,
+            reasons=reasons,
             provenance=record.proposal.provenance.summary(),
             batch_key=spec.batch_key_for(record.proposal) if spec is not None else None,
             requested_by=f"user:{sub.scope.principal.id}",
@@ -970,15 +1066,27 @@ class ActionPlane:
         plan = await self._plan(record, sub)
         if isinstance(plan, list):
             return await self._move(record, ActionState.INVALID, sub, reasons=plan)
+        # An action that writes several records comes back here when the record of a write it
+        # has not made yet changed, or after its run was retried. It keeps the writes it has
+        # made: what is previewed and decided again is the rest.
+        made = self._writes_made(record, plan)
+        if made is None:
+            return await self._move(record, ActionState.FAILED, sub, reasons=[_OTHER_WRITES])
         try:
-            diff, target, records = await self._preview(plan, sub.scope)
+            diff, target, records = await self._preview(plan, sub.scope, keep=made)
         except NotFoundError as exc:
             return await self._move(
-                record, ActionState.INVALID, sub, reasons=[f"the record does not exist: {exc}"]
+                record,
+                ActionState.FAILED if made else ActionState.INVALID,
+                sub,
+                reasons=[f"the record does not exist: {exc}"],
             )
         except PermanentError as exc:
             return await self._move(
-                record, ActionState.INVALID, sub, reasons=[f"the record could not be read: {exc}"]
+                record,
+                ActionState.FAILED if made else ActionState.INVALID,
+                sub,
+                reasons=[f"the record could not be read: {exc}"],
             )
         except Exception as exc:
             return await self._defer(
@@ -1009,9 +1117,15 @@ class ActionPlane:
                 reasons=[_NOTHING_TO_DO.get(diff.operation, "the record already has these values")],
                 **seen,
             )
-        problems = await self._invariants(record, plan, sub, target, records)
-        if problems:
-            return await self._move(record, ActionState.INVALID, sub, notes=notes, reasons=problems, **seen)
+        if made and all(part.is_empty for part in diff.parts[len(made) :]):
+            return await self._already_there(record, sub, diff, target)
+        if not made:
+            # Business rules are for the records as they were before the first write.
+            problems = await self._invariants(record, plan, sub, target, records)
+            if problems:
+                return await self._move(
+                    record, ActionState.INVALID, sub, notes=notes, reasons=problems, **seen
+                )
         notes.append(
             (
                 "previewed",
@@ -1061,7 +1175,13 @@ class ActionPlane:
                 **seen,
             )
         if decision.effect is PolicyEffect.REQUIRE_APPROVAL:
-            approval = await self._request_approval(record, plan, sub, diff, decision)
+            reasons = list(decision.reasons)
+            if done := _made(diff, record.receipt):
+                reasons.append(
+                    f"{len(done)} of {len(diff.parts)} writes are made already, and this is about the rest: "
+                    f"{_listed(done)}"
+                )
+            approval = await self._request_approval(record, plan, sub, diff, decision, reasons)
             return await self._move(
                 record,
                 ActionState.AWAITING_APPROVAL,
@@ -1075,7 +1195,7 @@ class ActionPlane:
                 },
                 notes=notes,
                 approval_id=approval.approval_id,
-                reasons=decision.reasons,
+                reasons=reasons,
                 **seen,
             )
         sub.fresh_preview = True
@@ -1130,8 +1250,9 @@ class ActionPlane:
             # Time has passed since the preview (an approval, a retry, a restart). Look again.
             # The writes an action that writes several records has already made are not
             # looked at again: the action goes on from the first write it has not made.
-            made = len(record.receipt.parts) if record.receipt is not None else 0
-            keep = record.diff.parts[:made] if record.diff is not None and made else ()
+            keep = self._writes_made(record, plan)
+            if keep is None:
+                return await self._move(record, ActionState.FAILED, sub, reasons=[_OTHER_WRITES])
             try:
                 diff, target, records = await self._preview(plan, sub.scope, keep=keep)
             except NotFoundError:
@@ -1197,11 +1318,13 @@ class ActionPlane:
             )
             exceeded = self._cap_exceeded(record, caps, radius)
             if exceeded is not None:
+                changes: dict[str, Any] = {"reasons": [exceeded]}
+                _account_for_writes(record, ActionState.BLOCKED, changes)
                 moved = await self.ledger.transition(
                     record,
                     ActionState.BLOCKED,
-                    data={"blast_radius": radius, "reasons": [exceeded]},
-                    reasons=[exceeded],
+                    data={"blast_radius": radius, "reasons": changes["reasons"]},
+                    **changes,
                 )
             else:
                 moved = await self.ledger.transition(
@@ -1209,6 +1332,7 @@ class ActionPlane:
                     ActionState.RESERVED,
                     data={"blast_radius": radius, "idempotency_key": record.action_id},
                     idempotency_key=record.action_id,
+                    writes=record.diff.writes if record.diff is not None else 1,
                     reserved_at=now,
                     retry_after=None,
                 )
@@ -1226,6 +1350,7 @@ class ActionPlane:
         sent = record.diff
         now = self.clock.now()
         receipt: WriteReceipt | None = None
+        changes: dict[str, Any] = {}
         how = "the record holds the values an earlier attempt sent"
         if sent is not None and sent.operation == "several":
             made = list(record.receipt.parts) if record.receipt is not None else []
@@ -1235,6 +1360,17 @@ class ActionPlane:
                 rest = [_unchanged(part) for part in diff.parts[len(made) :]]
                 receipt = WriteReceipt(object_type=sent.object_type, id="", version="", parts=[*made, *rest])
                 how = "the records hold the values this action writes"
+                # What is in place without this action is not one of its writes. Only the
+                # first write that is not recorded as made can have been sent before.
+                parts = list(diff.parts)
+                if record.attempts > 0:
+                    unsure = next(
+                        (i for i, part in enumerate(sent.parts) if i >= len(made) and not part.is_empty), None
+                    )
+                    if unsure is not None and unsure < len(parts):
+                        parts[unsure] = sent.parts[unsure]
+                as_made = diff.model_copy(update={"parts": tuple(parts)})
+                changes = {"diff": as_made, "diff_hash": as_made.hash}
         elif record.attempts > 0 and sent is not None and sent.operation == "delete":
             # A delete was sent before and nobody could tell whether it arrived. It did.
             receipt = WriteReceipt(object_type=sent.object_type, id=sent.record_id or "", version="")
@@ -1258,6 +1394,7 @@ class ActionPlane:
                 record_id=receipt.id or None,
                 reserved_at=record.reserved_at if record.reserved_at is not None else now,
                 wrote_at=record.wrote_at if record.wrote_at is not None else now,
+                **changes,
             )
         return await self._move(
             record,
@@ -1297,7 +1434,7 @@ class ActionPlane:
                     diff_hash=diff.hash,
                     decision=decision,
                 )
-            if decision.effect is PolicyEffect.ALLOW or record.approval_id is not None:
+            if decision.effect is PolicyEffect.ALLOW or await self._still_approved(record, decision):
                 return await self._move(
                     record,
                     ActionState.READY,
@@ -1338,7 +1475,10 @@ class ActionPlane:
 
     @staticmethod
     def _cap_exceeded(record: ActionRecord, caps: BlastRadius, radius: Mapping[str, int]) -> str | None:
-        weight = record.diff.writes if record.diff is not None else 1
+        # The writes that are made already are in the radius.
+        weight = (
+            record.diff.writes - len(_made(record.diff, record.receipt)) if record.diff is not None else 1
+        )
         more = f", and this action writes {weight} records" if weight > 1 else ""
         if caps.per_run is not None and record.run_id and radius["run"] + weight > caps.per_run:
             return (
@@ -1648,6 +1788,7 @@ class ActionPlane:
         release: dict[str, Any] = {"claim_owner": None, "claim_expires_at": None}
         made = list(record.receipt.parts) if record.receipt is not None else []
         total = len(diff.parts)
+        changed: dict[str, Any] = {}
         sent_one = False
         for index in range(len(made), total):
             part = diff.parts[index]
@@ -1670,8 +1811,14 @@ class ActionPlane:
                 )
             except Exception as exc:
                 if part.operation == "delete" and isinstance(exc, NotFoundError):
-                    # Someone else deleted it first: what this write was for holds.
+                    # The record is gone: what this write was for holds.
                     receipt = WriteReceipt(object_type=part.object_type, id=part.record_id or "", version="")
+                    if record.attempts <= 1:
+                        # This was the first attempt, so someone else deleted it.
+                        gone = part.model_copy(update={"record_version": None, "changes": ()})
+                        parts = (*diff.parts[:index], gone, *diff.parts[index + 1 :])
+                        diff = diff.model_copy(update={"parts": parts})
+                        changed = {"diff": diff, "diff_hash": diff.hash, "writes": diff.writes}
                 else:
                     return await self._write_failed(record, sub, exc, breaker, what)
             else:
@@ -1692,6 +1839,7 @@ class ActionPlane:
                 # The next write has its own attempts, and the claim lasts for it as well.
                 attempts=1,
                 claim_expires_at=self.clock.now() + self.settings.claim_seconds,
+                **changed,
             )
             if moved is None:
                 # The claim expired and someone else took over. They find out what happened
@@ -1708,6 +1856,7 @@ class ActionPlane:
             receipt=WriteReceipt(object_type=diff.object_type, id="", version="", parts=made),
             wrote_at=self.clock.now(),
             **release,
+            **changed,
         )
         crashpoint("actions.after_ledger_written")
         return written
@@ -2132,13 +2281,12 @@ class ActionPlane:
         """
         changed = await self.approvals.sweep()
         just_announced = {request.approval_id for request in changed}
-        woken = resumed = settled = 0
+        woken = 0
         now = self.clock.now()
 
-        for record in await self.ledger.decided_while_waiting():
+        decided = await self._scan("decided", self.ledger.decided_while_waiting)
+        for record in decided:
             if not record.run_id:
-                if self._declares(record) and await self._resume_quietly(record.action_id):
-                    resumed += 1
                 continue
             if record.approval_id in just_announced or self._signaller is None:
                 continue  # the sweep above has just signalled the run
@@ -2153,25 +2301,45 @@ class ActionPlane:
             except Exception:
                 log.exception("could not wake run %s for action %s", record.run_id, record.action_id)
 
+        # The actions that no run is driving.
+        mine = self.registry.names()
+        resumed = await self._continue(
+            "decided", [record for record in decided if not record.run_id and self._declares(record)]
+        )
         in_flight = [ActionState.EXECUTING, ActionState.UNCERTAIN, ActionState.WRITTEN]
-        for record in await self.ledger.in_states(
-            [ActionState.READY, ActionState.RESERVED, *in_flight], in_a_run=False
+        for scan, states, untouched_for in (
+            ("on their own", [ActionState.READY, ActionState.RESERVED, *in_flight], 0.0),
+            # A proposal is looked at in the call that made it. One that is still here a while
+            # later lost that call, or the record could not be read.
+            ("proposed", [ActionState.PROPOSED], self.settings.claim_seconds),
         ):
-            if not self._declares(record) or not self._due(record, now):
-                continue
-            if await self._resume_quietly(record.action_id):
-                resumed += 1
+            page = await self._scan(
+                scan,
+                functools.partial(
+                    self.ledger.in_states,
+                    states,
+                    in_a_run=False,
+                    actions=mine,
+                    due=now,
+                    updated_before=now - untouched_for if untouched_for else None,
+                ),
+            )
+            resumed += await self._continue(scan, page)
 
         # A run drives its own actions. If it died or was cancelled mid-write, only find out
         # whether the write was applied. Sending a new write is left to the run.
-        orphans = await self.ledger.in_states(
-            in_flight, in_a_run=True, updated_before=now - self.settings.orphan_seconds
+        orphans = await self._scan(
+            "orphans",
+            functools.partial(
+                self.ledger.in_states,
+                in_flight,
+                in_a_run=True,
+                actions=mine,
+                due=now,
+                updated_before=now - self.settings.orphan_seconds,
+            ),
         )
-        for record in orphans:
-            if not self._declares(record) or not self._due(record, now):
-                continue
-            if await self._resume_quietly(record.action_id, only=frozenset(in_flight)):
-                settled += 1
+        settled = await self._continue("orphans", orphans, only=frozenset(in_flight))
         cancelled = await self._cancel_for_ended_runs(now)
         return {
             "approvals_changed": len(changed),
@@ -2180,6 +2348,38 @@ class ActionPlane:
             "writes_settled": settled,
             "actions_cancelled": cancelled,
         }
+
+    async def _scan(
+        self, name: str, read: Callable[..., Awaitable[list[ActionRecord]]]
+    ) -> list[ActionRecord]:
+        """The next page of a scan over the ledger, which starts over once it has reached the end.
+
+        Actions stay in a scan while their run is busy or their target is down. Reading only
+        the oldest ones in every round would never get past them to the others.
+        """
+        page = await read(after=self._scans.get(name), limit=_SCAN_PAGE)
+        self._scans[name] = (page[-1].updated_at, page[-1].action_id) if len(page) == _SCAN_PAGE else None
+        return page
+
+    async def _continue(
+        self, scan: str, records: Sequence[ActionRecord], *, only: frozenset[ActionState] | None = None
+    ) -> int:
+        """Continue the actions of a page one by one, and return how many went without an error.
+
+        A target that does not answer takes its time with every action. The page is given up
+        after :data:`_ROUND_SECONDS`, so that the rest of the housekeeping gets its turn, and
+        the next round goes on from there.
+        """
+        started = self.clock.now()
+        continued = 0
+        for position, record in enumerate(records):
+            if position and self.clock.now() - started >= _ROUND_SECONDS:
+                last = records[position - 1]
+                self._scans[scan] = (last.updated_at, last.action_id)
+                break
+            if await self._resume_quietly(record.action_id, only=only):
+                continued += 1
+        return continued
 
     async def _cancel_for_ended_runs(self, now: float) -> int:
         """Set aside the actions that wait for a run that has ended.
@@ -2192,16 +2392,15 @@ class ActionPlane:
         signaller = self._signaller
         if signaller is None:
             return 0
-        page = await self.ledger.in_states(
-            _WAITING,
-            in_a_run=True,
-            updated_before=now - self.settings.orphan_seconds,
-            after=self._scan_after,
-            limit=_SCAN_PAGE,
+        page = await self._scan(
+            "waiting",
+            functools.partial(
+                self.ledger.in_states,
+                _WAITING,
+                in_a_run=True,
+                updated_before=now - self.settings.orphan_seconds,
+            ),
         )
-        # Actions of runs that are alive stay in this set, so walk it a page per tick
-        # instead of reading its head again and again.
-        self._scan_after = (page[-1].updated_at, page[-1].action_id) if len(page) == _SCAN_PAGE else None
         endings: dict[str, str | None] = {}
         cancelled = 0
         for record in page:
@@ -2233,24 +2432,17 @@ class ActionPlane:
     async def _cancel(self, record: ActionRecord, ending: str) -> bool:
         if record.state is ActionState.AWAITING_APPROVAL:
             # A decision the run never came back for still counts: a rejection stays a rejection.
-            sub = _Submission(
-                proposal=record.proposal,
-                scope=record.scope,
-                origin=record.origin,
-                emit=None,
-                claim=new_id("claim"),
-            )
-            await self._advance(record, sub, only=frozenset({ActionState.AWAITING_APPROVAL}))
+            await self._advance(record, _from_ledger(record), only=frozenset({ActionState.AWAITING_APPROVAL}))
             record = await self.ledger.get(record.action_id)
             if record.state not in _WAITING:
                 return False
-        reasons = [f"the run that proposed this action {ending}; nothing was written"]
+        why = f"the run that proposed this action {ending}"
+        if not _made(record.diff, record.receipt):
+            why += "; nothing was written"
+        changes: dict[str, Any] = {"reasons": [why], "retry_after": None}
+        _account_for_writes(record, ActionState.CANCELLED, changes)
         moved = await self.ledger.transition(
-            record,
-            ActionState.CANCELLED,
-            data={"reasons": reasons},
-            reasons=reasons,
-            retry_after=None,
+            record, ActionState.CANCELLED, data={"reasons": changes["reasons"]}, **changes
         )
         if moved is None:
             return False
@@ -2259,12 +2451,6 @@ class ActionPlane:
                 await self.approvals.void(request.approval_id, "the run that asked for it has ended")
         return True
 
-    @staticmethod
-    def _due(record: ActionRecord, now: float) -> bool:
-        if record.retry_after is not None and record.retry_after > now:
-            return False
-        return not (record.state is ActionState.EXECUTING and (record.claim_expires_at or 0.0) > now)
-
     def _declares(self, record: ActionRecord) -> bool:
         """Whether this plane declares the action. Another application's are left to its own plane."""
         return self.registry.find(record.action) is not None
@@ -2272,19 +2458,32 @@ class ActionPlane:
     async def _resume_quietly(self, action_id: str, *, only: frozenset[ActionState] | None = None) -> bool:
         """Continue an action for the sweeper. One action that fails must not stop the sweep."""
         try:
-            record = await self.ledger.get(action_id)
-            sub = _Submission(
-                proposal=record.proposal,
-                scope=record.scope,
-                origin=record.origin,
-                emit=None,
-                claim=new_id("claim"),
-            )
-            await self._advance(record, sub, only=only)
-        except Exception:
+            await self._advance(record := await self.ledger.get(action_id), _from_ledger(record), only=only)
+        except Exception as exc:
             log.exception("could not continue action %s", action_id)
+            if only is None and not self.db.is_outage(exc):
+                await self._give_up_on(action_id, exc)
             return False
         return True
+
+    async def _give_up_on(self, action_id: str, problem: Exception) -> None:
+        """End an action that has raised an error for too long, for example one in its own code.
+
+        Nobody else would: the sweeper would meet the same error in every round, for ever.
+        Only an action that waits is ended. What happened to a write in flight has to be found out.
+        """
+        try:
+            record = await self.ledger.get(action_id)
+            if record.state in _WAITING:
+                await self._defer(
+                    record,
+                    _from_ledger(record),
+                    f"{type(problem).__name__}: {problem}",
+                    retry_at=self.clock.now(),
+                    give_up=ActionState.FAILED,
+                )
+        except Exception:
+            log.exception("could not give up on action %s", action_id)
 
     async def sweep_forever(self, *, interval: float = 5.0) -> None:
         """Call :meth:`tick` every ``interval`` seconds until the task is cancelled."""
@@ -2406,7 +2605,9 @@ class ActionPlane:
         if diff is not None and diff.operation == "several":
             if original.state is not ActionState.SUCCEEDED and not (original.terminal and made):
                 raise ValidationFailedError(
-                    f"action {action_id} is {original.state.value} and made none of its writes; "
+                    f"action {action_id} is {original.state.value}; it can be compensated once it has ended"
+                    if made
+                    else f"action {action_id} is {original.state.value} and made none of its writes; "
                     "there is nothing to compensate"
                 )
             stuck = [f"{index + 1}. {part.describe()}" for index, part in made if part.operation != "update"]

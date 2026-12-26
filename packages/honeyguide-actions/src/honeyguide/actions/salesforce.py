@@ -22,6 +22,8 @@ uses what the REST API offers for safe writes:
 * **The org's API allowance.** Every response carries ``Sforce-Limit-Info``. The
   connector keeps the latest figures per tenant in :attr:`SalesforceConnector.usage`,
   and with ``max_api_usage`` it stops sending before the allowance of the day is used up.
+  One request every ``retry_after`` seconds still goes out then, to learn when the org
+  has calls left again.
 
 Each tenant has its own org. The access token and the instance URL come from a
 credential source, per tenant, at the moment of each call. :class:`SalesforceClientCredentials`
@@ -39,6 +41,7 @@ from __future__ import annotations
 
 import datetime as dt
 import hashlib
+import logging
 import os
 import re
 from collections.abc import Iterable, Mapping, Sequence
@@ -74,6 +77,8 @@ __all__ = [
     "SalesforceOrg",
     "soql_literal",
 ]
+
+log = logging.getLogger("honeyguide.actions.salesforce")
 
 API_VERSION = "v68.0"
 """The REST API version the connector asks for unless told otherwise."""
@@ -206,7 +211,8 @@ class SalesforceConnector:
       credential's ``instance_url`` attribute is used.
     * ``max_api_usage``: a share between 0 and 1. Once the org has used that share of its
       daily API allowance the connector raises ``RateLimitedError`` instead of sending,
-      which leaves the rest to people and to other integrations.
+      which leaves the rest to people and to other integrations. Every ``retry_after``
+      seconds one request goes through, since only an answer says how much is used now.
     """
 
     simulated = False
@@ -264,6 +270,7 @@ class SalesforceConnector:
         )
         self.usage: dict[str, ApiUsage] = {}
         """The API allowance of each tenant's org, as its latest response reported it."""
+        self._usage_asked: dict[str, float] = {}  # when each org was last asked how much is used
 
     async def aclose(self) -> None:
         """Close the HTTP connections the connector opened itself."""
@@ -456,24 +463,53 @@ class SalesforceConnector:
             conflict.expected = expected_version
             conflict.actual = str(current.get(self._version_field) or "") or None
             raise
-        current = await self._stamp(scope, object_type, record_id, None)
         return WriteReceipt(
             object_type=object_type,
             id=record_id,
-            version=str(current.get(self._version_field) or ""),
+            version=await self._version_after(scope, object_type, record_id),
             changed_fields=sorted(changes),
         )
 
     async def _stamp(
-        self, scope: Scope, object_type: str, record_id: str, key: tuple[str, str] | None
+        self,
+        scope: Scope,
+        object_type: str,
+        record_id: str,
+        key: tuple[str, str] | None,
+        *,
+        after_write: bool = False,
     ) -> dict[str, Any]:
         """The version of a record, and its write key when the object has a key field."""
         columns = [self._version_field] + ([key[0]] if key is not None else [])
         response = await self._request(
-            scope, "GET", f"/sobjects/{object_type}/{record_id}", params={"fields": ",".join(columns)}
+            scope,
+            "GET",
+            f"/sobjects/{object_type}/{record_id}",
+            params={"fields": ",".join(columns)},
+            after_write=after_write,
         )
         data: dict[str, Any] = response.json()
         return data
+
+    async def _version_after(self, scope: Scope, object_type: str, record_id: str) -> str:
+        """The version a write that was just accepted gave the record, or ``""`` if the org does not say.
+
+        Salesforce answers a write without the new version, so it takes a read. The write
+        is made whatever becomes of that read. An error here would pass for a failed write:
+        the plane would send it again, or report it as refused.
+        """
+        try:
+            current = await self._stamp(scope, object_type, record_id, None, after_write=True)
+            return str(current.get(self._version_field) or "")
+        except Exception as exc:
+            log.warning(
+                "%s: %s/%s was written, but reading its new version failed: %s",
+                self.name,
+                object_type,
+                record_id,
+                exc,
+            )
+            return ""
 
     async def create(
         self,
@@ -504,11 +540,10 @@ class SalesforceConnector:
                 raise
             return existing.model_copy(update={"changed_fields": sorted(fields), "idempotent_replay": True})
         new_id = str(response.json().get("id"))
-        current = await self._stamp(scope, object_type, new_id, None)
         return WriteReceipt(
             object_type=object_type,
             id=new_id,
-            version=str(current.get(self._version_field) or ""),
+            version=await self._version_after(scope, object_type, new_id),
             changed_fields=sorted(fields),
             created=True,
         )
@@ -603,17 +638,16 @@ class SalesforceConnector:
         json: Any = None,
         headers: Mapping[str, str] | None = None,
         write: bool = False,
+        after_write: bool = False,
         absolute: bool = False,
     ) -> httpx.Response:
-        """Send one request for the tenant of ``scope`` and turn a failure into the framework's errors."""
-        usage = self.usage.get(scope.tenant_id)
-        if self._max_usage is not None and usage is not None and usage.share >= self._max_usage:
-            raise RateLimitedError(
-                f"{self.name}: the org has used {usage.used} of {usage.limit} API calls today, "
-                f"and this connector stops at {self._max_usage:.0%}",
-                retry_after=self._retry_after,
-                resource=self.name,
-            )
+        """Send one request for the tenant of ``scope`` and turn a failure into the framework's errors.
+
+        ``after_write`` marks the read that completes a write: it is sent even when that
+        write used the last call the connector may make.
+        """
+        if not after_write:
+            self._spare_allowance(scope.tenant_id)
         for attempt in (1, 2):
             credential, instance = await self._target(scope)
             url = instance + (path if absolute else f"/services/data/{self._version}{quote(path, safe='/')}")
@@ -629,7 +663,8 @@ class SalesforceConnector:
                         **(headers or {}),
                     },
                 )
-            except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
+            except (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout, httpx.ProxyError) as exc:
+                # No connection, so nothing was sent.
                 raise TransientError(f"{self.name}: could not connect ({type(exc).__name__})") from exc
             except httpx.TransportError as exc:
                 # The request may have reached Salesforce. For a write nobody knows what happened.
@@ -648,10 +683,32 @@ class SalesforceConnector:
             self._raise(response, write)
         raise PermanentError(f"{self.name}: the credential was refused twice")  # pragma: no cover
 
+    def _spare_allowance(self, tenant_id: str) -> None:
+        """Refuse to send while the org has used the share of its allowance the connector may use.
+
+        The figure comes with an answer, and it goes down again as time passes. So every
+        ``retry_after`` seconds one request is let through to ask.
+        """
+        usage = self.usage.get(tenant_id)
+        if self._max_usage is None or usage is None or usage.share < self._max_usage:
+            return
+        now = self.clock.now()
+        wait = self._usage_asked.setdefault(tenant_id, now) + self._retry_after - now
+        if wait <= 0:
+            self._usage_asked[tenant_id] = now  # the requests beside this one wait for its answer
+            return
+        raise RateLimitedError(
+            f"{self.name}: the org has used {usage.used} of {usage.limit} API calls today, "
+            f"and this connector stops at {self._max_usage:.0%}",
+            retry_after=wait,
+            resource=self.name,
+        )
+
     def _note_usage(self, scope: Scope, response: httpx.Response) -> None:
         match = _USAGE.search(response.headers.get("Sforce-Limit-Info", ""))
         if match:
             self.usage[scope.tenant_id] = ApiUsage((int(match.group(1)), int(match.group(2))))
+            self._usage_asked[scope.tenant_id] = self.clock.now()
 
     def _raise(self, response: httpx.Response, write: bool) -> None:
         status = response.status_code

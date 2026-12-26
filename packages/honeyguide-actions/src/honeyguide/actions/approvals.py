@@ -139,6 +139,7 @@ ApprovalListener = Callable[[str, ApprovalRequest], Awaitable[None]]
 ``expired`` or ``void``) and the request. Use it to notify people or to wake a run."""
 
 _SELECT = "SELECT * FROM hg_approvals"
+_PAGE = 200
 
 
 class ApprovalStore:
@@ -289,17 +290,53 @@ class ApprovalStore:
         A request the caller has already decided on is left out: when it needs more than
         one approval, it waits for the others, not for them.
         """
-        pending = await self.list_requests(
-            tenant_id=scope.tenant_id, batch_key=batch_key, limit=max(limit * 5, 200)
-        )
         delegated = await self._delegated_identities(scope)
-        eligible = [
-            request
-            for request in pending
-            if self._eligibility(request, scope.principal, delegated, check_self=True)[0] is not None
-            and not any(vote.approver == scope.principal.id for vote in request.decisions)
+        found: list[ApprovalRequest] = []
+        after: tuple[float, str] | None = None
+        while len(found) < limit:
+            page = await self._pending_for(scope, delegated, batch_key=batch_key, after=after)
+            found.extend(request for request in page if self._may_decide(request, scope, delegated))
+            if len(page) < _PAGE:
+                break
+            after = (page[-1].requested_at, page[-1].approval_id)
+        return found[:limit]
+
+    def _may_decide(self, request: ApprovalRequest, scope: Scope, delegated: dict[str, str]) -> bool:
+        identity, _, _ = self._eligibility(request, scope.principal, delegated, check_self=True)
+        voted = any(vote.approver == scope.principal.id for vote in request.decisions)
+        return identity is not None and not voted
+
+    async def _pending_for(
+        self,
+        scope: Scope,
+        delegated: dict[str, str],
+        *,
+        batch_key: str | None = None,
+        after: tuple[float, str] | None = None,
+    ) -> list[ApprovalRequest]:
+        """A page of the pending requests that name one of the caller's identities as an approver."""
+        clause, params = expand_in("identity", [*scope.principal.identities(), *delegated])
+        elements = "jsonb_array_elements_text" if self.db.dialect == "postgres" else "json_each"
+        names_caller = f"{elements}(hg_approvals.approvers) AS approver WHERE approver.value IN ({clause})"
+        clauses = [
+            "tenant_id = :tenant_id",
+            "status = 'pending'",
+            f"EXISTS (SELECT 1 FROM {names_caller})",  # noqa: S608
         ]
-        return eligible[:limit]
+        params.update(tenant_id=scope.tenant_id, limit=_PAGE)
+        if batch_key is not None:
+            clauses.append("batch_key = :batch_key")
+            params["batch_key"] = batch_key
+        if after is not None:
+            clauses.append(
+                "(requested_at > :after_ts OR (requested_at = :after_ts AND approval_id > :after_id))"
+            )
+            params.update(after_ts=after[0], after_id=after[1])
+        rows = await self.db.fetch_all(
+            f"{_SELECT} WHERE {' AND '.join(clauses)} ORDER BY requested_at, approval_id LIMIT :limit",
+            params,
+        )
+        return [self._request(row) for row in rows]
 
     # -- delegation -----------------------------------------------------------------------------
 
@@ -471,15 +508,23 @@ class ApprovalStore:
         self, batch_key: str, *, scope: Scope, approve: bool, comment: str = ""
     ) -> list[ApprovalRequest]:
         """Decide every pending request of a batch that the caller may decide."""
+        delegated = await self._delegated_identities(scope)
         decided: list[ApprovalRequest] = []
-        for request in await self.inbox(scope, batch_key=batch_key, limit=1000):
-            try:
-                decided.append(
-                    await self.decide(request.approval_id, scope=scope, approve=approve, comment=comment)
-                )
-            except ApprovalError as exc:
-                log.info("skipped %s in batch %s: %s", request.approval_id, batch_key, exc)
-        return decided
+        after: tuple[float, str] | None = None
+        while True:
+            page = await self._pending_for(scope, delegated, batch_key=batch_key, after=after)
+            for request in page:
+                if not self._may_decide(request, scope, delegated):
+                    continue
+                try:
+                    decided.append(
+                        await self.decide(request.approval_id, scope=scope, approve=approve, comment=comment)
+                    )
+                except ApprovalError as exc:
+                    log.info("skipped %s in batch %s: %s", request.approval_id, batch_key, exc)
+            if len(page) < _PAGE:
+                return decided
+            after = (page[-1].requested_at, page[-1].approval_id)
 
     async def void(self, approval_id: str, reason: str = "") -> ApprovalRequest | None:
         """Close a pending request because the change it describes no longer exists."""

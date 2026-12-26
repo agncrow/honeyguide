@@ -9,11 +9,13 @@ from typing import Any
 import pytest
 from pydantic import BaseModel
 
+import honeyguide.actions.plane as plane_module
 from honeyguide.actions import ActionPlane, ActionRegistry, ActionState, SimulatedCrm, Write
 from honeyguide.actions.testing import approver
 from honeyguide.core import ActionOrigin, ActionProposal, ActionStatus, Scope
 from honeyguide.core.clock import FakeClock
-from honeyguide.core.errors import NotFoundError, ValidationFailedError
+from honeyguide.core.db import Database
+from honeyguide.core.errors import ConfigurationError, NotFoundError, ValidationFailedError
 from honeyguide.core.testing import SimulatedCrash, crash_at
 
 PlaneFactory = Callable[..., Awaitable[ActionPlane]]
@@ -379,6 +381,131 @@ async def test_one_action_that_cannot_be_continued_does_not_stop_the_sweep(
     assert (await plane.get(fine.action_id)).state is ActionState.SUCCEEDED
     assert (await plane.get(broken.action_id)).state is not ActionState.SUCCEEDED
     assert await world.write_count() == 1
+
+
+async def test_the_sweeper_goes_on_with_a_proposal_whose_record_could_not_be_read(
+    plane: ActionPlane, world: SimulatedCrm, scope: Scope, fake_clock: FakeClock
+) -> None:
+    for _ in range(3):
+        await world.inject("transient_error", operation="read")
+    held_up = await plane.propose("lead.set_rating", HOT, scope=scope, idempotency_key="k")
+    assert held_up.status is ActionStatus.PENDING_RETRY
+    assert (await plane.get(held_up.action_id)).state is ActionState.PROPOSED
+
+    assert (await plane.tick())["actions_resumed"] == 0  # the call that proposed it may still be at it
+    fake_clock.advance(31)
+    assert (await plane.tick())["actions_resumed"] == 1
+
+    assert (await plane.get(held_up.action_id)).state is ActionState.SUCCEEDED
+    assert await world.write_count() == 1
+
+
+async def test_an_action_that_only_raises_errors_is_given_up(
+    make_plane: PlaneFactory, scope: Scope, fake_clock: FakeClock
+) -> None:
+    registry = ActionRegistry()
+
+    @registry.action("lead.broken", connector="crm", object_type="Lead")
+    def broken(p: Rating) -> Any:
+        """Forgets to return its write."""
+
+    plane = await make_plane(registry=registry)
+    with pytest.raises(ConfigurationError, match="must return Write"):
+        await plane.propose("lead.broken", HOT, scope=scope, idempotency_key="k")
+    (left,) = await plane.list_actions(scope=scope)
+
+    fake_clock.advance(60)
+    assert (await plane.tick())["actions_resumed"] == 0
+    assert (await plane.get(left.action_id)).state is ActionState.PROPOSED
+    fake_clock.advance(900)
+    await plane.tick()
+
+    record = await plane.get(left.action_id)
+    assert record.state is ActionState.FAILED
+    assert record.reasons[0].startswith(
+        "gave up after waiting 960s: ConfigurationError: action 'lead.broken'"
+    )
+
+
+async def test_actions_of_another_application_do_not_hide_the_ones_of_this_one(
+    plane: ActionPlane, world: SimulatedCrm, scope: Scope, fake_clock: FakeClock, db: Database
+) -> None:
+    for number in range(205):
+        await plane.ledger.create(
+            action_id=f"act_other_{number}",
+            scope=scope,
+            proposal=ActionProposal(action="other.sync", params={}),
+            origin=ActionOrigin(),
+        )
+    await db.execute("UPDATE hg_actions SET state = 'ready'")
+    fake_clock.advance(1)
+    await world.inject("transient_error", operation="update")
+    mine = await plane.propose("lead.set_rating", HOT, scope=scope, idempotency_key="k")
+    assert mine.status is ActionStatus.PENDING_RETRY
+
+    fake_clock.advance(5)
+
+    assert (await plane.tick())["actions_resumed"] == 1
+    assert (await plane.get(mine.action_id)).state is ActionState.SUCCEEDED
+
+
+async def test_actions_that_cannot_go_on_do_not_hide_the_ones_behind_them(
+    plane: ActionPlane,
+    world: SimulatedCrm,
+    scope: Scope,
+    fake_clock: FakeClock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(plane_module, "_SCAN_PAGE", 2)
+    waiting = []
+    for key in ("a", "b", "c"):
+        result = await plane.propose("lead.move_region", MOVE, scope=scope, idempotency_key=key)
+        assert result.approval_id is not None
+        waiting.append(result)
+        fake_clock.advance(1)
+    for result in waiting:
+        await plane.approvals.approve(result.approval_id or "", scope=approver())
+    resume = plane.resume
+
+    async def run_is_busy(action_id: str, **options: Any) -> bool:
+        return False if action_id != waiting[2].action_id else bool(await resume(action_id))
+
+    monkeypatch.setattr(plane, "_resume_quietly", run_is_busy)
+
+    assert (await plane.tick())["actions_resumed"] == 0  # the oldest two, which do not get anywhere
+    assert (await plane.tick())["actions_resumed"] == 1  # then the third
+    assert (await plane.get(waiting[2].action_id)).state is ActionState.SUCCEEDED
+
+
+async def test_a_slow_target_does_not_hold_up_the_rest_of_the_housekeeping(
+    plane: ActionPlane,
+    world: SimulatedCrm,
+    scope: Scope,
+    fake_clock: FakeClock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    waiting = []
+    for lead in ("L1", "L2", "L3"):
+        result = await plane.propose(
+            "lead.move_region", {"lead_id": lead, "region": "apac"}, scope=scope, idempotency_key=lead
+        )
+        assert result.approval_id is not None, result.reasons
+        waiting.append(result.action_id)
+        await plane.approvals.approve(result.approval_id, scope=approver())
+        fake_clock.advance(1)
+    read = world.read
+
+    async def slow_read(*args: Any, **options: Any) -> Any:
+        fake_clock.advance(9)
+        return await read(*args, **options)
+
+    monkeypatch.setattr(world, "read", slow_read)
+
+    # Two reads for each action: 18 seconds. A round stops after 30 seconds, and the next one goes on.
+    assert (await plane.tick())["actions_resumed"] == 2
+    assert (await plane.get(waiting[2])).state is ActionState.AWAITING_APPROVAL
+    assert (await plane.tick())["actions_resumed"] == 1
+    assert {(await plane.get(action_id)).state for action_id in waiting} == {ActionState.SUCCEEDED}
 
 
 async def test_the_sweeper_can_run_in_the_background(

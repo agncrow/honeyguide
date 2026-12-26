@@ -5,16 +5,35 @@ from __future__ import annotations
 import datetime as dt
 
 import pytest
+from pydantic import BaseModel
 
 from honeyguide.actions import ActionPlane, ActionPruneReport, ActionState, ApprovalStatus, SimulatedCrm
 from honeyguide.actions.testing import approver
-from honeyguide.core import ActionStatus, Scope
+from honeyguide.core import (
+    END,
+    START,
+    ActionOrigin,
+    ActionProposal,
+    ActionStatus,
+    Context,
+    Graph,
+    Scope,
+)
 from honeyguide.core.clock import FakeClock
 from honeyguide.core.db import Database
 from honeyguide.core.errors import NotFoundError
+from honeyguide.runtime import Runtime
 
 DAY = 86_400.0
 OLGA = approver("tenant-a", "olga", "ops")
+
+
+class Work(BaseModel):
+    answer: str = ""
+
+
+async def done(ctx: Context, state: Work) -> dict[str, str]:
+    return {"answer": "done"}
 
 
 async def entries(db: Database, action_id: str) -> int:
@@ -94,6 +113,35 @@ async def test_finished_actions_go_with_their_history_and_open_ones_stay(
     # Outside a prune the stage log still refuses deletes.
     with pytest.raises(Exception, match="append-only"):
         await db.execute("DELETE FROM hg_action_events WHERE action_id = :id", {"id": open_case.action_id})
+
+
+async def test_a_legal_hold_counts_for_a_plane_that_is_older_than_the_runs(
+    plane: ActionPlane, scope: Scope, db: Database, fake_clock: FakeClock
+) -> None:
+    async def write(action_id: str, run_id: str) -> None:
+        proposal = ActionProposal(
+            action="lead.set_rating", params={"lead_id": "L1", "rating": action_id[-3:]}
+        )
+        result = await plane.submit(
+            proposal, scope=scope, action_id=action_id, origin=ActionOrigin(run_id=run_id)
+        )
+        assert result.terminal
+
+    await write("act_hot", "run-of-another-system")
+    fake_clock.advance(DAY)
+    assert (await plane.prune(0)).actions == 1  # the database has no runs so far
+
+    runtime = Runtime(db, clock=fake_clock)
+    await runtime.migrate()
+    runtime.register(Graph("work", Work).add_node("done", done).add_edge(START, "done").add_edge("done", END))
+    held = await runtime.start("work", {}, scope=scope, tags={"legal_hold": "case 42"})
+    await write("act_old", held.run_id)
+    fake_clock.advance(DAY)
+
+    report = await plane.prune(0)
+
+    assert (report.actions, report.held) == (0, 1)
+    assert not await gone(plane, "act_old")
 
 
 async def test_an_action_plane_prune_refuses_what_it_cannot_do(plane: ActionPlane) -> None:

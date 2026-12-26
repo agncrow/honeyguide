@@ -8,6 +8,7 @@ the error responses.
 
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
 import json
 import re
@@ -77,6 +78,7 @@ class Org:
         self.requests: list[httpx.Request] = []
         self.used = 17
         self.fail: list[Any] = []  # answers or exceptions for the next requests, in order
+        self.fail_after_write: list[Any] = []  # the same, for the requests after the next write
         self.lose_response_of_next_write = False
         self.counter = 1
         self.add("Lead", LEAD_ID, Company="Initech", Description="Call me", Status="Open", OwnerId=None)
@@ -159,6 +161,7 @@ class Org:
             return self.error(400, "FIELD_CUSTOM_VALIDATION_EXCEPTION", "A lead cannot be closed here")
         self.tick()
         record.update(changes, LastModifiedDate=stamp(self.now))
+        self.fail, self.fail_after_write = self.fail_after_write, []
         if self.lose_response_of_next_write:
             self.lose_response_of_next_write = False
             raise httpx.ReadTimeout("the answer never arrived", request=request)
@@ -177,6 +180,7 @@ class Org:
             "LastModifiedDate": stamp(self.now),
             **fields,
         }
+        self.fail, self.fail_after_write = self.fail_after_write, []
         return self.answer(201, {"id": new_id, "success": True, "errors": []})
 
     def query(self, soql: str) -> httpx.Response:
@@ -469,9 +473,10 @@ async def test_failures_become_the_errors_the_action_plane_knows(sf: Setup) -> N
     with pytest.raises(TransientError):
         await sf.connector.update(ACME, "Lead", LEAD_ID, {"Rating": "Hot"})
 
-    sf.org.fail = [httpx.ConnectError("no route")]
-    with pytest.raises(TransientError):
-        await sf.connector.update(ACME, "Lead", LEAD_ID, {"Rating": "Hot"})
+    for nothing_sent in (httpx.ConnectError("no route"), httpx.PoolTimeout("no connection is free")):
+        sf.org.fail = [nothing_sent]
+        with pytest.raises(TransientError):
+            await sf.connector.update(ACME, "Lead", LEAD_ID, {"Rating": "Hot"})
     sf.org.fail = [httpx.ReadTimeout("slow")]
     with pytest.raises(UncertainOutcomeError):
         await sf.connector.update(ACME, "Lead", LEAD_ID, {"Rating": "Hot"})
@@ -518,6 +523,43 @@ async def test_the_api_allowance_is_tracked_and_can_be_spared() -> None:
         await sparing.connector.read(ACME, "Lead", LEAD_ID)
     assert len(sparing.org.requests) == 3
     await sparing.connector.read(OTHER, "Lead", LEAD_ID)  # the other tenant's org has its own allowance
+
+
+async def test_a_spared_allowance_is_asked_about_again_until_calls_are_left(fake_clock: FakeClock) -> None:
+    sparing = Setup(max_api_usage=0.2, clock=fake_clock)
+    sparing.org.used = 19
+    await sparing.connector.read(ACME, "Lead", LEAD_ID)  # the answer reports 20 of 100
+
+    async def reads(count: int) -> list[float | None]:
+        """How long each of several reads at the same time was told to wait: ``None`` if it was sent."""
+        results = await asyncio.gather(
+            *(sparing.connector.read(ACME, "Lead", LEAD_ID) for _ in range(count)), return_exceptions=True
+        )
+        return [result.retry_after if isinstance(result, RateLimitedError) else None for result in results]
+
+    assert await reads(1) == [60]
+    fake_clock.advance(45)
+    assert await reads(2) == [15, 15]
+    fake_clock.advance(15)
+    assert await reads(3) == [None, 60, 60]  # one asks, and hears that 21 of 100 are used
+    assert len(sparing.org.requests) == 2
+
+    sparing.org.used = 3  # the calls of yesterday no longer count
+    fake_clock.advance(60)
+    assert await reads(1) == [None]
+    assert await reads(3) == [None, None, None]
+
+
+async def test_a_write_that_uses_the_last_call_still_reads_its_version() -> None:
+    sparing = Setup(max_api_usage=0.2)
+    sparing.org.used = 18
+    await sparing.connector.read(ACME, "Lead", LEAD_ID)
+
+    receipt = await sparing.connector.create(ACME, "Lead", {"Company": "Hooli"}, idempotency_key="act-1")
+
+    assert receipt.created and receipt.version == "2026-12-18T09:00:05.000+0000"
+    with pytest.raises(RateLimitedError, match="used 21 of 100"):
+        await sparing.connector.read(ACME, "Lead", LEAD_ID)
 
 
 async def test_the_schema_can_be_read_from_the_org(sf: Setup) -> None:
@@ -828,11 +870,66 @@ async def test_a_lost_answer_is_looked_up_in_salesforce_not_sent_again(
             break
         fake_clock.advance(120)
         await plane.tick()
-        result = await plane.resume(result.action_id, scope=ACME)
+        result = await plane.resume(result.action_id)
 
     assert result.status is ActionStatus.SUCCEEDED
     assert sf.org.records["Lead"][LEAD_ID]["OwnerId"] == USER_ID
     assert sum(request.method == "PATCH" for request in sf.org.requests) == 1
+
+
+class AddLead(BaseModel):
+    company: str
+
+
+@pytest.mark.parametrize("key_field", ["Honeyguide_Key__c", None], ids=["keys", "no-keys"])
+@pytest.mark.parametrize(
+    "problem",
+    [
+        (500, "UNKNOWN_EXCEPTION", "An unexpected error occurred"),
+        (403, "REQUEST_LIMIT_EXCEEDED", "TotalRequests Limit exceeded."),
+        (403, "INSUFFICIENT_ACCESS", "insufficient access rights on this record"),
+        httpx.ReadTimeout("slow"),
+    ],
+    ids=["server-error", "limit", "refused", "no-answer"],
+)
+async def test_a_write_whose_new_version_cannot_be_read_is_not_made_again(
+    db: Database, fake_clock: FakeClock, problem: Any, key_field: str | None
+) -> None:
+    registry = ActionRegistry()
+
+    @registry.action("lead.add", connector="salesforce", object_type="Lead", fields=["Company"], risk="low")
+    def add_lead(p: AddLead) -> Write:
+        """Add a lead."""
+        return Write.create({"Company": p.company})
+
+    registry.include(actions)
+    sf = Setup(key_field=key_field)
+    plane = ActionPlane(
+        db,
+        registry=registry,
+        connectors={"salesforce": sf.connector},
+        clock=fake_clock,
+        policy=RulePolicy(default="allow"),
+    )
+    await plane.migrate()
+
+    async def write(action: str, params: dict[str, Any]) -> Any:
+        sf.org.fail_after_write = [problem]
+        result = await plane.propose(action, params, scope=ACME, idempotency_key=action)
+        for _ in range(4):
+            fake_clock.advance(120)
+            await plane.tick()
+        return await plane.resume(result.action_id)
+
+    created = await write("lead.add", {"company": "Hooli"})
+    updated = await write("lead.assign_owner", {"lead_id": LEAD_ID, "owner_id": USER_ID})
+
+    assert created.status is ActionStatus.SUCCEEDED, created.reasons
+    assert updated.status is ActionStatus.SUCCEEDED, updated.reasons
+    sent = [request.method for request in sf.org.requests if request.method != "GET"]
+    assert sent == ["POST", "PATCH"]
+    hooli = [record["Id"] for record in sf.org.records["Lead"].values() if record["Company"] == "Hooli"]
+    assert created.receipt is not None and hooli == [created.receipt.id]
 
 
 class DropLead(BaseModel):
@@ -865,7 +962,7 @@ async def test_a_delete_whose_answer_was_lost_is_found_gone_not_sent_again(
             break
         fake_clock.advance(120)
         await plane.tick()
-        result = await plane.resume(result.action_id, scope=ACME)
+        result = await plane.resume(result.action_id)
 
     assert result.status is ActionStatus.SUCCEEDED, result.reasons
     assert LEAD_ID not in sf.org.records["Lead"]
