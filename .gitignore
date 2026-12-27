@@ -1,25 +1,69 @@
+# Secrets and local settings
+.env
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+.envrc
+*.pem
+*.key
+*.p12
+*.pfx
+credentials.json
+
+# Python
 __pycache__/
 *.py[cod]
+*$py.class
+*.so
+*.egg
+*.egg-info/
+.eggs/
+build/
+dist/
+wheels/
+
+# Virtual environments
 .venv/
-.mypy_cache/
-.ruff_cache/
-.pytest_cache/
+venv/
+env/
+
+# Caches of tools
+.cache/
 .hypothesis/
+.ipynb_checkpoints/
+.mypy_cache/
+.nox/
+.pytest_cache/
+.ruff_cache/
+.tox/
+
+# Test coverage
 .coverage
+.coverage.*
 coverage.xml
 htmlcov/
-dist/
-build/
-*.egg-info/
-site/
+
+# Databases and logs that the examples and commands write
 *.db
+*.db-journal
 *.db-shm
 *.db-wal
-.env
-.DS_Store
+*.sqlite
+*.sqlite3
+*.log
+
+# The built documentation site
+site/
+
+# Results of evaluations, and output of the load test (scripts/loadtest/run.py)
+eval-results/
+scripts/loadtest/out/
+
+# Editors and operating systems
 .idea/
 .vscode/
-eval-results/
-
-# Output of the load test (scripts/loadtest/run.py)
-scripts/loadtest/out/
+*.swp
+*~
+.DS_Store
+Thumbs.db
