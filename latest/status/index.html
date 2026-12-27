@@ -2776,6 +2776,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#new-in-041" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        New in 0.4.1
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#new-in-040" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3235,6 +3246,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#new-in-041" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        New in 0.4.1
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#new-in-040" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3366,11 +3388,11 @@
 
 
 <h1 id="status">Status<a class="headerlink" href="#status" title="Permanent link">&para;</a></h1>
-<p>This page describes Honeyguide 0.4.0, an early release: what is in it, what is not,
+<p>This page describes Honeyguide 0.4.1, an early release: what is in it, what is not,
 and the limits to know before you build on it. The rest of the documentation describes
 only what is listed here as available.</p>
 <h2 id="capabilities-at-a-glance">Capabilities at a glance<a class="headerlink" href="#capabilities-at-a-glance" title="Permanent link">&para;</a></h2>
-<p>All five areas are in 0.4.0, in these packages: orchestration and durable execution in
+<p>All five areas are in 0.4.1, in these packages: orchestration and durable execution in
 <code>honeyguide-core</code> and <code>honeyguide-runtime</code>, safe actions in <code>honeyguide-actions</code>,
 memory and retrieval in <code>honeyguide-context</code>, model routing in <code>honeyguide-routing</code>, and
 evaluation and trace debugging in <code>honeyguide-evals</code>. The HTTP API, webhooks, the
@@ -3381,7 +3403,7 @@ approvals page and the governed MCP proxy are in <code>honeyguide.server</code>,
 <tr>
 <th>Area</th>
 <th>Capability</th>
-<th>In 0.4.0</th>
+<th>In 0.4.1</th>
 <th>Tested against</th>
 </tr>
 </thead>
@@ -3462,7 +3484,7 @@ approvals page and the governed MCP proxy are in <code>honeyguide.server</code>,
 <td>Agents</td>
 <td>The tools of a LangGraph or LangChain agent, and plain functions, behind the action plane</td>
 <td>Yes</td>
-<td>LangChain's <code>create_agent</code> on LangGraph with a scripted chat model, with crashes, on SQLite and Postgres</td>
+<td>LangChain's <code>create_agent</code> on LangGraph with a scripted chat model, with crashes, on SQLite and Postgres; LangGraph's development server and tools from an MCP server by hand</td>
 </tr>
 <tr>
 <td>Agents</td>
@@ -3786,6 +3808,17 @@ walks through it.</p>
 <p><strong>Contracts.</strong> Five <a href="../rfcs/">RFCs</a> fix the records that other code and stored
 data depend on: actions, handoffs, workflow state, the trace and the evaluation records.
 Each has example files that the tests check against the code.</p>
+<h2 id="new-in-041">New in 0.4.1<a class="headerlink" href="#new-in-041" title="Permanent link">&para;</a></h2>
+<p>This release, of 27 December 2026, fixes the safe tools that came with 0.4.0. <strong>Upgrade if you
+use <code>SafeActions</code></strong>: in some cases 0.4.0 could make a call twice, or make it with another tool of
+the same name. The fixes come from a second review and from using the drop-in harder: slow and
+parallel calls, lost answers, crashed, forked and exiting processes, odd arguments and answers,
+tools loaded from an MCP server, and LangGraph's development server.</p>
+<p>What is different to use: a tool may take as long as it takes, functions run in the thread or on
+the event loop they belong to, what a tool raises says whether its call was made, and tools that
+could not be governed safely are refused when they are wrapped.
+<a href="../guides/langgraph/">Use with LangGraph and LangChain</a> describes it, and the
+<a href="../project/changelog/">changelog</a> lists the fixes and what to look at before you upgrade.</p>
 <h2 id="new-in-040">New in 0.4.0<a class="headerlink" href="#new-in-040" title="Permanent link">&para;</a></h2>
 <p>These came in 0.4.0, on 26 December 2026.</p>
 <p><strong>Safe tools for the agent you have.</strong> <code>SafeActions</code> puts plain Python functions and
@@ -3873,7 +3906,7 @@ alert fires when a pass rate drops.</p>
 <p><strong>Pruning on a schedule.</strong> <code>honeyguide prune</code> deletes what ended long ago when it is run.
 The worker does not prune on its own, so run the command from a scheduler.</p>
 <h2 id="known-limits">Known limits<a class="headerlink" href="#known-limits" title="Permanent link">&para;</a></h2>
-<p>0.4.0 is an early release. Its tests check correctness on SQLite and Postgres, with killed
+<p>0.4.1 is an early release. Its tests check correctness on SQLite and Postgres, with killed
 workers, injected failures and planted instructions. It has been load-tested on one
 machine, as <a href="../deployment/load-tests/">Load tests</a> describes, and it has not run in
 production yet. Each guide ends with the limits of its area. The ones that matter most:</p>
