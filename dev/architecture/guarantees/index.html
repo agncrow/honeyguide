@@ -3341,12 +3341,12 @@
 
 
 <h1 id="reliability-guarantees">Reliability guarantees<a class="headerlink" href="#reliability-guarantees" title="Permanent link">&para;</a></h1>
-<p>This page says what Honeyguide 0.4.0 promises about a run, what it does not, and which
+<p>This page says what Honeyguide 0.4.1 promises about a run, what it does not, and which
 tests check each promise. The tests run in CI on every commit, on SQLite and on Postgres,
 on Python 3.11 and 3.13. Some of them kill real worker processes.</p>
 <div class="admonition note">
 <p class="admonition-title">Validated, not proven in production</p>
-<p>Each guarantee below is checked by the tests named next to it. 0.4.0 has been
+<p>Each guarantee below is checked by the tests named next to it. 0.4.1 has been
 load-tested on one machine only (<a href="../../deployment/load-tests/">Load tests</a>) and has not
 run in production yet. The <a href="../../status/#known-limits">status page</a> lists the known
 limits.</p>
@@ -3590,6 +3590,16 @@ the rows above is a worker that <em>stalls</em> and wakes up later.</p>
 <td>Many submissions of the same action at the same time write once.</td>
 <td>Always.</td>
 <td><code>test_plane_crash.py</code></td>
+</tr>
+<tr>
+<td>An action ends as <code>failed</code>, <code>blocked</code> or <code>expired</code>, or in another state that says that nothing was written, only when that is known. An action whose answers were all lost ends as <code>needs_human</code>.</td>
+<td>Always. An action with several writes says which of them it made.</td>
+<td><code>test_plane_lost_answers.py</code>, <code>test_several_writes.py</code></td>
+</tr>
+<tr>
+<td>Shadow mode writes nothing, also not what was approved before it was turned on.</td>
+<td>It is looked at when an action is decided and again just before the write.</td>
+<td><code>test_plane_lost_answers.py</code></td>
 </tr>
 </tbody>
 </table>

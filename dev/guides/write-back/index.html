@@ -4444,7 +4444,7 @@ action's identity from the run, the node visit and the position of the call.</p>
 </tr>
 <tr>
 <td><code>needs_human</code></td>
-<td>The outcome of a write is unknown and could not be found out, or the target accepted a write that the record does not hold. A person has to look.</td>
+<td>The outcome of a write is unknown and could not be found out, or the target accepted a write that the record does not hold. A person has to look, and <code>reasons</code> says what the target or the connector answered last.</td>
 <td>Unknown</td>
 </tr>
 </tbody>
@@ -4920,7 +4920,7 @@ An action that waits on these for longer than <code>pending_deadline_seconds</co
 <a id="__codelineno-26-17" name="__codelineno-26-17" href="#__codelineno-26-17"></a>== Nobody can know whether the write happened ==
 <a id="__codelineno-26-18" name="__codelineno-26-18" href="#__codelineno-26-18"></a>the worker died in the middle of the write
 <a id="__codelineno-26-19" name="__codelineno-26-19" href="#__codelineno-26-19"></a>a colleague sets the same field to warm
-<a id="__codelineno-26-20" name="__codelineno-26-20" href="#__codelineno-26-20"></a>result: needs_human (the fields this action writes were changed by someone else, and it is not known whether the write was applied before that; check the record and resolve this action)
+<a id="__codelineno-26-20" name="__codelineno-26-20" href="#__codelineno-26-20"></a>result: needs_human (the fields this action writes were changed by someone else, and it is not known whether the write was applied before that; check the record and resolve this action; the worker that was making the write stopped before it recorded an answer)
 <a id="__codelineno-26-21" name="__codelineno-26-21" href="#__codelineno-26-21"></a>resolved by user:sam: The CRM's history shows our write at 10:02.
 <a id="__codelineno-26-22" name="__codelineno-26-22" href="#__codelineno-26-22"></a>writes to L4 through the API: 1
 <a id="__codelineno-26-23" name="__codelineno-26-23" href="#__codelineno-26-23"></a>
@@ -4957,6 +4957,10 @@ again. How well it can do that depends on what the target offers:</p>
 <p>A connector declares what its target offers in its <code>capabilities</code>. A create is checked
 in the same way: by its key, or by reading the record when the action chose the id. A
 create with no id on a target without idempotency keys cannot be checked and ends as
+<code>needs_human</code>.</p>
+<p>When the answers to a write sent again go on getting lost, the attempts are as far apart
+as after any other transient error. An action whose answers were all lost does not end as
+<code>failed</code>, <code>blocked</code> or <code>expired</code>, which would say that nothing was written: it ends as
 <code>needs_human</code>.</p>
 <h3 id="when-a-person-has-to-look">When a person has to look<a class="headerlink" href="#when-a-person-has-to-look" title="Permanent link">&para;</a></h3>
 <p><code>needs_human</code> means: the plane will not guess, and it will not write again. It is also
@@ -5001,10 +5005,12 @@ sides of that gap and lets a second worker finish the run:</p>
 <p>Before a worker sends a write it <em>claims</em> it in the ledger for <code>claim_seconds</code>. A second
 worker that finds a claimed write waits for the claim to expire, then reconciles as
 described above. A claim lasts longer than <code>write_timeout</code>, so a worker that works
-normally has given up its write by then. A worker that stalled past its claim, in a long
-pause for example, can still send its write late. Whether the target then refuses it
-depends on what the target offers: <a href="../../architecture/guarantees/#writes-to-other-systems">Writes to other systems</a>
-has the cases.</p>
+normally has given up its write by then. With <code>write_timeout=None</code> a write may take as
+long as it takes, and its worker renews the claim meanwhile. A worker that stalled past its
+claim, in a long pause for example, can still send its write late. Whether the target then
+refuses it depends on what the target offers:
+<a href="../../architecture/guarantees/#writes-to-other-systems">Writes to other systems</a> has the
+cases.</p>
 <h2 id="deletes">Deletes<a class="headerlink" href="#deletes" title="Permanent link">&para;</a></h2>
 <p><code>Write.delete(record_id)</code> deletes a record:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-31-1" name="__codelineno-31-1" href="#__codelineno-31-1"></a><span class="nd">@actions</span><span class="o">.</span><span class="n">action</span><span class="p">(</span><span class="s2">"lead.delete"</span><span class="p">,</span> <span class="n">connector</span><span class="o">=</span><span class="s2">"crm"</span><span class="p">,</span> <span class="n">object_type</span><span class="o">=</span><span class="s2">"Lead"</span><span class="p">,</span> <span class="n">risk</span><span class="o">=</span><span class="s2">"medium"</span><span class="p">)</span>
@@ -5165,6 +5171,8 @@ new workflow is tried against production data.</p>
 </tr>
 </tbody>
 </table>
+<p>An action that was asked for before shadow mode was turned on, and approved after, is not
+written either: the plane looks at the switch again right before it writes.</p>
 <p>Runs in <code>eval</code> or <code>replay</code> mode write only to connectors that are marked as simulated,
 like the simulated CRM. Against any other connector their actions are shadowed, unless
 <code>writes_in_eval</code> is set.</p>
@@ -5669,9 +5677,14 @@ request per write.</p>
 <td>How long a worker owns a write in flight. Must be longer than <code>write_timeout</code>.</td>
 </tr>
 <tr>
-<td><code>write_timeout</code>, <code>read_timeout</code></td>
+<td><code>write_timeout</code></td>
 <td>20</td>
-<td>Seconds before a call to the target is abandoned.</td>
+<td>Seconds before a write is abandoned and its outcome found out. With <code>None</code> a write may take as long as it takes, and its worker renews the claim.</td>
+</tr>
+<tr>
+<td><code>read_timeout</code></td>
+<td>20</td>
+<td>Seconds before a read, or the question whether a write was made, is abandoned. <code>None</code> for no limit.</td>
 </tr>
 <tr>
 <td><code>pending_deadline_seconds</code></td>

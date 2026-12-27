@@ -1290,10 +1290,32 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#when-a-tool-raises-an-error" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        When a tool raises an error
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#after-a-crash" class="md-nav__link">
     <span class="md-ellipsis">
       
         After a crash
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#where-a-tool-runs-and-for-how-long" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Where a tool runs, and for how long
       
     </span>
   </a>
@@ -1327,6 +1349,17 @@
     <span class="md-ellipsis">
       
         Plain functions
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#limits" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Limits
       
     </span>
   </a>
@@ -3265,10 +3298,32 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#when-a-tool-raises-an-error" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        When a tool raises an error
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#after-a-crash" class="md-nav__link">
     <span class="md-ellipsis">
       
         After a crash
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#where-a-tool-runs-and-for-how-long" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Where a tool runs, and for how long
       
     </span>
   </a>
@@ -3302,6 +3357,17 @@
     <span class="md-ellipsis">
       
         Plain functions
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#limits" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Limits
       
     </span>
   </a>
@@ -3424,7 +3490,11 @@ any <code>BaseTool</code>. Give the governed tool to the agent in place of the t
 <p><code>SafeActions()</code> keeps its ledger in <code>honeyguide.db</code> in the current folder, the file the
 <code>honeyguide</code> commands use by default. Give it a Postgres URL in production. Each governed
 tool is an action named <code>tools.&lt;tool name&gt;</code>, and its description tells the model that a
-person may have to approve a call.</p>
+person may have to approve a call. Applications that share a database need a name each,
+such as <code>SafeActions(url, name="billing")</code>, which makes it <code>billing.&lt;tool name&gt;</code>: a process
+makes the approved calls of every action it knows by name.</p>
+<p>Tools that <a href="https://github.com/langchain-ai/langchain-mcp-adapters"><code>langchain-mcp-adapters</code></a>
+loads from an MCP server are LangChain tools, so they go in the same way.</p>
 <p>What the model hears back depends on how the call ended:</p>
 <table>
 <thead>
@@ -3443,15 +3513,23 @@ person may have to approve a call.</p>
 <td>Without <code>interrupt=True</code>: <code>Not done yet: this call waits for a person's approval (...)</code>, which is not an error. With it, the graph pauses instead.</td>
 </tr>
 <tr>
+<td>is being made, for somebody who asked before</td>
+<td><code>Not finished yet: this call is being made right now (...)</code>.</td>
+</tr>
+<tr>
 <td>could not be made now</td>
 <td><code>Not done yet: this call could not be made now, and is tried again later (...)</code>.</td>
+</tr>
+<tr>
+<td>may have been made, and Honeyguide is finding out</td>
+<td><code>Not known yet: this call may or may not have been made, and that is being found out (...)</code>.</td>
 </tr>
 <tr>
 <td>was refused by policy, rejected, failed or expired</td>
 <td>An error message, such as <code>Not done: the call was rejected: rejected by dana: refunded by phone (action act_...)</code>. The agent goes on and can tell the person.</td>
 </tr>
 <tr>
-<td>may or may not have been made</td>
+<td>may or may not have been made, and nobody can tell from here</td>
 <td>An error message that starts with <code>Unknown outcome</code>, and a person finds out.</td>
 </tr>
 <tr>
@@ -3478,32 +3556,39 @@ person decides in Honeyguide, and then the graph is resumed with any value:</p>
 <li><code>safe.approve(approval_id, by=...)</code> and <code>safe.reject(...)</code>, from your application;</li>
 <li><code>honeyguide approvals list</code>, <code>approve</code> and <code>reject</code> on the command line, as the
   <a href="../commands/#approvals">CLI reference</a> shows, with the same database (<code>--db</code>) and tenant;</li>
+<li>the approvals page, the API and the Slack buttons of the
+  <a href="../server/#decide-approvals">HTTP service</a>, when it runs on the same database;</li>
 <li>any other process, through <code>ApprovalStore</code>.</li>
 </ul>
 <p>A decision made through <code>safe.approve</code> makes the call at once. One made elsewhere is picked
 up by the housekeeping of <code>SafeActions</code>, which runs every <code>sweep_interval</code> seconds (5 by
 default). Resuming the graph before anyone decided pauses it again with the same request.
-After a rejection, the tool answers the model with an error that says so. This is the
-example's output:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>== The agent works on a ticket ==
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>customer: I was charged twice for order A-100.
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>model: find_order(order_id='A-100')
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>find_order answers: {"order_id": "A-100", "amount_cents": 4250, "times_charged": 2}
-<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>model: refund_order(order_id='A-100', amount_cents=4250)
-<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>the graph paused: refund_order waits for a person's approval of this exact call (approval apr_...). Resume the graph once it is decided.
-<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a>dana is asked to approve: call refund_order (amount_cents=4250, order_id='A-100')
-<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a>  because: high-risk actions need a person's approval
-<a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a>
-<a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a>== Dana approves the exact call, and the graph goes on ==
-<a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a>refund_order answers: {"refund_id": "R-1", "order_id": "A-100", "amount_cents": 4250}
-<a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a>model: Sorry about that! I refunded the second charge of $42.50.
-<a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a>
-<a id="__codelineno-3-14" name="__codelineno-3-14" href="#__codelineno-3-14"></a>== The model asks for the same refund again ==
-<a id="__codelineno-3-15" name="__codelineno-3-15" href="#__codelineno-3-15"></a>model: refund_order(order_id='A-100', amount_cents=4250)
-<a id="__codelineno-3-16" name="__codelineno-3-16" href="#__codelineno-3-16"></a>refund_order answers: {"refund_id": "R-1", "order_id": "A-100", "amount_cents": 4250}
-<a id="__codelineno-3-17" name="__codelineno-3-17" href="#__codelineno-3-17"></a>model: Yes: refund R-1 of $42.50 went through.
-<a id="__codelineno-3-18" name="__codelineno-3-18" href="#__codelineno-3-18"></a>
-<a id="__codelineno-3-19" name="__codelineno-3-19" href="#__codelineno-3-19"></a>refunds the payments API made: 1
+After a rejection, the tool answers the model with an error that says so.</p>
+<p>When the model asks for several calls in one step, each one that waits has a question of
+its own, and LangGraph wants an answer to each, by its id:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="n">state</span> <span class="o">=</span> <span class="n">agent</span><span class="o">.</span><span class="n">invoke</span><span class="p">(</span><span class="n">Command</span><span class="p">(</span><span class="n">resume</span><span class="o">=</span><span class="p">{</span><span class="n">pause</span><span class="o">.</span><span class="n">id</span><span class="p">:</span> <span class="kc">True</span> <span class="k">for</span> <span class="n">pause</span> <span class="ow">in</span> <span class="n">state</span><span class="p">[</span><span class="s2">"__interrupt__"</span><span class="p">]}),</span> <span class="n">config</span><span class="p">)</span>
+</code></pre></div>
+<p>The calls that are decided go on, and those that still wait pause the graph again.</p>
+<p>This is the example's output:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>== The agent works on a ticket ==
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>customer: I was charged twice for order A-100.
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>model: find_order(order_id='A-100')
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>find_order answers: {"order_id": "A-100", "amount_cents": 4250, "times_charged": 2}
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a>model: refund_order(order_id='A-100', amount_cents=4250)
+<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a>the graph paused: refund_order waits for a person's approval of this exact call (approval apr_...). Resume the graph once it is decided.
+<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a>dana is asked to approve: call refund_order (amount_cents=4250, order_id='A-100')
+<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a>  because: high-risk actions need a person's approval
+<a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a>
+<a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a>== Dana approves the exact call, and the graph goes on ==
+<a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a>refund_order answers: {"refund_id": "R-1", "order_id": "A-100", "amount_cents": 4250}
+<a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a>model: Sorry about that! I refunded the second charge of $42.50.
+<a id="__codelineno-4-13" name="__codelineno-4-13" href="#__codelineno-4-13"></a>
+<a id="__codelineno-4-14" name="__codelineno-4-14" href="#__codelineno-4-14"></a>== The model asks for the same refund again ==
+<a id="__codelineno-4-15" name="__codelineno-4-15" href="#__codelineno-4-15"></a>model: refund_order(order_id='A-100', amount_cents=4250)
+<a id="__codelineno-4-16" name="__codelineno-4-16" href="#__codelineno-4-16"></a>refund_order answers: {"refund_id": "R-1", "order_id": "A-100", "amount_cents": 4250}
+<a id="__codelineno-4-17" name="__codelineno-4-17" href="#__codelineno-4-17"></a>model: Yes: refund R-1 of $42.50 went through.
+<a id="__codelineno-4-18" name="__codelineno-4-18" href="#__codelineno-4-18"></a>
+<a id="__codelineno-4-19" name="__codelineno-4-19" href="#__codelineno-4-19"></a>refunds the payments API made: 1
 </code></pre></div>
 <h2 id="without-pausing-the-graph">Without pausing the graph<a class="headerlink" href="#without-pausing-the-graph" title="Permanent link">&para;</a></h2>
 <p>Without <code>interrupt=True</code>, a call that waits answers the model at once that it waits, and
@@ -3519,21 +3604,66 @@ action:</p>
 <ul>
 <li><strong>In a LangGraph thread</strong>, the same tool with the same arguments is one action for as
   long as the thread lasts (<code>configurable.thread_id</code>). Asking again answers how that call
-  ended, and a call that was made is not made again.</li>
+  ended, and a call that was made is not made again. An argument that the model leaves out
+  counts with its default.</li>
 <li><strong>The same tool call</strong>, which LangGraph runs again after an interrupt or a crash, gets
   its own action back, however that ended.</li>
 <li><strong>A call that a person rejected</strong> stays rejected in the thread: asking again answers
   with the rejection, and nobody is asked twice.</li>
 <li><strong>A call that was not made for another reason</strong>, because policy refused it, the tool
-  failed or the request expired, is a new request when the model asks again.</li>
-<li><strong>Outside a thread</strong>, the same call with the same arguments within <code>repeat_window</code>
-  seconds (600 by default) is the same action.</li>
+  refused it or the request expired, is a new request when the model asks again.</li>
+<li><strong>Outside a thread</strong>, the same call with the same arguments is the same action while it
+  waits, and for <code>repeat_window</code> seconds (600 by default) after it ended.</li>
 </ul>
 <p><code>key=</code> names the request yourself. It takes the arguments and returns a string, and calls
-with the same string are one action, whatever else differs. This allows one refund per
-order, ever:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="n">governed</span> <span class="o">=</span> <span class="n">safe</span><span class="o">.</span><span class="n">tool</span><span class="p">(</span><span class="n">refund_order</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">arguments</span><span class="p">:</span> <span class="sa">f</span><span class="s2">"refund:</span><span class="si">{</span><span class="n">arguments</span><span class="p">[</span><span class="s1">'order_id'</span><span class="p">]</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+with the same string are one request, in every thread and for good. This allows one refund
+per order, ever:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="n">governed</span> <span class="o">=</span> <span class="n">safe</span><span class="o">.</span><span class="n">tool</span><span class="p">(</span><span class="n">refund_order</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">arguments</span><span class="p">:</span> <span class="sa">f</span><span class="s2">"refund:</span><span class="si">{</span><span class="n">arguments</span><span class="p">[</span><span class="s1">'order_id'</span><span class="p">]</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 </code></pre></div>
+<p>A second call with another amount is not made. The model gets an error message that says
+so and what became of the first one: <code>Not done: the same request was made before with other
+arguments (amount_cents was 4250, not 5000), and it is made once. That call answered: ...</code>.
+If the first one was not made, because it was refused, rejected or expired, the second is a
+new request.</p>
+<p>Such a name counts for everyone in the tenant: whoever asks with it learns what became of the
+first request. When one user must not learn of another's, put the user into the name, or give
+each customer a tenant with <code>scope_from</code>.</p>
+<h2 id="when-a-tool-raises-an-error">When a tool raises an error<a class="headerlink" href="#when-a-tool-raises-an-error" title="Permanent link">&para;</a></h2>
+<p>An error can mean that nothing was done, or that the call was made and only its answer got
+lost. Honeyguide must not mix the two up, so what a tool raises says which it is:</p>
+<table>
+<thead>
+<tr>
+<th>The tool</th>
+<th>What it means</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>raises a <code>ToolException</code> of its own, or returns a <code>ToolMessage</code> with the status <code>error</code></td>
+<td>The call was not made. The model gets the tool's words as an error message, <code>Not done: the call was refused: ...</code>, and asking again is a new request.</td>
+</tr>
+<tr>
+<td>raises anything else, or a <code>ToolException</code> over another error</td>
+<td>The call may have been made. It is looked up or sent again if the tool takes a key, as <a href="#after-a-crash">below</a>, and otherwise the model hears <code>Unknown outcome</code> and a person finds out.</td>
+</tr>
+</tbody>
+</table>
+<p>A <code>ToolException</code> raised in an <code>except</code> block carries the error it was raised over, such as a
+timeout, after which nobody knows. When your API says for certain that nothing was done,
+raise it <code>from None</code>:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="nd">@tool</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="k">def</span><span class="w"> </span><span class="nf">refund_order</span><span class="p">(</span><span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">amount_cents</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="w">    </span><span class="sd">"""Refund part of an order to the customer's card."""</span>
+<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a>    <span class="k">try</span><span class="p">:</span>
+<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a>        <span class="k">return</span> <span class="n">payments</span><span class="o">.</span><span class="n">refund</span><span class="p">(</span><span class="n">order_id</span><span class="p">,</span> <span class="n">amount_cents</span><span class="p">)</span>
+<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a>    <span class="k">except</span> <span class="n">payments</span><span class="o">.</span><span class="n">CardExpired</span><span class="p">:</span>  <span class="c1"># the API refused: nothing was refunded</span>
+<a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a>        <span class="k">raise</span> <span class="n">ToolException</span><span class="p">(</span><span class="s2">"the card has expired"</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
+</code></pre></div>
+<p>A tool can also raise <code>PermanentError</code> from <code>honeyguide.core</code>, which says that nothing was
+done, or <code>TransientError</code>, which says that nothing was done yet: the call is tried again a
+little later, in up to four attempts. If the tool has <code>handle_tool_error</code> set, the model gets
+the words that it makes of the error.</p>
 <h2 id="after-a-crash">After a crash<a class="headerlink" href="#after-a-crash" title="Permanent link">&para;</a></h2>
 <p>LangGraph resumes a thread from its last checkpoint, and runs the tool node again. A call
 that was made answers as it did the first time. A call that was in flight when the process
@@ -3551,58 +3681,80 @@ does not send it blindly a second time. Tell it how to find out:</p>
 <p><code>examples/langgraph/kill_and_resume.py</code> kills an agent's process with <code>kill -9</code> after the
 payments API made a refund and before its answer came back, and resumes the thread in
 another process from LangGraph's checkpoint. Its tool, behind Honeyguide:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="n">safe</span> <span class="o">=</span> <span class="n">SafeActions</span><span class="p">(</span><span class="n">ledger</span><span class="p">,</span> <span class="n">trust</span><span class="o">=</span><span class="s2">"user"</span><span class="p">,</span> <span class="n">settings</span><span class="o">=</span><span class="n">QUICK</span><span class="p">,</span> <span class="n">wait</span><span class="o">=</span><span class="mi">10</span><span class="p">)</span>
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>
-<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="nd">@tool</span>
-<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="k">def</span><span class="w"> </span><span class="nf">refund_order</span><span class="p">(</span>
-<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a>    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">amount_cents</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="n">Annotated</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">InjectedToolArg</span><span class="p">]</span>
-<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
-<a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a><span class="w">    </span><span class="sd">"""Refund part of an order to the customer's card."""</span>
-<a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a>    <span class="k">return</span> <span class="n">payments</span><span class="o">.</span><span class="n">refund</span><span class="p">(</span><span class="n">order_id</span><span class="p">,</span> <span class="n">amount_cents</span><span class="p">,</span> <span class="n">idempotency_key</span><span class="o">=</span><span class="n">key</span><span class="p">)</span>
-<a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a>
-<a id="__codelineno-5-10" name="__codelineno-5-10" href="#__codelineno-5-10"></a><span class="c1"># Medium risk, asked for by your own people: policy lets it through without a person.</span>
-<a id="__codelineno-5-11" name="__codelineno-5-11" href="#__codelineno-5-11"></a><span class="n">governed</span> <span class="o">=</span> <span class="n">safe</span><span class="o">.</span><span class="n">tool</span><span class="p">(</span><span class="n">refund_order</span><span class="p">,</span> <span class="n">risk</span><span class="o">=</span><span class="s2">"medium"</span><span class="p">,</span> <span class="n">key_argument</span><span class="o">=</span><span class="s2">"key"</span><span class="p">,</span> <span class="n">lookup</span><span class="o">=</span><span class="n">find</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="n">safe</span> <span class="o">=</span> <span class="n">SafeActions</span><span class="p">(</span><span class="n">ledger</span><span class="p">,</span> <span class="n">trust</span><span class="o">=</span><span class="s2">"user"</span><span class="p">,</span> <span class="n">settings</span><span class="o">=</span><span class="n">QUICK</span><span class="p">,</span> <span class="n">wait</span><span class="o">=</span><span class="mi">10</span><span class="p">)</span>
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>
+<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="nd">@tool</span>
+<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="k">def</span><span class="w"> </span><span class="nf">refund_order</span><span class="p">(</span>
+<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a>    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">amount_cents</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="n">Annotated</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">InjectedToolArg</span><span class="p">]</span>
+<a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+<a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a><span class="w">    </span><span class="sd">"""Refund part of an order to the customer's card."""</span>
+<a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a>    <span class="k">return</span> <span class="n">payments</span><span class="o">.</span><span class="n">refund</span><span class="p">(</span><span class="n">order_id</span><span class="p">,</span> <span class="n">amount_cents</span><span class="p">,</span> <span class="n">idempotency_key</span><span class="o">=</span><span class="n">key</span><span class="p">)</span>
+<a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a>
+<a id="__codelineno-7-10" name="__codelineno-7-10" href="#__codelineno-7-10"></a><span class="c1"># Medium risk, asked for by your own people: policy lets it through without a person.</span>
+<a id="__codelineno-7-11" name="__codelineno-7-11" href="#__codelineno-7-11"></a><span class="n">governed</span> <span class="o">=</span> <span class="n">safe</span><span class="o">.</span><span class="n">tool</span><span class="p">(</span><span class="n">refund_order</span><span class="p">,</span> <span class="n">risk</span><span class="o">=</span><span class="s2">"medium"</span><span class="p">,</span> <span class="n">key_argument</span><span class="o">=</span><span class="s2">"key"</span><span class="p">,</span> <span class="n">lookup</span><span class="o">=</span><span class="n">find</span><span class="p">)</span>
 </code></pre></div>
 <p>The same agent with the tool as most tools are written refunds twice; behind Honeyguide,
 it refunds once:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>== LangGraph alone: one refund, two workers, one crash ==
-<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>ticket: "I was charged twice for order A-100."
-<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>
-<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a>worker 1  started
-<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a>worker 1  model: refund_order(A-100, 4250 cents)
-<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a>payments  refund R-1 made for order A-100
-<a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a>kill -9 worker 1: the answer never reached it
-<a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a>
-<a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a>worker 2  started
-<a id="__codelineno-6-10" name="__codelineno-6-10" href="#__codelineno-6-10"></a>worker 2  resumes the thread at the tools step: the model's request is in the checkpoint
-<a id="__codelineno-6-11" name="__codelineno-6-11" href="#__codelineno-6-11"></a>payments  refund R-2 made for order A-100
-<a id="__codelineno-6-12" name="__codelineno-6-12" href="#__codelineno-6-12"></a>worker 2  refund_order answered {"refund_id": "R-2", "order_id": "A-100", "amount_cents": 4250}
-<a id="__codelineno-6-13" name="__codelineno-6-13" href="#__codelineno-6-13"></a>worker 2  model: Sorry about that! The second charge is refunded.
-<a id="__codelineno-6-14" name="__codelineno-6-14" href="#__codelineno-6-14"></a>
-<a id="__codelineno-6-15" name="__codelineno-6-15" href="#__codelineno-6-15"></a>the payments API made 2 refunds for one request
-<a id="__codelineno-6-16" name="__codelineno-6-16" href="#__codelineno-6-16"></a>
-<a id="__codelineno-6-17" name="__codelineno-6-17" href="#__codelineno-6-17"></a>== LangGraph with Honeyguide: one refund, two workers, one crash ==
-<a id="__codelineno-6-18" name="__codelineno-6-18" href="#__codelineno-6-18"></a>ticket: "I was charged twice for order A-100."
-<a id="__codelineno-6-19" name="__codelineno-6-19" href="#__codelineno-6-19"></a>
-<a id="__codelineno-6-20" name="__codelineno-6-20" href="#__codelineno-6-20"></a>worker 1  started
-<a id="__codelineno-6-21" name="__codelineno-6-21" href="#__codelineno-6-21"></a>worker 1  model: refund_order(A-100, 4250 cents)
-<a id="__codelineno-6-22" name="__codelineno-6-22" href="#__codelineno-6-22"></a>payments  refund R-1 made for order A-100
-<a id="__codelineno-6-23" name="__codelineno-6-23" href="#__codelineno-6-23"></a>kill -9 worker 1: the answer never reached it
-<a id="__codelineno-6-24" name="__codelineno-6-24" href="#__codelineno-6-24"></a>
-<a id="__codelineno-6-25" name="__codelineno-6-25" href="#__codelineno-6-25"></a>worker 2  started
-<a id="__codelineno-6-26" name="__codelineno-6-26" href="#__codelineno-6-26"></a>worker 2  resumes the thread at the tools step: the model's request is in the checkpoint
-<a id="__codelineno-6-27" name="__codelineno-6-27" href="#__codelineno-6-27"></a>worker 2  asked the payments API for the refund with this action's key: found
-<a id="__codelineno-6-28" name="__codelineno-6-28" href="#__codelineno-6-28"></a>worker 2  refund_order answered {"refund_id": "R-1", "order_id": "A-100", "amount_cents": 4250}
-<a id="__codelineno-6-29" name="__codelineno-6-29" href="#__codelineno-6-29"></a>worker 2  model: Sorry about that! The second charge is refunded.
-<a id="__codelineno-6-30" name="__codelineno-6-30" href="#__codelineno-6-30"></a>
-<a id="__codelineno-6-31" name="__codelineno-6-31" href="#__codelineno-6-31"></a>the payments API made 1 refund for one request
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>== LangGraph alone: one refund, two workers, one crash ==
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>ticket: "I was charged twice for order A-100."
+<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>
+<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a>worker 1  started
+<a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a>worker 1  model: refund_order(A-100, 4250 cents)
+<a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a>payments  refund R-1 made for order A-100
+<a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a>kill -9 worker 1: the answer never reached it
+<a id="__codelineno-8-8" name="__codelineno-8-8" href="#__codelineno-8-8"></a>
+<a id="__codelineno-8-9" name="__codelineno-8-9" href="#__codelineno-8-9"></a>worker 2  started
+<a id="__codelineno-8-10" name="__codelineno-8-10" href="#__codelineno-8-10"></a>worker 2  resumes the thread at the tools step: the model's request is in the checkpoint
+<a id="__codelineno-8-11" name="__codelineno-8-11" href="#__codelineno-8-11"></a>payments  refund R-2 made for order A-100
+<a id="__codelineno-8-12" name="__codelineno-8-12" href="#__codelineno-8-12"></a>worker 2  refund_order answered {"refund_id": "R-2", "order_id": "A-100", "amount_cents": 4250}
+<a id="__codelineno-8-13" name="__codelineno-8-13" href="#__codelineno-8-13"></a>worker 2  model: Sorry about that! The second charge is refunded.
+<a id="__codelineno-8-14" name="__codelineno-8-14" href="#__codelineno-8-14"></a>
+<a id="__codelineno-8-15" name="__codelineno-8-15" href="#__codelineno-8-15"></a>the payments API made 2 refunds for one request
+<a id="__codelineno-8-16" name="__codelineno-8-16" href="#__codelineno-8-16"></a>
+<a id="__codelineno-8-17" name="__codelineno-8-17" href="#__codelineno-8-17"></a>== LangGraph with Honeyguide: one refund, two workers, one crash ==
+<a id="__codelineno-8-18" name="__codelineno-8-18" href="#__codelineno-8-18"></a>ticket: "I was charged twice for order A-100."
+<a id="__codelineno-8-19" name="__codelineno-8-19" href="#__codelineno-8-19"></a>
+<a id="__codelineno-8-20" name="__codelineno-8-20" href="#__codelineno-8-20"></a>worker 1  started
+<a id="__codelineno-8-21" name="__codelineno-8-21" href="#__codelineno-8-21"></a>worker 1  model: refund_order(A-100, 4250 cents)
+<a id="__codelineno-8-22" name="__codelineno-8-22" href="#__codelineno-8-22"></a>payments  refund R-1 made for order A-100
+<a id="__codelineno-8-23" name="__codelineno-8-23" href="#__codelineno-8-23"></a>kill -9 worker 1: the answer never reached it
+<a id="__codelineno-8-24" name="__codelineno-8-24" href="#__codelineno-8-24"></a>
+<a id="__codelineno-8-25" name="__codelineno-8-25" href="#__codelineno-8-25"></a>worker 2  started
+<a id="__codelineno-8-26" name="__codelineno-8-26" href="#__codelineno-8-26"></a>worker 2  resumes the thread at the tools step: the model's request is in the checkpoint
+<a id="__codelineno-8-27" name="__codelineno-8-27" href="#__codelineno-8-27"></a>worker 2  asked the payments API for the refund with this action's key: found
+<a id="__codelineno-8-28" name="__codelineno-8-28" href="#__codelineno-8-28"></a>worker 2  refund_order answered {"refund_id": "R-1", "order_id": "A-100", "amount_cents": 4250}
+<a id="__codelineno-8-29" name="__codelineno-8-29" href="#__codelineno-8-29"></a>worker 2  model: Sorry about that! The second charge is refunded.
+<a id="__codelineno-8-30" name="__codelineno-8-30" href="#__codelineno-8-30"></a>
+<a id="__codelineno-8-31" name="__codelineno-8-31" href="#__codelineno-8-31"></a>the payments API made 1 refund for one request
 </code></pre></div>
 <p>Without either, a call whose outcome is unknown ends as <code>needs_human</code>: it is never sent
-again on its own, and a person finds out, as the <a href="../write-back/">safe actions guide</a>
-explains. A call left in flight is held by the process that made it for <code>claim_seconds</code>
-(30 by default, in <code>PlaneSettings</code>). When the graph resumes sooner, the tool answers that
-the call is tried again later, unless <code>wait</code> covers that time; the housekeeping settles it
+again on its own, and a person finds out, as the
+<a href="../write-back/#when-a-person-has-to-look">safe actions guide</a> explains. If they find that the
+call was made, the model hears so when it asks again. If they find that it was not, asking
+again is a new request.</p>
+<p>A process that makes a call holds it for <code>claim_seconds</code> (30 by default, in
+<code>PlaneSettings</code>) and renews that while the call takes, so what a crash left in flight is
+free after at most that time. When the graph resumes sooner, the tool answers that the call
+is being made right now, unless <code>wait</code> covers that time; the housekeeping settles it
 meanwhile.</p>
+<p>The housekeeping starts with the first call. Call <code>safe.start()</code> once the tools are wrapped,
+when your application starts: calls that were approved while it was down are then made, and
+calls that a crash cut off are settled, without waiting for someone to ask.</p>
+<h2 id="where-a-tool-runs-and-for-how-long">Where a tool runs, and for how long<a class="headerlink" href="#where-a-tool-runs-and-for-how-long" title="Permanent link">&para;</a></h2>
+<p>A tool runs where it would run without Honeyguide: a plain one in the thread that calls it,
+an async one on the event loop that awaits it. Connections and clients that belong to a
+thread or a loop go on working. A call that nobody waits for any more, because it was
+approved later or elsewhere, is made in a thread of its own, or, for an async tool, on the
+event loop that awaited it last, if that still runs.</p>
+<p>A call may take as long as it takes. Give the clients that your tools use timeouts of their
+own. <code>SafeActions(settings=PlaneSettings(write_timeout=...))</code> gives up on an async tool after
+that many seconds, and the outcome of the call is then unknown. A plain function cannot be
+stopped from outside, so the setting does not touch it.</p>
+<p>In async code, use <code>await safe.aapprove(...)</code>, <code>areject</code>, <code>apending</code>, <code>atick</code> and <code>arun</code>
+instead of the methods without the <code>a</code>, which hold up the event loop while they work.</p>
+<p><code>safe.close()</code>, or <code>await safe.aclose()</code>, gives calls that are being made 30 seconds to end, so
+that what they did is recorded, and closes the database. A program that exits does it by
+itself. <code>with SafeActions(...) as safe:</code> and <code>async with</code> close it too.</p>
 <h2 id="whom-a-call-acts-for-and-what-policy-sees">Whom a call acts for, and what policy sees<a class="headerlink" href="#whom-a-call-acts-for-and-what-policy-sees" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -3643,26 +3795,62 @@ meanwhile.</p>
 </tbody>
 </table>
 <h2 id="what-a-governed-tool-cannot-take">What a governed tool cannot take<a class="headerlink" href="#what-a-governed-tool-cannot-take" title="Permanent link">&para;</a></h2>
-<p>A governed call may be made later, after an approval and in another process, so it gets
-only the arguments the model gave. A tool that takes LangGraph state, the store, the tool
-runtime or the tool call's id is refused when you wrap it. The one exception is the
-argument named by <code>key_argument</code>.</p>
+<p>A governed call may be made later, after an approval and in another process, so the tool
+gets only the arguments the model gave, and only its answer counts. <code>safe.tool</code> refuses a
+tool, with a <code>ConfigurationError</code> that says why, when it</p>
+<ul>
+<li><strong>needs an argument that LangChain or LangGraph fills in</strong>: LangGraph state, the store, the
+  tool runtime, the tool call's id or the run's <code>RunnableConfig</code>. The one exception is the
+  argument named by <code>key_argument</code>. Let the tool look up what it needs from the arguments the
+  model gives;</li>
+<li><strong>steers the graph</strong>: it answers with a LangGraph <code>Command</code>, or calls <code>interrupt()</code> itself.
+  <code>interrupt=True</code> pauses the graph for it;</li>
+<li><strong>has an argument named <code>config</code></strong>: LangChain keeps that name for itself and does not hand
+  on what the model gives for it;</li>
+<li><strong>has the name of another tool.</strong> A call is made by the tool that has its name, maybe later
+  and in another process. Give one of the two another name with <code>name=</code>. The same goes for a
+  tool that is built anew for each user or request and holds something of theirs, such as a
+  client: build it once, and give it what differs as an argument.</li>
+</ul>
+<p>What the model or your code gives a tool has to fit into the ledger as JSON. A call with an
+object or a <code>SecretStr</code> in it is refused.</p>
 <h2 id="plain-functions">Plain functions<a class="headerlink" href="#plain-functions" title="Permanent link">&para;</a></h2>
 <p><code>safe.tool</code> also wraps a plain function, sync or async, as a decorator. Calling it returns
 an <code>ActionResult</code>, whose <code>status</code> says whether the call was made and whose <code>output</code> is what
 the function returned:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="nd">@safe</span><span class="o">.</span><span class="n">tool</span><span class="p">(</span><span class="n">risk</span><span class="o">=</span><span class="s2">"high"</span><span class="p">)</span>
-<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="k">def</span><span class="w"> </span><span class="nf">refund</span><span class="p">(</span><span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">amount_cents</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
-<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="w">    </span><span class="sd">"""Refund part of an order to the customer's card."""</span>
-<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a>    <span class="k">return</span> <span class="n">payments</span><span class="o">.</span><span class="n">refund</span><span class="p">(</span><span class="n">order_id</span><span class="p">,</span> <span class="n">amount_cents</span><span class="p">)</span>
-<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a>
-<a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a>
-<a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a><span class="n">result</span> <span class="o">=</span> <span class="n">refund</span><span class="p">(</span><span class="s2">"A-100"</span><span class="p">,</span> <span class="mi">4250</span><span class="p">)</span>
-<a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a><span class="nb">print</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">status</span><span class="p">)</span>  <span class="c1"># awaiting_approval</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="nd">@safe</span><span class="o">.</span><span class="n">tool</span><span class="p">(</span><span class="n">risk</span><span class="o">=</span><span class="s2">"high"</span><span class="p">)</span>
+<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="k">def</span><span class="w"> </span><span class="nf">refund</span><span class="p">(</span><span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">amount_cents</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="w">    </span><span class="sd">"""Refund part of an order to the customer's card."""</span>
+<a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a>    <span class="k">return</span> <span class="n">payments</span><span class="o">.</span><span class="n">refund</span><span class="p">(</span><span class="n">order_id</span><span class="p">,</span> <span class="n">amount_cents</span><span class="p">)</span>
+<a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a>
+<a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a>
+<a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a><span class="n">result</span> <span class="o">=</span> <span class="n">refund</span><span class="p">(</span><span class="s2">"A-100"</span><span class="p">,</span> <span class="mi">4250</span><span class="p">)</span>
+<a id="__codelineno-9-8" name="__codelineno-9-8" href="#__codelineno-9-8"></a><span class="nb">print</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">status</span><span class="p">)</span>  <span class="c1"># awaiting_approval</span>
 </code></pre></div>
 <p><code>refund.invoke(arguments, thread=...)</code> makes a call in a conversation, and
 <code>honeyguide.actions.safe.describe(result)</code> turns a result into the sentence a model would
-get.</p>
+get. A function says with <code>PermanentError</code> that a call was not made, as
+<a href="#when-a-tool-raises-an-error">above</a>; there is no <code>ToolException</code> for it. With <code>key=</code>, a call
+with other arguments than the first one's comes back as <code>invalid</code>, and its <code>reasons</code> say what
+became of the first.</p>
+<p>A method goes in with its object, <code>safe.tool(payments.refund)</code>. A class, a generator, and a
+function with arguments by position only, or with nothing but <code>*args</code> and <code>**kwargs</code>, are
+refused: nobody could be told what a call gives them.</p>
+<h2 id="limits">Limits<a class="headerlink" href="#limits" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Tried with a scripted model.</strong> The tests run LangChain's <code>create_agent</code> on LangGraph with
+  a chat model that follows a script. By hand, governed tools were also run on LangGraph's
+  development server (<code>langgraph dev</code>) and with tools that <code>langchain-mcp-adapters</code> loaded
+  from an MCP server. They have not been run with a live model or on LangGraph's hosted
+  platform yet.</li>
+<li><strong>Only calls through the governed tool count.</strong> The tool or function itself, called
+  directly, does its work without policy, approval or ledger.</li>
+<li><strong>An answer is kept as JSON.</strong> So is a tool's artifact: an object without a JSON form is
+  kept as its text.</li>
+<li><strong>What a call did cannot be read back.</strong> Honeyguide knows what the tool answered, not what
+  changed in the system behind it. The <a href="../write-back/">safe actions guide</a> shows actions that
+  preview a change field by field and read it back.</li>
+</ul>
 
 
 

@@ -2838,6 +2838,89 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#041-2026-12-27" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        0.4.1 - 2026-12-27
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="0.4.1 - 2026-12-27">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#before-you-upgrade" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Before you upgrade
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#calls-made-twice-or-by-the-wrong-tool" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Calls made twice, or by the wrong tool
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#calls-that-hung-were-cut-off-or-ended-as-unknown" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Calls that hung, were cut off or ended as unknown
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-is-asked-for-and-what-comes-back" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What is asked for, and what comes back
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#new" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        New
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-action-plane" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The action plane
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#040-2026-12-26" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2861,7 +2944,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#before-you-upgrade" class="md-nav__link">
+  <a href="#before-you-upgrade_1" class="md-nav__link">
     <span class="md-ellipsis">
       
         Before you upgrade
@@ -3689,6 +3772,89 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#041-2026-12-27" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        0.4.1 - 2026-12-27
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="0.4.1 - 2026-12-27">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#before-you-upgrade" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Before you upgrade
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#calls-made-twice-or-by-the-wrong-tool" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Calls made twice, or by the wrong tool
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#calls-that-hung-were-cut-off-or-ended-as-unknown" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Calls that hung, were cut off or ended as unknown
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-is-asked-for-and-what-comes-back" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What is asked for, and what comes back
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#new" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        New
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-action-plane" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The action plane
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#040-2026-12-26" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3712,7 +3878,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#before-you-upgrade" class="md-nav__link">
+  <a href="#before-you-upgrade_1" class="md-nav__link">
     <span class="md-ellipsis">
       
         Before you upgrade
@@ -4321,6 +4487,115 @@
 <p>All notable changes to Honeyguide are recorded here. The project follows
 <a href="https://semver.org/">semantic versioning</a>; before 1.0, minor versions may change public
 interfaces.</p>
+<h2 id="041-2026-12-27">0.4.1 - 2026-12-27<a class="headerlink" href="#041-2026-12-27" title="Permanent link">&para;</a></h2>
+<p>Fixes for the safe tools that came with 0.4.0, <code>SafeActions</code> and the drop-in for LangChain and
+LangGraph. They come from reading that code again line by line, and from using it as an
+application does: slow calls and many at once, tools that share a name, answers that get lost,
+processes that crash, fork or exit in the middle of a call, odd arguments and answers, tools
+loaded from an MCP server, and LangGraph's development server. Each fix has a test that fails
+without it.</p>
+<p><strong>Upgrade if you use <code>SafeActions</code>.</strong> In the cases of the list "Calls made twice, or by the
+wrong tool", 0.4.0 could make a call twice, or make it with another user's tool.</p>
+<p>Run <code>honeyguide db migrate</code> after upgrading. On Postgres it adds an index that finds earlier
+requests in a large ledger. Everything works without it, only slower as the ledger grows.</p>
+<h3 id="before-you-upgrade">Before you upgrade<a class="headerlink" href="#before-you-upgrade" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Some tools are refused now when they are wrapped</strong>: a second, different tool with the same
+  name, and tools that take LangChain's <code>RunnableConfig</code>, that answer with a LangGraph
+  <code>Command</code>, that call <code>interrupt()</code> themselves or that have an argument named <code>config</code>. The
+  error says what to do instead, and the guide "Use with LangGraph and LangChain" lists them.</li>
+<li><strong><code>SafeActions</code> gives up on no call</strong>, unless its settings name a <code>write_timeout</code>. It gave up
+  after 20 seconds. Give the clients in your tools timeouts of their own.</li>
+<li><strong>A <code>ToolException</code> raised over another error</strong>, such as a timeout, leaves open whether the
+  call was made. Raise it <code>from None</code> when your API says for certain that nothing was done.</li>
+<li><strong>Arguments that a call leaves out count with their defaults.</strong> A call that 0.4.0 recorded
+  without them is not recognised when it is asked for again.</li>
+</ul>
+<h3 id="calls-made-twice-or-by-the-wrong-tool">Calls made twice, or by the wrong tool<a class="headerlink" href="#calls-made-twice-or-by-the-wrong-tool" title="Permanent link">&para;</a></h3>
+<ul>
+<li>Two different functions or tools with the same name replaced each other without a word. A
+  person approved a call of one, and the other made it. With tools that are built anew for each
+  user, that was another user's tool.</li>
+<li>A tool that takes LangChain's <code>config</code> got the config of whoever had called first, when the
+  housekeeping made its call after an approval.</li>
+<li>An error that came after the work was done counted as "not made", and asking again made the
+  call a second time: a pydantic <code>ValidationError</code> in the function's own code, and a
+  <code>ToolException</code> raised over another error. The outcome of such a call is unknown now. It is
+  looked up or sent again with its key, and otherwise a person finds out.</li>
+<li>A function with a <code>lookup</code> that took longer than 20 seconds was called twice: the lookup could
+  not see the call that was still being made. A process now holds a call for as long as it
+  takes.</li>
+<li>A call with a <code>key_argument</code> whose answers were all lost ended as failed, and asking again sent
+  it with another key. A person finds out now.</li>
+<li>Outside a conversation, asking again after <code>repeat_window</code> seconds while the first request
+  still waited for a person made a second one, and approving both made the call twice. A request
+  is the same one for as long as it waits, and for <code>repeat_window</code> seconds after it ended.</li>
+<li>A call recorded in shadow mode answered the same live call for good. And a call that waited
+  for a person when shadow mode was turned on was made all the same once it was approved.</li>
+</ul>
+<h3 id="calls-that-hung-were-cut-off-or-ended-as-unknown">Calls that hung, were cut off or ended as unknown<a class="headerlink" href="#calls-that-hung-were-cut-off-or-ended-as-unknown" title="Permanent link">&para;</a></h3>
+<ul>
+<li>Functions and tools run where they would run without Honeyguide: a plain one in the thread that
+  calls it, an async one on the event loop that awaits it. A SQLite connection, or an HTTP
+  client or a lock of the application's event loop, works in them, also after <code>safe.approve</code>. A
+  call that nobody waits for has a thread of its own, so a slow one holds up no other.</li>
+<li>Safe functions that call safe functions no longer wait for each other for ever when many do so
+  at once.</li>
+<li><code>safe.close()</code> and the end of the program let the calls that are being made end, so that what
+  they did is recorded.</li>
+<li>A process that is forked after the first call, as <code>multiprocessing</code> can do, starts over. Its
+  next call hung.</li>
+<li><code>sys.exit()</code> in a function, or Ctrl-C, stops the caller and not the event loop of the ledger,
+  which left every later call hanging.</li>
+<li>A tool's artifact that has no JSON form, such as an object, is kept as its text, and so is an
+  answer that contains itself. The call was made, and it ended as unknown.</li>
+<li>A plain function that returns a coroutine, such as a lambda around an async function, is
+  awaited.</li>
+<li>What a function raised is logged, and it stands in the reasons of the action, for the person
+  who has to find out what happened.</li>
+</ul>
+<h3 id="what-is-asked-for-and-what-comes-back">What is asked for, and what comes back<a class="headerlink" href="#what-is-asked-for-and-what-comes-back" title="Permanent link">&para;</a></h3>
+<ul>
+<li>A second call with the same <code>key=</code> and other arguments says that the request was made before,
+  how the arguments differ and what became of the first call. A function's call comes back as
+  <code>invalid</code>, and a model gets an error message. It used to say that an action id "was already used
+  for a different proposal". When the first call was not made, the second is a new request; it was
+  refused for good.</li>
+<li>The tool's own model reads the arguments before a person is asked, and its word counts. The
+  text <code>"10"</code> is taken for a number, as it is without Honeyguide, and what a validator of the
+  model refuses is refused at once and not after the approval.</li>
+<li>A person approves the whole call: arguments that were left out appear with their defaults.</li>
+<li>Functions that take one pydantic model, methods of an object, and LangChain's <code>Tool</code> with one
+  text as its input can be wrapped. A class, a generator, or a function that takes its
+  arguments by position only is refused when it is wrapped, and not with its first call.</li>
+<li>A call that is being made for somebody who asked before answers "Not finished yet: this call is
+  being made right now". It answered that the call is tried again later. A call that may have
+  been made, while that is being found out, answers "Not known yet".</li>
+<li>When a person has found out what became of a call, asking again says so.</li>
+<li>Mistakes in the set-up, such as a database without Honeyguide's tables, raise a
+  <code>ConfigurationError</code> in the application. The model was told about them. <code>interrupt=True</code> where
+  there is no graph to pause says so; it raised a <code>KeyError</code>.</li>
+<li><code>safe.pending()</code> returns every request that waits. It stopped at 100.</li>
+</ul>
+<h3 id="new">New<a class="headerlink" href="#new" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>safe.start()</code> opens the ledger and starts the housekeeping when your application starts, so
+  that calls that were approved while it was down are made without waiting for the next call.</li>
+<li><code>aapprove</code>, <code>areject</code>, <code>apending</code>, <code>atick</code>, <code>arun</code> and <code>aclose</code> for async code. The methods
+  without the <code>a</code> hold up its event loop.</li>
+<li><code>PlaneSettings(write_timeout=None)</code> lets a write take as long as it takes. The worker that
+  makes it renews its claim meanwhile.</li>
+</ul>
+<h3 id="the-action-plane">The action plane<a class="headerlink" href="#the-action-plane" title="Permanent link">&para;</a></h3>
+<ul>
+<li>An action whose answers were all lost ends as <code>needs_human</code>, also when its attempts run out or
+  a kill switch stops it. It ended as <code>failed</code> or <code>blocked</code>, which say that nothing was written.
+  From the second lost answer on, the attempts are as far apart as after any other transient
+  error.</li>
+<li>Shadow mode is looked at again right before a write.</li>
+<li>An action whose outcome is unknown says in its reasons what the target or the connector
+  answered last, and one that somebody else is writing says so.</li>
+</ul>
 <h2 id="040-2026-12-26">0.4.0 - 2026-12-26<a class="headerlink" href="#040-2026-12-26" title="Permanent link">&para;</a></h2>
 <p>Safe tools for the agent you have: <code>SafeActions</code> puts plain functions and LangChain tools
 behind the action plane, so an agent on LangGraph, LangChain or no framework at all gets
@@ -4366,7 +4641,7 @@ addresses, URLs and invoice numbers in the items that are there already findable
   refunds) and behind Honeyguide (one). The README starts with the problem Honeyguide
   solves, the crash demo, and a tool put behind Honeyguide.</li>
 </ul>
-<h3 id="before-you-upgrade">Before you upgrade<a class="headerlink" href="#before-you-upgrade" title="Permanent link">&para;</a></h3>
+<h3 id="before-you-upgrade_1">Before you upgrade<a class="headerlink" href="#before-you-upgrade_1" title="Permanent link">&para;</a></h3>
 <ul>
 <li><strong>Cedar policies need cedarpy 4.8.5.</strong> With the older versions that were allowed before,
   every request was denied.</li>
