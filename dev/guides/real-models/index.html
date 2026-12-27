@@ -3551,7 +3551,8 @@ HTTP exchanges, through the real client libraries, on every commit. A separate s
 live tests in <code>tests/live</code> calls the Claude API, OpenAI, Gemini and Claude in Amazon
 Bedrock with a few short requests. It runs every night in the repository's Live APIs
 workflow, for each provider whose key is set as a secret there, and is skipped
-anywhere else. Claude on Vertex AI has no live test. The scripts here and on
+anywhere else. So far that is the Claude API only. Claude on Vertex AI has no live
+test. The scripts here and on
 <a href="../../getting-started/first-agent/">First agent</a> run in CI without a key:
 <code>real_model.py</code> builds its router and sends nothing, and the first-agent scripts run
 with a scripted model in place of the provider. Try your set-up with a few calls
@@ -3635,7 +3636,7 @@ before you rely on it.</p>
 </tr>
 <tr>
 <td>Tested against</td>
-<td>Recorded exchanges through the official SDK</td>
+<td>Recorded exchanges through the official SDK, and the live API every night</td>
 <td>Recorded exchanges</td>
 <td>Recorded exchanges and a stand-in server</td>
 <td>Not tried against Ollama or vLLM</td>

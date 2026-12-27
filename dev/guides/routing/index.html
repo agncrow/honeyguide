@@ -6074,10 +6074,11 @@ turns the router into the embedder of <a href="../memory/#keyword-and-vector-sea
 adapters for real APIs ship with the package, next to the scripted one.</p>
 <div class="admonition note">
 <p class="admonition-title">How the adapters are tested</p>
-<p>The adapters for Claude and for OpenAI-compatible servers are tested against
-recorded HTTP exchanges, through the real client libraries. They have not been run
-against the live services in this project's CI. Try your set-up with a few calls
-before you rely on it.</p>
+<p>On every commit the adapters for Claude and for OpenAI-compatible servers are tested
+against recorded HTTP exchanges, through the real client libraries. The one for Claude
+also runs against the live Claude API every night. The other has not been run against a
+live service in this project's CI. Try your set-up with a few calls before you rely on
+it.</p>
 </div>
 <h3 id="claude">Claude<a class="headerlink" href="#claude" title="Permanent link">&para;</a></h3>
 <p><code>AnthropicProvider</code> talks to the Claude API through the official <code>anthropic</code> package,
@@ -6689,8 +6690,8 @@ stopped runs behave as they do in-process:</p>
   token. The same estimate sizes a request before it is sent.</li>
 <li><strong>Images are not part of a request yet.</strong> <code>vision</code> filters models, and a message
   carries text and data blocks only.</li>
-<li><strong>The adapters for real APIs are tested against recorded HTTP exchanges</strong>, not against
-  the live services.</li>
+<li><strong>The adapters for real APIs are tested against recorded HTTP exchanges.</strong> Only the one
+  for Claude also runs against the live service, every night.</li>
 <li><strong>Quality scores count attempts of eval suites.</strong> Nothing measures quality on live
   traffic. The scores are as good as the suites behind them, and a new task type has no
   measurement until a suite has been run for it.</li>

@@ -3838,11 +3838,13 @@ function with arguments by position only, or with nothing but <code>*args</code>
 refused: nobody could be told what a call gives them.</p>
 <h2 id="limits">Limits<a class="headerlink" href="#limits" title="Permanent link">&para;</a></h2>
 <ul>
-<li><strong>Tried with a scripted model.</strong> The tests run LangChain's <code>create_agent</code> on LangGraph with
-  a chat model that follows a script. By hand, governed tools were also run on LangGraph's
-  development server (<code>langgraph dev</code>) and with tools that <code>langchain-mcp-adapters</code> loaded
-  from an MCP server. They have not been run with a live model or on LangGraph's hosted
-  platform yet.</li>
+<li><strong>How it is tested.</strong> On every commit the tests run LangChain's <code>create_agent</code> on LangGraph
+  with a chat model that follows a script. Every night the
+  <a href="../../project/help/#live-tests">live tests</a> run it with Claude Opus 5.5: a refund waits for
+  a person, pauses the graph, is made once, and is not made after a rejection. By hand,
+  governed tools were also run on LangGraph's development server (<code>langgraph dev</code>) and with
+  tools that <code>langchain-mcp-adapters</code> loaded from an MCP server. They have not been run with
+  another provider's model or on LangGraph's hosted platform yet.</li>
 <li><strong>Only calls through the governed tool count.</strong> The tool or function itself, called
   directly, does its work without policy, approval or ledger.</li>
 <li><strong>An answer is kept as JSON.</strong> So is a tool's artifact: an object without a JSON form is

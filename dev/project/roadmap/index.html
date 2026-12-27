@@ -3350,11 +3350,11 @@ today, and the <a href="../changelog/">changelog</a> what changed in each releas
 <p>The plan follows the same rule as the framework: the five areas, durable workflows, safe
 actions, memory, evaluation and model routing, get equal weight.</p>
 <h2 id="now">Now<a class="headerlink" href="#now" title="Permanent link">&para;</a></h2>
-<p><strong>The pieces of 0.2.0 against the real services.</strong> The live tests of the model adapters
-and of the Salesforce connector, approvals in Slack and the governed MCP proxy are tested
-against stand-ins: recorded exchanges, a mocked org, a mocked Slack API and the MCP SDK's
-own client. Running them against the real services, and with a few teams that use them,
-comes first.</p>
+<p><strong>The pieces of 0.2.0 against the real services.</strong> The Claude adapter runs against the live
+Claude API every night. The other model adapters, the Salesforce connector, approvals in
+Slack and the governed MCP proxy are tested against stand-ins only: recorded exchanges, a
+mocked org, a mocked Slack API and the MCP SDK's own client. Running them against the real
+services, and with a few teams that use them, comes first.</p>
 <p><strong>Less time per step.</strong> Under load on four cores, the framework now adds 11 to 22 ms per
 step at the median in the <a href="../../deployment/load-tests/">load tests</a>, down from 58 to
 209 ms, and 21 to 65 ms at the 95th percentile, where it aims for under 10 ms.

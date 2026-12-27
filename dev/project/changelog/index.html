@@ -4511,10 +4511,12 @@
 interfaces.</p>
 <h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <ul>
+<li>Projects made by <code>honeyguide new</code> keep <code>.env</code> files, where keys often are, out of git.</li>
 <li>The live tests also run a LangChain agent with Claude, whose payment tool is behind
   <code>SafeActions</code>: a refund waits for a person, pauses the graph, is made once, and is not made
   after a rejection. They need <code>ANTHROPIC_API_KEY</code>, and the payment tool only writes into a
-  list.</li>
+  list. The adapter for Claude and the LangChain drop-in have passed them with Claude Opus
+  5.5, and run them every night.</li>
 </ul>
 <h2 id="041-2026-12-27">0.4.1 - 2026-12-27<a class="headerlink" href="#041-2026-12-27" title="Permanent link">&para;</a></h2>
 <p>Fixes for the safe tools that came with 0.4.0, <code>SafeActions</code> and the drop-in for LangChain and
