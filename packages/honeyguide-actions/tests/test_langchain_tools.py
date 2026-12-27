@@ -586,7 +586,7 @@ def test_tools_that_need_more_than_the_models_arguments_are_refused(safe: SafeAc
     with pytest.raises(ConfigurationError, match="governed already"):
         safe.tool(keyed)
 
-    def with_config(order_id: str, settings: RunnableConfig) -> str:
+    def with_config(order_id: str, settings: Annotated[RunnableConfig, "who is asking"]) -> str:
         """Reads who is asking from the run's config."""
         return order_id
 

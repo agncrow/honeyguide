@@ -44,7 +44,7 @@ import sys
 import typing
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Annotated, Any
 
 from pydantic import PrivateAttr
 
@@ -71,7 +71,7 @@ from .safe import (
 try:
     from langchain_core.messages import ToolMessage
     from langchain_core.runnables import RunnableConfig
-    from langchain_core.tools import BaseTool, StructuredTool, Tool, ToolException
+    from langchain_core.tools import BaseTool, InjectedToolArg, StructuredTool, Tool, ToolException
     from langchain_core.utils.function_calling import convert_to_openai_tool
 except ImportError as exc:  # pragma: no cover - depends on the installed extras
     raise ImportError(
@@ -321,7 +321,18 @@ def _arguments_of(tool: BaseTool) -> set[str]:
 
 def _hidden(tool: BaseTool) -> set[str]:
     """The arguments that LangChain fills in and that the schema of the tool does not mention."""
-    return set(getattr(tool, "_injected_args_keys", None) or ()) - _fields(tool.args_schema)
+    marked = {
+        name
+        for fn in _functions(tool)
+        for name, hint in _hints(fn).items()
+        if any(_is_injected(mark) for mark in getattr(hint, "__metadata__", ()))
+    }
+    # LangChain knows of more ways to say so than this mark, such as LangGraph's ToolRuntime.
+    return marked.union(getattr(tool, "_injected_args_keys", None) or ()) - _fields(tool.args_schema)
+
+
+def _is_injected(mark: Any) -> bool:
+    return isinstance(mark, InjectedToolArg) or (isinstance(mark, type) and issubclass(mark, InjectedToolArg))
 
 
 def _injected(tool: BaseTool) -> set[str]:
@@ -350,7 +361,7 @@ def _hints(fn: Callable[..., Any]) -> dict[str, Any]:
     if not hasattr(target, "__annotations__") and not hasattr(target, "__wrapped__"):
         target = type(target).__call__
     try:
-        return typing.get_type_hints(target)
+        return typing.get_type_hints(target, include_extras=True)
     except Exception:  # a name that is only known where the function was made
         return dict(getattr(target, "__annotations__", {}))
 
@@ -359,6 +370,7 @@ def _name(hint: Any) -> str:
     """The name of the type in a type hint, which may be a text that names it."""
     if isinstance(hint, str):
         return hint.split("[", 1)[0].strip().rsplit(".", 1)[-1]
+    hint = _unmarked(hint)
     return str(getattr(typing.get_origin(hint) or hint, "__name__", ""))
 
 
@@ -366,7 +378,12 @@ def _names(hint: Any) -> set[str]:
     """The names of the types in a type hint, such as a union."""
     if isinstance(hint, str):
         return {_name(part) for part in hint.split("|")}
-    return {_name(hint)}.union(*(_names(part) for part in typing.get_args(hint)))
+    return {_name(hint)}.union(*(_names(part) for part in typing.get_args(_unmarked(hint))))
+
+
+def _unmarked(hint: Any) -> Any:
+    """A type hint without what ``Annotated`` says about it."""
+    return typing.get_args(hint)[0] if typing.get_origin(hint) is Annotated else hint
 
 
 def _pauses(fn: Callable[..., Any]) -> bool:
