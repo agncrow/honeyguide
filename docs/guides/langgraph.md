@@ -137,6 +137,10 @@ arguments (amount_cents was 4250, not 5000), and it is made once. That call answ
 If the first one was not made, because it was refused, rejected or expired, the second is a
 new request.
 
+Such a name counts for everyone in the tenant: whoever asks with it learns what became of the
+first request. When one user must not learn of another's, put the user into the name, or give
+each customer a tenant with `scope_from`.
+
 ## When a tool raises an error
 
 An error can mean that nothing was done, or that the call was made and only its answer got

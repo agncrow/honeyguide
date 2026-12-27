@@ -14,7 +14,7 @@ import pytest
 
 from honeyguide.actions import PlaneSettings, SafeActions
 from honeyguide.actions.safe import describe
-from honeyguide.core import ActionStatus, Principal, RetryPolicy, Scope
+from honeyguide.core import ActionResult, ActionStatus, Principal, RetryPolicy, Scope
 from honeyguide.core.clock import FakeClock
 from honeyguide.core.errors import PermanentError, TransientError
 
@@ -125,6 +125,31 @@ def test_a_request_with_a_name_is_made_once_and_another_amount_does_not_pass_for
     assert json.loads(answered.removeprefix("that call answered: ")) == first.output
     assert describe(other) == f"Not done: {differs}. T{answered[1:]}"
     assert made == [1000]
+
+
+def test_the_name_of_a_request_counts_for_everyone_in_the_tenant(new_safe: NewSafe) -> None:
+    made: list[str] = []
+    safe = new_safe(trust="user")
+
+    @safe.tool(risk="medium", key=lambda arguments: f"refund:{arguments['order_id']}")
+    def refund(order_id: str, amount_cents: int) -> str:
+        """Refund an order."""
+        made.append(order_id)
+        return f"refund {len(made)}"
+
+    def ask(amount_cents: int, user: str, tenant: str) -> ActionResult:
+        scope = Scope(tenant_id=tenant, principal=Principal(id=user))
+        return refund.invoke({"order_id": "A-1", "amount_cents": amount_cents}, scope=scope, thread=user)
+
+    first = ask(1000, "ana", "acme")
+    assert (first.status, first.output) == (ActionStatus.SUCCEEDED, "refund 1")
+    again = ask(1000, "ben", "acme")
+    assert (again.action_id, again.output) == (first.action_id, "refund 1")
+    other = ask(1500, "ben", "acme")
+    assert (other.action_id, other.status) == (first.action_id, ActionStatus.INVALID)
+    elsewhere = ask(1500, "ben", "globex")
+    assert (elsewhere.status, elsewhere.output) == (ActionStatus.SUCCEEDED, "refund 2")
+    assert made == ["A-1", "A-1"]
 
 
 def test_a_request_with_a_name_that_was_not_made_can_be_made_later(new_safe: NewSafe) -> None:

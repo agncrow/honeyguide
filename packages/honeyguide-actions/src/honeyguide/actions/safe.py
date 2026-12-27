@@ -1035,8 +1035,9 @@ class SafeActions:
           different functions cannot share one.
         * ``risk``: what policy sees; high by default, so the default policy asks a person.
         * ``key``: names the request: takes the arguments and returns a string, and calls
-          with the same string are one request, in every conversation and for good. For
-          example ``key=lambda a: f"refund:{a['order_id']}"`` allows one refund per order: a
+          with the same string are one request, in every conversation, for good and for
+          everyone in the tenant, who all learn what became of it. For example
+          ``key=lambda a: f"refund:{a['order_id']}"`` allows one refund per order: a
           second call with another amount is not made. It is ``invalid``, and its reasons say
           what differs and what became of the first. Only when the first was not made is
           another one a new request. Without ``key``, the same arguments in the same
