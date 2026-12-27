@@ -17,7 +17,7 @@ systems. Put the tools of the agent you have behind it, in LangGraph or in plain
 or build the whole agent on it: durable workflows, safe actions, memory, evaluation and
 model routing, on one journal.
 
-Version 0.4.0 is an early release. The
+Version 0.4.1 is an early release. The
 [status page](https://agncrow.github.io/honeyguide/status/) says what is available, what
 is not, and the known limits.
 

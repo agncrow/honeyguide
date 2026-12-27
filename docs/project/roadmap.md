@@ -61,6 +61,9 @@ it for.
 
 ## Done recently
 
+- **0.4.1** (27 December 2026): fixes for the [LangChain and LangGraph](../guides/langgraph.md)
+  drop-in, from a second review and from harder use. The
+  [status page](../status.md#new-in-041) says what changed.
 - **0.4.0** (26 December 2026): `SafeActions` puts the tools of the agent you have behind
   the action plane, with a drop-in for [LangChain and LangGraph](../guides/langgraph.md)
   tools, and fixes from a review of the whole code base and from stress tests with killed

@@ -4,7 +4,7 @@ All notable changes to Honeyguide are recorded here. The project follows
 [semantic versioning](https://semver.org/); before 1.0, minor versions may change public
 interfaces.
 
-## Unreleased
+## 0.4.1 - 2026-12-27
 
 Fixes for the safe tools that came with 0.4.0, `SafeActions` and the drop-in for LangChain and
 LangGraph. They come from reading that code again line by line, and from using it as an

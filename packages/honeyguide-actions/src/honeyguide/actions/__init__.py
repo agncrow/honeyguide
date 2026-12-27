@@ -45,7 +45,7 @@ from .salesforce import SalesforceClientCredentials, SalesforceConnector, Salesf
 from .schema import ACTION_MIGRATIONS
 from .simcrm import DEFAULT_OBJECTS, SIMCRM_MIGRATIONS, Fault, FaultKind, SimulatedCrm, SimWrite
 
-__version__ = "0.4.0"
+__version__ = "0.4.1"
 
 __all__ = [
     "ACTION_MIGRATIONS",

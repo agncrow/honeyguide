@@ -112,7 +112,7 @@ from .step import RetryPolicy, StepFunction, step
 from .tools import Tool, tool
 from .trace import TRACE_SCHEMA_VERSION, CallView, Divergence, Span, Trace, VisitView
 
-__version__ = "0.4.0"
+__version__ = "0.4.1"
 
 __all__ = [
     "ACTION_SCHEMA_VERSION",

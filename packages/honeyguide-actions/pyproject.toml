@@ -1,6 +1,6 @@
 [project]
 name = "honeyguide-actions"
-version = "0.4.0"
+version = "0.4.1"
 description = "Honeyguide actions: safe writes from AI agents to live systems, with validation, policy, approval of the exact change, an idempotent ledger, read-back and reconciliation."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -37,12 +37,12 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = [
-    "honeyguide-core==0.4.0",
+    "honeyguide-core==0.4.1",
     "httpx>=0.27",
 ]
 
 [project.optional-dependencies]
-postgres = ["honeyguide-core[postgres]==0.4.0"]
+postgres = ["honeyguide-core[postgres]==0.4.1"]
 cedar = ["cedarpy>=4.8.5"]
 mcp = ["mcp>=2.4,<3"]
 langchain = ["langchain-core>=1.0,<2"]

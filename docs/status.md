@@ -1,19 +1,19 @@
 # Status
 
-This page describes Honeyguide 0.4.0, an early release: what is in it, what is not,
+This page describes Honeyguide 0.4.1, an early release: what is in it, what is not,
 and the limits to know before you build on it. The rest of the documentation describes
 only what is listed here as available.
 
 ## Capabilities at a glance
 
-All five areas are in 0.4.0, in these packages: orchestration and durable execution in
+All five areas are in 0.4.1, in these packages: orchestration and durable execution in
 `honeyguide-core` and `honeyguide-runtime`, safe actions in `honeyguide-actions`,
 memory and retrieval in `honeyguide-context`, model routing in `honeyguide-routing`, and
 evaluation and trace debugging in `honeyguide-evals`. The HTTP API, webhooks, the
 approvals page and the governed MCP proxy are in `honeyguide.server`, part of the
 `honeyguide` package.
 
-| Area | Capability | In 0.4.0 | Tested against |
+| Area | Capability | In 0.4.1 | Tested against |
 |---|---|---|---|
 | Workflows | Graphs, typed state, steps, parallel branches, subgraphs | Yes | SQLite and Postgres |
 | Workflows | Plain functions as nodes and steps | Yes | SQLite and Postgres, with crashes and time limits |
@@ -27,7 +27,7 @@ approvals page and the governed MCP proxy are in `honeyguide.server`, part of th
 | Agents | Tools from MCP servers, with the write tools as actions | Yes | MCP servers in process and as subprocesses over stdio |
 | Agents | A governed MCP proxy for any MCP client | Yes | The MCP SDK's client, in process, over streamable HTTP and over stdio |
 | Agents | Workflows as tools of the MCP proxy | Yes | The MCP SDK's client, in process, over streamable HTTP and over stdio |
-| Agents | The tools of a LangGraph or LangChain agent, and plain functions, behind the action plane | Yes | LangChain's `create_agent` on LangGraph with a scripted chat model, with crashes, on SQLite and Postgres |
+| Agents | The tools of a LangGraph or LangChain agent, and plain functions, behind the action plane | Yes | LangChain's `create_agent` on LangGraph with a scripted chat model, with crashes, on SQLite and Postgres; LangGraph's development server and tools from an MCP server by hand |
 | Agents | Answer checks that send a failed answer back to the model | Yes | Scripted models, with crashes |
 | Agents | Hooks around model calls, and redaction of personal data | Yes | Scripted models, with crashes and retries |
 | Safe actions | Actions, policy, approval, guards, a ledger | Yes | The simulated CRM, with injected failures and crashes on both sides of a write |
@@ -242,6 +242,20 @@ walks through it.
 data depend on: actions, handoffs, workflow state, the trace and the evaluation records.
 Each has example files that the tests check against the code.
 
+## New in 0.4.1
+
+This release, of 27 December 2026, fixes the safe tools that came with 0.4.0. **Upgrade if you
+use `SafeActions`**: in some cases 0.4.0 could make a call twice, or make it with another tool of
+the same name. The fixes come from a second review and from using the drop-in harder: slow and
+parallel calls, lost answers, crashed, forked and exiting processes, odd arguments and answers,
+tools loaded from an MCP server, and LangGraph's development server.
+
+What is different to use: a tool may take as long as it takes, functions run in the thread or on
+the event loop they belong to, what a tool raises says whether its call was made, and tools that
+could not be governed safely are refused when they are wrapped.
+[Use with LangGraph and LangChain](guides/langgraph.md) describes it, and the
+[changelog](project/changelog.md) lists the fixes and what to look at before you upgrade.
+
 ## New in 0.4.0
 
 These came in 0.4.0, on 26 December 2026.
@@ -356,7 +370,7 @@ The worker does not prune on its own, so run the command from a scheduler.
 
 ## Known limits
 
-0.4.0 is an early release. Its tests check correctness on SQLite and Postgres, with killed
+0.4.1 is an early release. Its tests check correctness on SQLite and Postgres, with killed
 workers, injected failures and planted instructions. It has been load-tested on one
 machine, as [Load tests](deployment/load-tests.md) describes, and it has not run in
 production yet. Each guide ends with the limits of its area. The ones that matter most:
