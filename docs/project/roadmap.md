@@ -9,11 +9,11 @@ actions, memory, evaluation and model routing, get equal weight.
 
 ## Now
 
-**The pieces of 0.2.0 against the real services.** The live tests of the model adapters
-and of the Salesforce connector, approvals in Slack and the governed MCP proxy are tested
-against stand-ins: recorded exchanges, a mocked org, a mocked Slack API and the MCP SDK's
-own client. Running them against the real services, and with a few teams that use them,
-comes first.
+**The pieces of 0.2.0 against the real services.** The Claude adapter runs against the live
+Claude API every night. The other model adapters, the Salesforce connector, approvals in
+Slack and the governed MCP proxy are tested against stand-ins only: recorded exchanges, a
+mocked org, a mocked Slack API and the MCP SDK's own client. Running them against the real
+services, and with a few teams that use them, comes first.
 
 **Less time per step.** Under load on four cores, the framework now adds 11 to 22 ms per
 step at the median in the [load tests](../deployment/load-tests.md), down from 58 to

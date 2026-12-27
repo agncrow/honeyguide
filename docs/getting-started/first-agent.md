@@ -83,8 +83,9 @@ repository as shown.
     CI runs every script on this page. The three that call a provider run with a
     scripted model in place of the line that names the model, so CI checks everything
     except the provider's answers. The provider adapters are tested against recorded
-    HTTP exchanges, not against the live services. [Model providers](../guides/real-models.md)
-    has the details and what each failure looks like.
+    HTTP exchanges, and the one for Claude also against the live service every night.
+    [Model providers](../guides/real-models.md) has the details and what each failure looks
+    like.
 
 ## The parts
 

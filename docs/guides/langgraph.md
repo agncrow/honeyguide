@@ -300,11 +300,13 @@ refused: nobody could be told what a call gives them.
 
 ## Limits
 
-- **Tried with a scripted model.** The tests run LangChain's `create_agent` on LangGraph with
-  a chat model that follows a script. By hand, governed tools were also run on LangGraph's
-  development server (`langgraph dev`) and with tools that `langchain-mcp-adapters` loaded
-  from an MCP server. They have not been run with a live model or on LangGraph's hosted
-  platform yet.
+- **How it is tested.** On every commit the tests run LangChain's `create_agent` on LangGraph
+  with a chat model that follows a script. Every night the
+  [live tests](../project/help.md#live-tests) run it with Claude Opus 5.5: a refund waits for
+  a person, pauses the graph, is made once, and is not made after a rejection. By hand,
+  governed tools were also run on LangGraph's development server (`langgraph dev`) and with
+  tools that `langchain-mcp-adapters` loaded from an MCP server. They have not been run with
+  another provider's model or on LangGraph's hosted platform yet.
 - **Only calls through the governed tool count.** The tool or function itself, called
   directly, does its work without policy, approval or ledger.
 - **An answer is kept as JSON.** So is a tool's artifact: an object without a JSON form is

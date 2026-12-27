@@ -10,7 +10,8 @@ interfaces.
 - The live tests also run a LangChain agent with Claude, whose payment tool is behind
   `SafeActions`: a refund waits for a person, pauses the graph, is made once, and is not made
   after a rejection. They need `ANTHROPIC_API_KEY`, and the payment tool only writes into a
-  list.
+  list. The adapter for Claude and the LangChain drop-in have passed them with Claude Opus
+  5.5, and run them every night.
 
 ## 0.4.1 - 2026-12-27
 

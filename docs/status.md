@@ -27,7 +27,7 @@ approvals page and the governed MCP proxy are in `honeyguide.server`, part of th
 | Agents | Tools from MCP servers, with the write tools as actions | Yes | MCP servers in process and as subprocesses over stdio |
 | Agents | A governed MCP proxy for any MCP client | Yes | The MCP SDK's client, in process, over streamable HTTP and over stdio |
 | Agents | Workflows as tools of the MCP proxy | Yes | The MCP SDK's client, in process, over streamable HTTP and over stdio |
-| Agents | The tools of a LangGraph or LangChain agent, and plain functions, behind the action plane | Yes | LangChain's `create_agent` on LangGraph with a scripted chat model, with crashes, on SQLite and Postgres; LangGraph's development server and tools from an MCP server by hand |
+| Agents | The tools of a LangGraph or LangChain agent, and plain functions, behind the action plane | Yes | LangChain's `create_agent` on LangGraph with a scripted chat model, with crashes, on SQLite and Postgres; a nightly live test with Claude; LangGraph's development server and tools from an MCP server by hand |
 | Agents | Answer checks that send a failed answer back to the model | Yes | Scripted models, with crashes |
 | Agents | Hooks around model calls, and redaction of personal data | Yes | Scripted models, with crashes and retries |
 | Safe actions | Actions, policy, approval, guards, a ledger | Yes | The simulated CRM, with injected failures and crashes on both sides of a write |
@@ -42,7 +42,7 @@ approvals page and the governed MCP proxy are in `honeyguide.server`, part of th
 | Memory | Row-level security | Yes, on the memory tables | Postgres, as a role that is not a superuser |
 | Memory | Injection detection, review of writes, erasure | Yes | Planted instructions, SQLite and Postgres |
 | Routing | Catalog, policy, fallback, budgets, caches | Yes | Scripted providers |
-| Routing | The Claude adapter | Yes | The Anthropic SDK over recorded HTTP exchanges; a nightly live test, when its key is set |
+| Routing | The Claude adapter | Yes | The Anthropic SDK over recorded HTTP exchanges; a nightly live test with Claude Opus 5.5 |
 | Routing | Claude on Amazon Bedrock and Vertex AI | Yes | The SDK's platform clients over mocked HTTP; a nightly live test for Bedrock, when its key is set |
 | Routing | Gemini, through its OpenAI-compatible endpoint | Yes | Mocked HTTP; a nightly live test, when its key is set |
 | Routing | Servers that speak the OpenAI chat format | Yes | A stand-in HTTP server |
@@ -62,7 +62,9 @@ approvals page and the governed MCP proxy are in `honeyguide.server`, part of th
 "Scripted" means the test decides what a model or a provider answers. Nothing in the tests
 that run on every commit calls a live service. The live tests in `tests/live` call the
 model APIs and a Salesforce sandbox every night, for each service whose key is set as a
-secret of the repository, and are skipped everywhere else.
+secret of the repository, and are skipped everywhere else. The Claude API is the only one
+with a key so far: the live tests for OpenAI, Gemini, Amazon Bedrock and Salesforce have
+not been run.
 
 ## In this release
 
@@ -392,7 +394,7 @@ production yet. Each guide ends with the limits of its area. The ones that matte
 | Memory | The default embedder compares wording, not meaning. Use an embedding model in production. | [Memory](guides/memory.md#limits) |
 | Memory | Row-level security in Postgres covers the memory tables. The other tables rely on the tenant filter that every query carries. | [Memory](guides/memory.md#who-can-read-what) |
 | Model routing | Health, cool-downs and caches live in one process. The gateway service is the way to share them. | [Routing](guides/routing.md#limits) |
-| Model routing | On every commit the adapters for model APIs are tested against recorded exchanges. The live tests need the providers' keys, and Claude on Vertex AI has none. | [Model providers](guides/real-models.md) |
+| Model routing | On every commit the adapters for model APIs are tested against recorded exchanges. Only the live tests with Claude run every night: those for OpenAI, Gemini and Amazon Bedrock have no key yet, and there is none for Claude on Vertex AI. | [Model providers](guides/real-models.md) |
 | Evaluation | The gate can only see what the number of attempts allows. A small fall in a pass rate needs many attempts to show. | [Evaluation](guides/evals.md#limits) |
 | Evaluation | Live evals do not ask people and do not alert, and their scores stay until you delete them. | [Evaluation](guides/evals.md#limits) |
 

@@ -12,7 +12,8 @@ machine; and an adapter of your own.
     live tests in `tests/live` calls the Claude API, OpenAI, Gemini and Claude in Amazon
     Bedrock with a few short requests. It runs every night in the repository's Live APIs
     workflow, for each provider whose key is set as a secret there, and is skipped
-    anywhere else. Claude on Vertex AI has no live test. The scripts here and on
+    anywhere else. So far that is the Claude API only. Claude on Vertex AI has no live
+    test. The scripts here and on
     [First agent](../getting-started/first-agent.md) run in CI without a key:
     `real_model.py` builds its router and sends nothing, and the first-agent scripts run
     with a scripted model in place of the provider. Try your set-up with a few calls
@@ -33,7 +34,7 @@ machine; and an adapter of your own.
 | Streaming | Yes. Every call streams underneath. | Yes, with token counts at the end | Yes, if the server streams | The same |
 | Embeddings | No: the API has none | Yes | If the server has `/embeddings` | The same |
 | Prices | From your catalog | From your catalog | From your catalog | From your catalog |
-| Tested against | Recorded exchanges through the official SDK | Recorded exchanges | Recorded exchanges and a stand-in server | Not tried against Ollama or vLLM |
+| Tested against | Recorded exchanges through the official SDK, and the live API every night | Recorded exchanges | Recorded exchanges and a stand-in server | Not tried against Ollama or vLLM |
 
 </div>
 

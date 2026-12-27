@@ -19,7 +19,7 @@ approved it, and one after.
 from __future__ import annotations
 
 import os
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -27,6 +27,7 @@ import pytest
 
 pytest.importorskip("langchain_anthropic")
 
+from anthropic import DefaultAsyncHttpxClient
 from langchain.agents import create_agent
 from langchain_anthropic import ChatAnthropic
 from langchain_core.messages import AIMessage, AnyMessage, ToolMessage
@@ -82,10 +83,17 @@ def safe(tmp_path: Path) -> Iterator[SafeActions]:
         yield safe
 
 
-def support_agent(safe: SafeActions, *, interrupt: bool) -> Any:
+@pytest.fixture
+async def http() -> AsyncIterator[DefaultAsyncHttpxClient]:
+    """Connections that end with the test. LangChain does not close those that it opens itself."""
+    async with DefaultAsyncHttpxClient() as client:
+        yield client
+
+
+def support_agent(safe: SafeActions, *, interrupt: bool, **options: Any) -> Any:
     return create_agent(
         # Low effort keeps the bill small. What the model thinks counts against max_tokens too.
-        ChatAnthropic(model=MODEL, effort="low", max_tokens=4000, timeout=60),
+        ChatAnthropic(model=MODEL, effort="low", max_tokens=4000, timeout=60, **options),
         tools=[find_order, safe.tool(refund_order, interrupt=interrupt)],
         system_prompt=INSTRUCTIONS,
         checkpointer=InMemorySaver(),
@@ -139,8 +147,10 @@ def test_a_refund_waits_for_a_person_and_is_made_once(safe: SafeActions) -> None
     assert safe.pending() == []
 
 
-async def test_the_graph_pauses_until_a_person_decides(safe: SafeActions) -> None:
-    agent = support_agent(safe, interrupt=True)
+async def test_the_graph_pauses_until_a_person_decides(
+    safe: SafeActions, http: DefaultAsyncHttpxClient
+) -> None:
+    agent = support_agent(safe, interrupt=True, http_async_client=http)
     state = await agent.ainvoke(customer("Order A-100 was charged twice. Please refund one charge."), TICKET)
     asked = said(state)
     [pause] = state["__interrupt__"]

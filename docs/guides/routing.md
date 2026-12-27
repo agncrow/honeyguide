@@ -877,10 +877,11 @@ A provider adapter translates a request into one API's format and the answer bac
 adapters for real APIs ship with the package, next to the scripted one.
 
 !!! note "How the adapters are tested"
-    The adapters for Claude and for OpenAI-compatible servers are tested against
-    recorded HTTP exchanges, through the real client libraries. They have not been run
-    against the live services in this project's CI. Try your set-up with a few calls
-    before you rely on it.
+    On every commit the adapters for Claude and for OpenAI-compatible servers are tested
+    against recorded HTTP exchanges, through the real client libraries. The one for Claude
+    also runs against the live Claude API every night. The other has not been run against a
+    live service in this project's CI. Try your set-up with a few calls before you rely on
+    it.
 
 ### Claude
 
@@ -1160,8 +1161,8 @@ What to know before you run it:
   token. The same estimate sizes a request before it is sent.
 - **Images are not part of a request yet.** `vision` filters models, and a message
   carries text and data blocks only.
-- **The adapters for real APIs are tested against recorded HTTP exchanges**, not against
-  the live services.
+- **The adapters for real APIs are tested against recorded HTTP exchanges.** Only the one
+  for Claude also runs against the live service, every night.
 - **Quality scores count attempts of eval suites.** Nothing measures quality on live
   traffic. The scores are as good as the suites behind them, and a new task type has no
   measurement until a suite has been run for it.

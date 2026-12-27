@@ -41,5 +41,5 @@ reasoning at more length.
 |---|---|---|
 | Routing as a library in each process | No extra service to run. Fallbacks, budgets and caches work out of the box. | Cool-downs, circuit breakers and caches are per process, unless the workers share the gateway service. |
 | A catalog you own | Prices, quality figures and requirements are yours to set and check. | Prices are not read from providers. A model without a price costs nothing as far as a budget in money can tell. |
-| Scripted models in tests and documentation | Every example and test runs without a key and prints the same every time. | The provider adapters are tested against recorded HTTP exchanges, not against the live services. |
+| Scripted models in tests and documentation | Every example and test runs without a key and prints the same every time. | The provider adapters are tested against recorded HTTP exchanges. Only the Claude adapter also runs against the live service, every night. |
 | Python only | One language for workflows, agents, policies, checks and tests. | A gateway service in another language is planned and is not available. |
