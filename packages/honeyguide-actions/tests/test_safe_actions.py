@@ -227,8 +227,9 @@ def test_a_key_names_the_request(place: Callable[[], dict[str, Any]]) -> None:
 
         first = refund(order_id="A-100", amount_cents=4250)
         assert first.status is ActionStatus.SUCCEEDED
-        with pytest.raises(ValidationFailedError, match="already used for a different proposal"):
-            refund(order_id="A-100", amount_cents=9999)
+        other = refund(order_id="A-100", amount_cents=9999)  # the refund of A-100 was made, and not this one
+        assert (other.action_id, other.status) == (first.action_id, ActionStatus.INVALID)
+        assert "with other arguments (amount_cents was 4250, not 9999)" in other.reasons[0]
         assert refund(order_id="A-200", amount_cents=100).status is ActionStatus.SUCCEEDED
         assert payments.calls == 2
 
@@ -473,16 +474,18 @@ def test_wrapping_again_replaces_and_a_clash_is_refused(place: Callable[[], dict
 
             return greet
 
-        first = safe.tool(make("hello"), risk="low")
+        first = safe.tool(make("hi"))
         second = safe.tool(make("hi"), risk="low")  # the same function defined again
         assert second().output == "hi"
         assert first.action == second.action
+        with pytest.raises(ConfigurationError, match="Give this one its own with name="):
+            safe.tool(make("hello"), risk="low")
 
         def greet() -> str:
             """Another function with the same name."""
             return "hey"
 
-        with pytest.raises(ConfigurationError, match="give the new one a name"):
+        with pytest.raises(ConfigurationError, match="Give this one its own with name="):
             safe.tool(greet, risk="low")
         assert safe.tool(greet, risk="low", name="tools.greet_again")().output == "hey"
 

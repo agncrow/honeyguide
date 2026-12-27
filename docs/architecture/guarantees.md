@@ -85,6 +85,8 @@ the rows above is a worker that *stalls* and wakes up later.
 | The person who asked for a change cannot approve it. | Unless `allow_self_approval` is set. | `test_plane_approval.py` |
 | A kill switch stops writes on every worker. | It is checked before an action reserves its place and again just before the write. | `test_plane_guards.py`, `test_plane_approval.py` |
 | Many submissions of the same action at the same time write once. | Always. | `test_plane_crash.py` |
+| An action ends as `failed`, `blocked` or `expired`, or in another state that says that nothing was written, only when that is known. An action whose answers were all lost ends as `needs_human`. | Always. An action with several writes says which of them it made. | `test_plane_lost_answers.py`, `test_several_writes.py` |
+| Shadow mode writes nothing, also not what was approved before it was turned on. | It is looked at when an action is decided and again just before the write. | `test_plane_lost_answers.py` |
 
 ## Tenants and data
 

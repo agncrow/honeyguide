@@ -268,6 +268,14 @@ ACTION_MIGRATIONS = MigrationSet(
                 "ALTER TABLE hg_actions ADD COLUMN writes INTEGER NOT NULL DEFAULT 1",
             ),
         ),
+        Migration(
+            version=6,
+            name="same_proposals",
+            statements=(
+                # Finding the actions that ask for exactly the same as a new one.
+                "CREATE INDEX IF NOT EXISTS hg_actions_proposal ON hg_actions (tenant_id, proposal_hash)",
+            ),
+        ),
     ),
 )
 

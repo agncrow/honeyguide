@@ -118,6 +118,38 @@ _WAITING = (
     ActionState.RESERVED,
 )
 
+# The endings that say that nothing was written.
+_NOT_WRITTEN = frozenset(
+    {
+        ActionState.INVALID,
+        ActionState.DENIED,
+        ActionState.BLOCKED,
+        ActionState.REJECTED,
+        ActionState.EXPIRED,
+        ActionState.SHADOWED,
+        ActionState.CONFLICT,
+        ActionState.FAILED,
+        ActionState.CANCELLED,
+    }
+)
+
+# How reconciliation begins to say that it could not find out, and that the write is sent again
+# because the target makes it at most once.
+_UNCLEAR = "unclear; "
+_MAYBE_WRITTEN = (
+    "an earlier attempt may have gone through all the same: its answer was lost, and the target offers no way "
+    "to check; look at the target and resolve this action"
+)
+
+IN_FLIGHT = "it is being made right now"
+"""The reason of a ``pending_retry`` result while a worker holds the claim on the write."""
+
+UNSETTLED = "it may have been made already"
+"""How the reason begins of a ``pending_retry`` result while it is being found out what became of a write."""
+
+REFUSED = "the target rejected "
+"""How the reason begins of an action that failed because its target refused it."""
+
 
 class BlastRadius(BaseModel):
     """Caps on how many records may be changed. ``None`` disables a cap."""
@@ -141,7 +173,10 @@ class PlaneSettings(BaseModel):
     claim_seconds: float = Field(default=30.0, gt=0)
     """How long a worker owns a write in flight. Must be longer than ``write_timeout``."""
     write_timeout: float | None = Field(default=20.0, gt=0)
+    """Seconds before a write is given up. ``None`` lets a write take as long as it takes, and the
+    worker that makes it renews its claim meanwhile."""
     read_timeout: float | None = Field(default=20.0, gt=0)
+    """Seconds before a read, or a question whether a write was made, is given up. ``None`` for no limit."""
     retry: RetryPolicy = RetryPolicy(max_attempts=4, initial_delay=1.0, max_delay=60.0)
     """Backoff between attempts after a transient failure."""
     read_retry: RetryPolicy = RetryPolicy(max_attempts=3, initial_delay=0.2, max_delay=2.0)
@@ -249,6 +284,11 @@ def _partly_written(diff: ActionDiff | None, receipt: WriteReceipt | None) -> st
         f"{len(made)} of {len(diff.parts)} writes were made before the action stopped, "
         f"and stay in place: {_listed(made)}"
     )
+
+
+def _what(diff: ActionDiff | None) -> str:
+    """What an action does, for a sentence about it."""
+    return "the call" if diff is not None and diff.operation == "call" else "the write"
 
 
 def _listed(made: Sequence[tuple[int, ActionDiff]]) -> str:
@@ -555,6 +595,7 @@ class ActionPlane:
         recorded with the move or not at all, so two workers racing through the same stage
         leave one set of entries.
         """
+        to = await self._ending(record, to, changes)
         _account_for_writes(record, to, changes)
         payload = dict(data or {})
         if changes.get("reasons"):
@@ -568,6 +609,26 @@ class ActionPlane:
             await self._emit(sub, record, note_stage, note_data)
         await self._emit(sub, moved, stage or to.value, payload)
         return moved
+
+    async def _ending(self, record: ActionRecord, to: ActionState, changes: dict[str, Any]) -> ActionState:
+        """The state in which an action ends that is about to end in ``to``.
+
+        An action does not end as not written while an earlier attempt may have gone through:
+        a person finds out. That is so when the answer of an attempt was lost, the target could
+        not say whether the write had arrived, and it was going to be sent again.
+        """
+        if to not in _NOT_WRITTEN or record.attempts == 0:
+            return to
+        unclear = False
+        for event in await self.ledger.events(record.action_id):
+            if event.stage == "reconciled":
+                unclear = str(event.data.get("how", "")).startswith(_UNCLEAR)
+            elif event.stage == "part_written":
+                unclear = False
+        if not unclear:
+            return to
+        changes["reasons"] = [*(changes.get("reasons") or []), _MAYBE_WRITTEN]
+        return ActionState.NEEDS_HUMAN
 
     async def _defer(
         self,
@@ -584,9 +645,15 @@ class ActionPlane:
         waited = now - since
         if waited > self.settings.pending_deadline_seconds:
             return await self._move(
-                record, give_up, sub, reasons=[f"gave up after waiting {waited:.0f}s: {why}"]
+                record,
+                give_up,
+                sub,
+                reasons=[f"gave up after waiting {waited:.0f}s: {why}", *record.reasons],
             )
-        return record.result(status=ActionStatus.PENDING_RETRY, retry_after=max(retry_at, now))
+        waiting = record.result(status=ActionStatus.PENDING_RETRY, retry_after=max(retry_at, now))
+        if await self._ending(record, give_up, {}) is not ActionState.NEEDS_HUMAN:
+            return waiting
+        return waiting.model_copy(update={"reasons": [f"{UNSETTLED}: {why}", *record.reasons]})
 
     def _connector(self, name: str) -> Connector | None:
         return self.connectors.get(name)
@@ -637,6 +704,12 @@ class ActionPlane:
             record.mode in ("eval", "replay")
             and not self.settings.writes_in_eval
             and not getattr(connector, "simulated", False)
+        )
+
+    async def _shadowed(self, record: ActionRecord, sub: _Submission) -> ActionRecord:
+        """End an action that was going to be written when shadow mode was turned on."""
+        return await self._move(
+            record, ActionState.SHADOWED, sub, reasons=["shadow mode: would be written"], retry_after=None
         )
 
     async def _read(self, connector: Connector, scope: Scope, object_type: str, record_id: str) -> Record:
@@ -1246,9 +1319,19 @@ class ActionPlane:
         return await self._move(record, ActionState.PROPOSED, sub, stage="approval_void", approval_id=None)
 
     async def _on_ready(self, record: ActionRecord, sub: _Submission) -> ActionRecord | ActionResult:
+        if record.retry_after is not None and record.retry_after > self.clock.now():
+            return await self._defer(
+                record,
+                sub,
+                "waiting to retry after attempts that got no answer",
+                retry_at=record.retry_after,
+                give_up=ActionState.BLOCKED,
+            )
         plan = await self._plan(record, sub)
         if isinstance(plan, list):
             return await self._move(record, ActionState.INVALID, sub, reasons=plan)
+        if self._shadow(record, plan.connector):
+            return await self._shadowed(record, sub)
         fresh = sub.fresh_preview and plan.connector.capabilities.conditional_writes
         sub.fresh_preview = False
         if not fresh:
@@ -1324,10 +1407,11 @@ class ActionPlane:
             exceeded = self._cap_exceeded(record, caps, radius)
             if exceeded is not None:
                 changes: dict[str, Any] = {"reasons": [exceeded]}
-                _account_for_writes(record, ActionState.BLOCKED, changes)
+                ending = await self._ending(record, ActionState.BLOCKED, changes)
+                _account_for_writes(record, ending, changes)
                 moved = await self.ledger.transition(
                     record,
-                    ActionState.BLOCKED,
+                    ending,
                     data={"blast_radius": radius, "reasons": changes["reasons"]},
                     **changes,
                 )
@@ -1399,6 +1483,7 @@ class ActionPlane:
                 record_id=receipt.id or None,
                 reserved_at=record.reserved_at if record.reserved_at is not None else now,
                 wrote_at=record.wrote_at if record.wrote_at is not None else now,
+                reasons=[],
                 **changes,
             )
         return await self._move(
@@ -1522,8 +1607,11 @@ class ActionPlane:
                 record,
                 ActionState.FAILED,
                 sub,
-                reasons=[f"the write did not go through in {record.attempts} attempts"],
+                reasons=[f"{_what(record.diff)} did not go through in {record.attempts} attempts"],
             )
+        connector = self._connector(record.connector)
+        if connector is not None and self._shadow(record, connector):
+            return await self._shadowed(record, sub)
         engaged = await self._kill_switches(record)
         if engaged:
             return await self._move(record, ActionState.BLOCKED, sub, reasons=engaged)
@@ -1578,8 +1666,10 @@ class ActionPlane:
         diff: ActionDiff,
         scope: Scope,
         *,
+        claim: str,
         key: str | None = None,
     ) -> WriteReceipt:
+        """Send one write, on which the caller holds ``claim``, and return the target's answer."""
         caps = connector.capabilities
         key = (key or record.idempotency_key) if caps.idempotency_keys else None
         call: Awaitable[WriteReceipt]
@@ -1613,7 +1703,25 @@ class ActionPlane:
                 idempotency_key=key,
             )
         timeout = self.settings.write_timeout
-        return await asyncio.wait_for(call, timeout) if timeout is not None else await call
+        if timeout is not None:
+            return await asyncio.wait_for(call, timeout)
+        renewal = asyncio.create_task(self._renew_claim(record.action_id, claim))
+        try:
+            return await call
+        finally:
+            renewal.cancel()
+            await asyncio.wait({renewal})
+
+    async def _renew_claim(self, action_id: str, claim: str) -> None:
+        """Keep the claim on a write for as long as the write takes, until cancelled."""
+        while True:
+            await asyncio.sleep(self.settings.claim_seconds / 3)
+            try:
+                until = self.clock.now() + self.settings.claim_seconds
+                if not await self.ledger.renew_claim(action_id, claim, until):
+                    return  # it ran out while this process stood still, and someone else took over
+            except Exception:
+                log.exception("could not renew the claim on action %s", action_id)
 
     async def _execute(self, record: ActionRecord, sub: _Submission) -> ActionRecord | ActionResult:
         """Send the write. The caller holds the claim on ``record``."""
@@ -1641,7 +1749,7 @@ class ActionPlane:
             return await self._execute_parts(record, sub, connector, diff, breaker)
         crashpoint("actions.before_write")
         try:
-            receipt = await self._send(connector, record, diff, sub.scope)
+            receipt = await self._send(connector, record, diff, sub.scope, claim=sub.claim)
         except Exception as exc:
             if diff.operation == "delete" and isinstance(exc, NotFoundError):
                 breaker.record_success()
@@ -1653,7 +1761,7 @@ class ActionPlane:
                     reasons=["someone else deleted the record before this action did"],
                     **release,
                 )
-            return await self._write_failed(record, sub, exc, breaker)
+            return await self._write_failed(record, sub, exc, breaker, _what(diff))
         breaker.record_success()
         crashpoint("actions.after_write")
         written = await self._move(
@@ -1676,7 +1784,7 @@ class ActionPlane:
         sub: _Submission,
         exc: Exception,
         breaker: CircuitBreaker,
-        what: str = "the write",
+        what: str,
     ) -> ActionRecord:
         """Move an action whose write raised ``exc``. The caller holds the claim on ``record``."""
         guard = {"claim_owner": sub.claim}
@@ -1734,7 +1842,7 @@ class ActionPlane:
                 ActionState.FAILED,
                 sub,
                 guard=guard,
-                reasons=[f"the target rejected {what}: {exc}"],
+                reasons=[f"{REFUSED}{what}: {exc}"],
                 **release,
             )
         if isinstance(exc, TransientError):
@@ -1769,8 +1877,19 @@ class ActionPlane:
             sub,
             guard=guard,
             data={"error": f"{type(exc).__name__}: {exc}"},
+            reasons=[self._unanswered(exc, what)],
             **release,
         )
+
+    def _unanswered(self, exc: Exception, what: str) -> str:
+        """Why nobody knows whether a write arrived, for the person who has to find out."""
+        text = str(exc)[:500]
+        if isinstance(exc, UncertainOutcomeError) and text:
+            return text
+        if isinstance(exc, TimeoutError) and not text:
+            limit = self.settings.write_timeout
+            return f"{what} got no answer" + (f" within {limit:g} seconds" if limit is not None else "")
+        return f"{what} raised {type(exc).__name__}" + (f": {text}" if text else "")
 
     def _part_key(self, record: ActionRecord, index: int) -> str:
         """The idempotency key of one write of an action that writes several records."""
@@ -1812,7 +1931,7 @@ class ActionPlane:
             crashpoint("actions.before_write")
             try:
                 receipt = await self._send(
-                    connector, record, part, sub.scope, key=self._part_key(record, index)
+                    connector, record, part, sub.scope, claim=sub.claim, key=self._part_key(record, index)
                 )
             except Exception as exc:
                 if part.operation == "delete" and isinstance(exc, NotFoundError):
@@ -1870,7 +1989,8 @@ class ActionPlane:
         """Someone claimed this write. Wait for their claim to end, then find out what happened."""
         now = self.clock.now()
         if record.claim_expires_at is not None and record.claim_expires_at > now:
-            return record.result(status=ActionStatus.PENDING_RETRY, retry_after=record.claim_expires_at)
+            waiting = record.result(status=ActionStatus.PENDING_RETRY, retry_after=record.claim_expires_at)
+            return waiting.model_copy(update={"reasons": [IN_FLIGHT, *record.reasons]})
         return await self._move(
             record,
             ActionState.UNCERTAIN,
@@ -1878,6 +1998,7 @@ class ActionPlane:
             stage="claim_expired",
             guard={"claim_owner": record.claim_owner} if record.claim_owner is not None else None,
             data={"claim_owner": record.claim_owner},
+            reasons=["the worker that was making the write stopped before it recorded an answer"],
             claim_owner=None,
             claim_expires_at=None,
         )
@@ -1909,7 +2030,7 @@ class ActionPlane:
             return await self._defer(
                 record,
                 sub,
-                f"the outcome of the write could not be checked ({type(exc).__name__})",
+                f"the outcome of {_what(diff)} could not be checked ({type(exc).__name__})",
                 retry_at=now + self.settings.retry.delay(1),
                 give_up=ActionState.NEEDS_HUMAN,
             )
@@ -1923,6 +2044,7 @@ class ActionPlane:
                 receipt=found.receipt,
                 record_id=found.receipt.id,
                 wrote_at=record.wrote_at or now,
+                reasons=[],
             )
         if found.applied is False:
             sub.fresh_preview = False
@@ -1932,8 +2054,9 @@ class ActionPlane:
                 sub,
                 stage="reconciled",
                 data={"outcome": "not_applied", "how": found.how},
-                retry_after=None,
+                retry_after=self._try_again_at(record),
                 reserved_at=None,
+                reasons=[],
             )
         return await self._move(
             record,
@@ -1941,8 +2064,20 @@ class ActionPlane:
             sub,
             stage="reconciled",
             data={"outcome": "unknown"},
-            reasons=[found.how],
+            reasons=[found.how, *record.reasons],
         )
+
+    def _try_again_at(self, record: ActionRecord) -> float | None:
+        """When a write whose answer was lost is sent again. ``None`` for at once.
+
+        A single lost answer is tried again at once. When answers go on getting lost, the
+        target needs time: attempts are then as far apart as after any other transient error.
+        """
+        if record.attempts <= 1 or record.reserved_at is None:
+            return None
+        lost = record.attempts - 1
+        due = record.reserved_at + self.settings.retry.delay(lost, _jitter(record.action_id, lost))
+        return due if due > self.clock.now() else None
 
     async def _reconcile_one(
         self, connector: Connector, scope: Scope, diff: ActionDiff, key: str | None
@@ -1963,7 +2098,7 @@ class ActionPlane:
         if diff.operation == "call":
             if caps.idempotency_keys:
                 return _Reconciled(
-                    False, "unclear; the target runs a call with this idempotency key at most once"
+                    False, f"{_UNCLEAR}the target runs a call with this idempotency key at most once"
                 )
             return _Reconciled(
                 None,
@@ -1974,7 +2109,7 @@ class ActionPlane:
             if diff.record_id is None:
                 if caps.idempotency_keys:
                     return _Reconciled(
-                        False, "unclear; the target creates a record with this idempotency key at most once"
+                        False, f"{_UNCLEAR}the target creates a record with this idempotency key at most once"
                     )
                 return _Reconciled(
                     None,
@@ -2018,7 +2153,7 @@ class ActionPlane:
         # The fields hold something else: someone changed them, before or after our write.
         if caps.idempotency_keys:
             return _Reconciled(
-                False, "unclear; the target applies a write with this idempotency key at most once"
+                False, f"{_UNCLEAR}the target applies a write with this idempotency key at most once"
             )
         return _Reconciled(
             None,
@@ -2048,6 +2183,7 @@ class ActionPlane:
                 data={"outcome": "applied", "how": "the ledger holds every write as made"},
                 receipt=WriteReceipt(object_type=diff.object_type, id="", version="", parts=made),
                 wrote_at=record.wrote_at or now,
+                reasons=[],
             )
         part = diff.parts[index]
         what = f"write {index + 1} of {total} ({part.describe()})"
@@ -2080,6 +2216,7 @@ class ActionPlane:
                     data=data,
                     receipt=receipt.model_copy(update={"parts": [*made, *rest]}),
                     wrote_at=record.wrote_at or now,
+                    reasons=[],
                 )
             # Look at the records of the writes not made yet again before going on.
             sub.fresh_preview = False
@@ -2093,6 +2230,7 @@ class ActionPlane:
                 attempts=0,
                 retry_after=None,
                 reserved_at=None,
+                reasons=[],
             )
         if found.applied is False:
             sub.fresh_preview = False
@@ -2103,8 +2241,9 @@ class ActionPlane:
                 sub,
                 stage="reconciled",
                 data=data,
-                retry_after=None,
+                retry_after=self._try_again_at(record),
                 reserved_at=None,
+                reasons=[],
             )
         return await self._move(
             record,
@@ -2112,7 +2251,7 @@ class ActionPlane:
             sub,
             stage="reconciled",
             data=data,
-            reasons=[f"{what}: {found.how}"],
+            reasons=[f"{what}: {found.how}", *record.reasons],
         )
 
     async def _on_written(self, record: ActionRecord, sub: _Submission) -> ActionRecord | ActionResult:
@@ -2449,14 +2588,15 @@ class ActionPlane:
             record = await self.ledger.get(record.action_id)
             if record.state not in _WAITING:
                 return False
-        why = f"the run that proposed this action {ending}"
-        if not _made(record.diff, record.receipt):
-            why += "; nothing was written"
-        changes: dict[str, Any] = {"reasons": [why], "retry_after": None}
-        _account_for_writes(record, ActionState.CANCELLED, changes)
-        moved = await self.ledger.transition(
-            record, ActionState.CANCELLED, data={"reasons": changes["reasons"]}, **changes
-        )
+        changes: dict[str, Any] = {
+            "reasons": [f"the run that proposed this action {ending}"],
+            "retry_after": None,
+        }
+        to = await self._ending(record, ActionState.CANCELLED, changes)
+        if to is ActionState.CANCELLED and not _made(record.diff, record.receipt):
+            changes["reasons"] = [f"{changes['reasons'][0]}; nothing was written"]
+        _account_for_writes(record, to, changes)
+        moved = await self.ledger.transition(record, to, data={"reasons": changes["reasons"]}, **changes)
         if moved is None:
             return False
         for request in await self.approvals.for_action(record.action_id):

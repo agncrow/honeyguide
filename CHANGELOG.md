@@ -4,6 +4,119 @@ All notable changes to Honeyguide are recorded here. The project follows
 [semantic versioning](https://semver.org/); before 1.0, minor versions may change public
 interfaces.
 
+## Unreleased
+
+Fixes for the safe tools that came with 0.4.0, `SafeActions` and the drop-in for LangChain and
+LangGraph. They come from reading that code again line by line, and from using it as an
+application does: slow calls and many at once, tools that share a name, answers that get lost,
+processes that crash, fork or exit in the middle of a call, odd arguments and answers, tools
+loaded from an MCP server, and LangGraph's development server. Each fix has a test that fails
+without it.
+
+**Upgrade if you use `SafeActions`.** In the cases of the list "Calls made twice, or by the
+wrong tool", 0.4.0 could make a call twice, or make it with another user's tool.
+
+Run `honeyguide db migrate` after upgrading. On Postgres it adds an index that finds earlier
+requests in a large ledger. Everything works without it, only slower as the ledger grows.
+
+### Before you upgrade
+
+- **Some tools are refused now when they are wrapped**: a second, different tool with the same
+  name, and tools that take LangChain's `RunnableConfig`, that answer with a LangGraph
+  `Command`, that call `interrupt()` themselves or that have an argument named `config`. The
+  error says what to do instead, and the guide "Use with LangGraph and LangChain" lists them.
+- **`SafeActions` gives up on no call**, unless its settings name a `write_timeout`. It gave up
+  after 20 seconds. Give the clients in your tools timeouts of their own.
+- **A `ToolException` raised over another error**, such as a timeout, leaves open whether the
+  call was made. Raise it `from None` when your API says for certain that nothing was done.
+- **Arguments that a call leaves out count with their defaults.** A call that 0.4.0 recorded
+  without them is not recognised when it is asked for again.
+
+### Calls made twice, or by the wrong tool
+
+- Two different functions or tools with the same name replaced each other without a word. A
+  person approved a call of one, and the other made it. With tools that are built anew for each
+  user, that was another user's tool.
+- A tool that takes LangChain's `config` got the config of whoever had called first, when the
+  housekeeping made its call after an approval.
+- An error that came after the work was done counted as "not made", and asking again made the
+  call a second time: a pydantic `ValidationError` in the function's own code, and a
+  `ToolException` raised over another error. The outcome of such a call is unknown now. It is
+  looked up or sent again with its key, and otherwise a person finds out.
+- A function with a `lookup` that took longer than 20 seconds was called twice: the lookup could
+  not see the call that was still being made. A process now holds a call for as long as it
+  takes.
+- A call with a `key_argument` whose answers were all lost ended as failed, and asking again sent
+  it with another key. A person finds out now.
+- Outside a conversation, asking again after `repeat_window` seconds while the first request
+  still waited for a person made a second one, and approving both made the call twice. A request
+  is the same one for as long as it waits, and for `repeat_window` seconds after it ended.
+- A call recorded in shadow mode answered the same live call for good. And a call that waited
+  for a person when shadow mode was turned on was made all the same once it was approved.
+
+### Calls that hung, were cut off or ended as unknown
+
+- Functions and tools run where they would run without Honeyguide: a plain one in the thread that
+  calls it, an async one on the event loop that awaits it. A SQLite connection, or an HTTP
+  client or a lock of the application's event loop, works in them, also after `safe.approve`. A
+  call that nobody waits for has a thread of its own, so a slow one holds up no other.
+- Safe functions that call safe functions no longer wait for each other for ever when many do so
+  at once.
+- `safe.close()` and the end of the program let the calls that are being made end, so that what
+  they did is recorded.
+- A process that is forked after the first call, as `multiprocessing` can do, starts over. Its
+  next call hung.
+- `sys.exit()` in a function, or Ctrl-C, stops the caller and not the event loop of the ledger,
+  which left every later call hanging.
+- A tool's artifact that has no JSON form, such as an object, is kept as its text, and so is an
+  answer that contains itself. The call was made, and it ended as unknown.
+- A plain function that returns a coroutine, such as a lambda around an async function, is
+  awaited.
+- What a function raised is logged, and it stands in the reasons of the action, for the person
+  who has to find out what happened.
+
+### What is asked for, and what comes back
+
+- A second call with the same `key=` and other arguments says that the request was made before,
+  how the arguments differ and what became of the first call. A function's call comes back as
+  `invalid`, and a model gets an error message. It used to say that an action id "was already used
+  for a different proposal". When the first call was not made, the second is a new request; it was
+  refused for good.
+- The tool's own model reads the arguments before a person is asked, and its word counts. The
+  text `"10"` is taken for a number, as it is without Honeyguide, and what a validator of the
+  model refuses is refused at once and not after the approval.
+- A person approves the whole call: arguments that were left out appear with their defaults.
+- Functions that take one pydantic model, methods of an object, and LangChain's `Tool` with one
+  text as its input can be wrapped. A class, a generator, or a function that takes its
+  arguments by position only is refused when it is wrapped, and not with its first call.
+- A call that is being made for somebody who asked before answers "Not finished yet: this call is
+  being made right now". It answered that the call is tried again later. A call that may have
+  been made, while that is being found out, answers "Not known yet".
+- When a person has found out what became of a call, asking again says so.
+- Mistakes in the set-up, such as a database without Honeyguide's tables, raise a
+  `ConfigurationError` in the application. The model was told about them. `interrupt=True` where
+  there is no graph to pause says so; it raised a `KeyError`.
+- `safe.pending()` returns every request that waits. It stopped at 100.
+
+### New
+
+- `safe.start()` opens the ledger and starts the housekeeping when your application starts, so
+  that calls that were approved while it was down are made without waiting for the next call.
+- `aapprove`, `areject`, `apending`, `atick`, `arun` and `aclose` for async code. The methods
+  without the `a` hold up its event loop.
+- `PlaneSettings(write_timeout=None)` lets a write take as long as it takes. The worker that
+  makes it renews its claim meanwhile.
+
+### The action plane
+
+- An action whose answers were all lost ends as `needs_human`, also when its attempts run out or
+  a kill switch stops it. It ended as `failed` or `blocked`, which say that nothing was written.
+  From the second lost answer on, the attempts are as far apart as after any other transient
+  error.
+- Shadow mode is looked at again right before a write.
+- An action whose outcome is unknown says in its reasons what the target or the connector
+  answered last, and one that somebody else is writing says so.
+
 ## 0.4.0 - 2026-12-26
 
 Safe tools for the agent you have: `SafeActions` puts plain functions and LangChain tools

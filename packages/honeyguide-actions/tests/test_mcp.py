@@ -348,7 +348,8 @@ async def test_a_call_whose_outcome_is_unknown_goes_to_a_person(db: Database) ->
     assert result.status is ActionStatus.NEEDS_HUMAN
     assert result.reasons == [
         "it is not known whether the call to payout was run, and the target offers no way to check; "
-        "look at the target and resolve this action"
+        "look at the target and resolve this action",
+        "the connection dropped after sending",
     ]
     assert len(payments.calls) == 1
 

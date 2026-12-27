@@ -164,7 +164,7 @@ action's identity from the run, the node visit and the position of the call.
 | `shadowed` | Shadow mode: the change was recorded and not made. | No |
 | `conflict` | The record kept changing underneath the action. | No |
 | `failed` | The target rejected the write, the attempts ran out, or the record disappeared. | No |
-| `needs_human` | The outcome of a write is unknown and could not be found out, or the target accepted a write that the record does not hold. A person has to look. | Unknown |
+| `needs_human` | The outcome of a write is unknown and could not be found out, or the target accepted a write that the record does not hold. A person has to look, and `reasons` says what the target or the connector answered last. | Unknown |
 
 Two more statuses are waiting states: `awaiting_approval` and `pending_retry`. A node
 never sees them. The runtime pauses the run until the decision arrives or the retry is
@@ -514,6 +514,11 @@ in the same way: by its key, or by reading the record when the action chose the 
 create with no id on a target without idempotency keys cannot be checked and ends as
 `needs_human`.
 
+When the answers to a write sent again go on getting lost, the attempts are as far apart
+as after any other transient error. An action whose answers were all lost does not end as
+`failed`, `blocked` or `expired`, which would say that nothing was written: it ends as
+`needs_human`.
+
 ### When a person has to look
 
 `needs_human` means: the plane will not guess, and it will not write again. It is also
@@ -559,10 +564,12 @@ uv run python examples/write-back/crash_during_a_write.py
 Before a worker sends a write it *claims* it in the ledger for `claim_seconds`. A second
 worker that finds a claimed write waits for the claim to expire, then reconciles as
 described above. A claim lasts longer than `write_timeout`, so a worker that works
-normally has given up its write by then. A worker that stalled past its claim, in a long
-pause for example, can still send its write late. Whether the target then refuses it
-depends on what the target offers: [Writes to other systems](../architecture/guarantees.md#writes-to-other-systems)
-has the cases.
+normally has given up its write by then. With `write_timeout=None` a write may take as
+long as it takes, and its worker renews the claim meanwhile. A worker that stalled past its
+claim, in a long pause for example, can still send its write late. Whether the target then
+refuses it depends on what the target offers:
+[Writes to other systems](../architecture/guarantees.md#writes-to-other-systems) has the
+cases.
 
 ## Deletes
 
@@ -681,6 +688,9 @@ new workflow is tried against production data.
 | `runtime.start(..., mode="shadow")` or `plane.propose(..., mode="shadow")` | One run, or one call. |
 | `PlaneSettings(shadow_tenants={"acme"})` | Every action of those tenants. |
 | `PlaneSettings(shadow=True)` | Every action. |
+
+An action that was asked for before shadow mode was turned on, and approved after, is not
+written either: the plane looks at the switch again right before it writes.
 
 Runs in `eval` or `replay` mode write only to connectors that are marked as simulated,
 like the simulated CRM. Against any other connector their actions are shadowed, unless
@@ -964,7 +974,8 @@ request per write.
 | `max_attempts` | 4 | How many times a write is sent before the action fails. |
 | `max_conflicts` | 3 | How often the record may change underneath an action. |
 | `claim_seconds` | 30 | How long a worker owns a write in flight. Must be longer than `write_timeout`. |
-| `write_timeout`, `read_timeout` | 20 | Seconds before a call to the target is abandoned. |
+| `write_timeout` | 20 | Seconds before a write is abandoned and its outcome found out. With `None` a write may take as long as it takes, and its worker renews the claim. |
+| `read_timeout` | 20 | Seconds before a read, or the question whether a write was made, is abandoned. `None` for no limit. |
 | `pending_deadline_seconds` | 900 | How long an action may wait on throttles, an open breaker or failing reads, and how long housekeeping goes on trying one that only raises errors. |
 | `orphan_seconds` | 300 | How long an action of a run may sit untouched before housekeeping checks on it. |
 | `rate_limit_backoff` | 30 | The wait after a rate-limit answer that names no time. |

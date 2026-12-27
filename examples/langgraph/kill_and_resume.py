@@ -46,7 +46,7 @@ from honeyguide.actions import PlaneSettings, SafeActions
 
 TICKET = "I was charged twice for order A-100."
 CONFIG: RunnableConfig = {"configurable": {"thread_id": "ticket-1"}}
-QUICK = PlaneSettings(claim_seconds=3.0, write_timeout=2.5)
+QUICK = PlaneSettings(claim_seconds=3.0)
 
 
 class Payments:

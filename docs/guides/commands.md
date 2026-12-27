@@ -118,7 +118,7 @@ column of the memory tables when the extension can be used.
 
 ```console
 $ honeyguide db migrate
-applied 16 migrations:
+applied 17 migrations:
   core:1:controls
   core:2:model_quality
   runtime:1:runs_and_journal
@@ -128,6 +128,7 @@ applied 16 migrations:
   actions:3:retention
   actions:4:ledger_chain
   actions:5:action_writes
+  actions:6:same_proposals
   context:1:memory
   context:2:word_index
   routing:1:spend
@@ -135,11 +136,11 @@ applied 16 migrations:
   evals:2:live_scores
   server:1:webhooks
   server:2:slack_messages
-in place: core 2, runtime 2, actions 5, context 2, routing 1, evals 2, server 2
+in place: core 2, runtime 2, actions 6, context 2, routing 1, evals 2, server 2
 
 $ honeyguide db migrate
 the database is up to date
-in place: core 2, runtime 2, actions 5, context 2, routing 1, evals 2, server 2
+in place: core 2, runtime 2, actions 6, context 2, routing 1, evals 2, server 2
 ```
 
 `--simulated-crm` also creates the tables of the simulated CRM, which is for development

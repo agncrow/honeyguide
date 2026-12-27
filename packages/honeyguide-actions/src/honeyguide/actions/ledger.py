@@ -450,6 +450,32 @@ class Ledger:
         )
         return [self._record(row) for row in rows]
 
+    async def same_proposals(
+        self,
+        *,
+        tenant_id: str,
+        proposal_hash: str,
+        states: Sequence[ActionState],
+        updated_after: float | None = None,
+    ) -> list[tuple[str, float]]:
+        """A tenant's actions that ask for exactly the same (:func:`proposal_fingerprint`).
+
+        The id of each and when it was created, newest first. Only those in one of ``states``, and
+        with ``updated_after`` those that moved since then.
+        """
+        clause, params = expand_in("s", [state.value for state in states])
+        conditions = ["tenant_id = :tenant_id", "proposal_hash = :proposal_hash", f"state IN ({clause})"]
+        if updated_after is not None:
+            conditions.append("updated_at > :updated_after")
+            params = {**params, "updated_after": float(updated_after)}
+        # Sorted here: to spare itself the sorting, a database may read all of the tenant's actions instead.
+        rows = await self.db.fetch_all(
+            f"SELECT action_id, created_at FROM hg_actions WHERE {' AND '.join(conditions)}",  # noqa: S608
+            {**params, "tenant_id": tenant_id, "proposal_hash": proposal_hash},
+        )
+        found = [(str(row["action_id"]), float(row["created_at"])) for row in rows]
+        return sorted(found, key=lambda action: (-action[1], action[0]))
+
     async def decided_while_waiting(
         self, *, after: tuple[float, str] | None = None, limit: int = 200
     ) -> list[ActionRecord]:
@@ -542,6 +568,18 @@ class Ledger:
             body = {"from": record.state.value, "to": to.value, **to_jsonable(dict(data or {}))}
             await self._append(record.action_id, stage or to.value, body, now, tenant_id=record.tenant_id)
         return await self.get(record.action_id)
+
+    async def renew_claim(self, action_id: str, owner: str, until: float) -> bool:
+        """Keep the claim that ``owner`` holds on a write in flight until ``until``.
+
+        Returns ``False`` when the claim is no longer theirs.
+        """
+        renewed = await self.db.execute(
+            "UPDATE hg_actions SET claim_expires_at = :until "
+            "WHERE action_id = :action_id AND state = 'executing' AND claim_owner = :owner",
+            {"action_id": action_id, "owner": owner, "until": float(until)},
+        )
+        return renewed > 0
 
     async def note(self, action_id: str, stage: str, data: Mapping[str, Any] | None = None) -> None:
         """Append a stage event without changing the action's state."""

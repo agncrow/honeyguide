@@ -2,17 +2,30 @@
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
+import asyncio
+import os
+import uuid
+from collections.abc import Awaitable, Callable, Iterator
+from pathlib import Path
 from typing import Any
 
 import pytest
 from pydantic import BaseModel
 
-from honeyguide.actions import ActionPlane, ActionRegistry, Check, SimulatedCrm, Write
-from honeyguide.core import Principal, RunRecord, RunStatus
+from honeyguide.actions import (
+    ActionPlane,
+    ActionRegistry,
+    ApprovalStore,
+    Check,
+    SafeActions,
+    SimulatedCrm,
+    Write,
+)
+from honeyguide.core import Principal, RunRecord, RunStatus, Scope
 from honeyguide.core.clock import FakeClock
-from honeyguide.core.db import Database
+from honeyguide.core.db import Database, connect
 from honeyguide.core.errors import NotFoundError
+from honeyguide.core.testing import PG_DSN_ENV
 
 
 class AssignOwner(BaseModel):
@@ -223,3 +236,62 @@ def make_plane(
 @pytest.fixture
 async def plane(make_plane: PlaneFactory) -> ActionPlane:
     return await make_plane()
+
+
+@pytest.fixture(
+    params=[
+        pytest.param("sqlite", id="sqlite"),
+        pytest.param(
+            "postgres",
+            id="postgres",
+            marks=pytest.mark.skipif(not os.environ.get(PG_DSN_ENV), reason=f"{PG_DSN_ENV} is not set"),
+        ),
+    ]
+)
+def ledger_url(request: pytest.FixtureRequest, tmp_path: Path) -> Iterator[str]:
+    """The URL of an empty database, which other processes can open too."""
+    if request.param == "sqlite":
+        yield f"sqlite:///{tmp_path / 'ledger.db'}"
+        return
+    dsn = os.environ[PG_DSN_ENV]
+    schema = f"hgtest_{uuid.uuid4().hex[:12]}"
+
+    async def run(statement: str) -> None:
+        async with connect(dsn) as db:
+            await db.execute(statement)
+
+    asyncio.run(run(f'CREATE SCHEMA "{schema}"'))
+    yield f"{dsn}{'&' if '?' in dsn else '?'}search_path={schema}"
+    asyncio.run(run(f'DROP SCHEMA "{schema}" CASCADE'))
+
+
+@pytest.fixture
+def new_safe(ledger_url: str) -> Iterator[Callable[..., SafeActions]]:
+    """Make a ``SafeActions`` on the test's database, the same one each time. They are closed at the end."""
+    made: list[SafeActions] = []
+
+    def make(**options: Any) -> SafeActions:
+        options.setdefault("sweep_interval", None)
+        made.append(SafeActions(ledger_url, migrate=True, **options))
+        return made[-1]
+
+    yield make
+    for safe in made:
+        safe.close()
+
+
+@pytest.fixture
+def approve_elsewhere(ledger_url: str) -> Callable[[str | None], None]:
+    """Approve a request as another process does, such as ``honeyguide approvals approve``."""
+
+    def approve(approval_id: str | None) -> None:
+        assert approval_id is not None
+
+        async def decide() -> None:
+            async with connect(ledger_url) as db:
+                dana = Scope(tenant_id="default", principal=Principal(id="dana", roles=("approver",)))
+                await ApprovalStore(db).approve(approval_id, scope=dana)
+
+        asyncio.run(decide())
+
+    return approve

@@ -148,15 +148,16 @@ class Tool:
         A plain function runs in a worker thread. When its timeout is reached the call is
         abandoned, but the thread cannot be stopped and runs to its end.
         """
-        if self._single_model:
-            args: tuple[Any, ...] = (validated,)
-            kwargs: dict[str, Any] = {}
-        else:
-            args = ()
-            kwargs = {name: getattr(validated, name) for name in type(validated).model_fields}
+        args, kwargs = self.call_arguments(validated)
         if self._is_async:
             return await self.fn(*args, **kwargs)
         return await asyncio.to_thread(self.fn, *args, **kwargs)
+
+    def call_arguments(self, validated: BaseModel) -> tuple[tuple[Any, ...], dict[str, Any]]:
+        """What the function is called with, positional and by name, from validated arguments."""
+        if self._single_model:
+            return (validated,), {}
+        return (), {name: getattr(validated, name) for name in type(validated).model_fields}
 
     def __repr__(self) -> str:
         return f"<tool {self.name}>"

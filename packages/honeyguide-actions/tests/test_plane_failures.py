@@ -553,7 +553,8 @@ async def test_a_lost_write_that_someone_overwrote_needs_a_human_without_idempot
     assert result.status is ActionStatus.NEEDS_HUMAN
     assert result.reasons == [
         "the fields this action writes were changed by someone else, and it is not known "
-        "whether the write was applied before that; check the record and resolve this action"
+        "whether the write was applied before that; check the record and resolve this action",
+        "the write raised TimeoutError: crm: simulated timeout, the response was lost after the write was applied",
     ]
     assert await reconciliation(plane, result.action_id) == [("unknown", "")]
     assert len(await world.writes("tenant-a", "Lead", "L1")) == 1  # never sent a second time
@@ -697,6 +698,7 @@ async def test_a_create_that_cannot_be_checked_needs_a_human(
     assert result.status is ActionStatus.NEEDS_HUMAN
     assert result.reasons == [
         "it is not known whether the Task was created, and the target offers no way to check; "
-        "look for it and resolve this action"
+        "look for it and resolve this action",
+        "the write raised TimeoutError: crm: simulated timeout, the response was lost after the record was created",
     ]
     assert len(await world.writes("tenant-a", "Task")) == 1  # and it was not sent again

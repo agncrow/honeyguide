@@ -249,6 +249,10 @@ except for these, which say more about what happened:
    the writes not made yet are read again first, and if one of them changed, the rest is
    decided again. The writes are not atomic: a write that is refused leaves the earlier
    ones in place.
+9. An action ends in a state that says that nothing was written only when that is known.
+   When the answer to a write was lost, and the write was going to be sent again with the
+   same key, but the action ends before the target has answered, for example because its
+   attempts ran out or a kill switch was set, then it ends as `needs_human`.
 
 ## Not covered
 
