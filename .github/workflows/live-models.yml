@@ -6,7 +6,8 @@ name: Live APIs
 #
 # Each provider runs when its key is a repository secret and is skipped otherwise:
 # ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY, and AWS_BEARER_TOKEN_BEDROCK (an
-# Amazon Bedrock API key) for Claude in Amazon Bedrock. Repository variables can change the
+# Amazon Bedrock API key) for Claude in Amazon Bedrock. ANTHROPIC_API_KEY also runs a
+# LangChain agent whose payment tool is behind SafeActions. Repository variables can change the
 # models: LIVE_ANTHROPIC_MODEL, LIVE_OPENAI_MODEL, LIVE_GEMINI_MODEL, LIVE_BEDROCK_MODEL
 # (with LIVE_BEDROCK_REGION), and for embeddings LIVE_OPENAI_EMBEDDING_MODEL,
 # LIVE_OPENAI_EMBEDDING_DIMENSIONS, LIVE_GEMINI_EMBEDDING_MODEL and
@@ -64,4 +65,5 @@ jobs:
           enable-cache: true
       - run: uv sync --all-groups
       - name: Run the live tests
-        run: uv run pytest -m live tests/live -v -rs --timeout 300
+        # Shows what was skipped, and the conversations that the LangChain tests print.
+        run: uv run pytest -m live tests/live -v -rsP --timeout 300

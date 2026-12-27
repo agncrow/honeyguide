@@ -42,7 +42,7 @@ HONEYGUIDE_LIVE_TESTS=1 ANTHROPIC_API_KEY=... uv run pytest -m live tests/live -
 
 | Service | What the tests need |
 |---|---|
-| Claude API | `ANTHROPIC_API_KEY` |
+| Claude API, also behind a LangChain agent with a tool in `SafeActions` | `ANTHROPIC_API_KEY` |
 | OpenAI | `OPENAI_API_KEY` |
 | Gemini, through its OpenAI-compatible endpoint | `GEMINI_API_KEY` |
 | Claude in Amazon Bedrock | An Amazon Bedrock API key in `AWS_BEARER_TOKEN_BEDROCK` |

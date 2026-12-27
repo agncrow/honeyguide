@@ -24,10 +24,12 @@ honeyguide-example-lead-assignment = { workspace = true }
 [dependency-groups]
 dev = [
     "honeyguide[postgres,cedar,anthropic,mcp,langchain,server]",
-    # LangGraph and LangChain agents, for the examples and tests of the LangChain drop-in.
+    # LangGraph and LangChain agents, for the examples and tests of the LangChain drop-in, and
+    # LangChain's client for Claude, for its live test.
     "langgraph>=1.0",
     "langgraph-checkpoint-sqlite>=3.0",
     "langchain>=1.0",
+    "langchain-anthropic>=1.9",
     "honeyguide-example-lead-assignment",
     "pytest>=8.3",
     "pytest-asyncio>=0.24",

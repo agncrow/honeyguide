@@ -4,6 +4,13 @@ All notable changes to Honeyguide are recorded here. The project follows
 [semantic versioning](https://semver.org/); before 1.0, minor versions may change public
 interfaces.
 
+## Unreleased
+
+- The live tests also run a LangChain agent with Claude, whose payment tool is behind
+  `SafeActions`: a refund waits for a person, pauses the graph, is made once, and is not made
+  after a rejection. They need `ANTHROPIC_API_KEY`, and the payment tool only writes into a
+  list.
+
 ## 0.4.1 - 2026-12-27
 
 Fixes for the safe tools that came with 0.4.0, `SafeActions` and the drop-in for LangChain and
