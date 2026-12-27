@@ -6,6 +6,7 @@ interfaces.
 
 ## Unreleased
 
+- Projects made by `honeyguide new` keep `.env` files, where keys often are, out of git.
 - The live tests also run a LangChain agent with Claude, whose payment tool is behind
   `SafeActions`: a refund waits for a person, pauses the graph, is made once, and is not made
   after a rejection. They need `ANTHROPIC_API_KEY`, and the payment tool only writes into a

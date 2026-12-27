@@ -77,6 +77,13 @@ def test_the_name_option_names_the_project_and_its_package(tmp_path: Path) -> No
     assert (tmp_path / "folder" / "README.md").read_text().startswith("# Support Bot\n")
 
 
+def test_a_new_project_keeps_env_files_out_of_git(tmp_path: Path) -> None:
+    make_project(tmp_path / "refunds", "agent")
+
+    ignored = (tmp_path / "refunds" / ".gitignore").read_text().splitlines()
+    assert {".env", ".env.*", "!.env.example"} <= set(ignored)
+
+
 @pytest.mark.parametrize("template", ["agent", "workflow", "write"])
 def test_a_name_with_quotes_and_backslashes_makes_files_that_can_be_read(
     tmp_path: Path, template: str
